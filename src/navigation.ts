@@ -1,0 +1,45 @@
+import { migratePostId, type Data } from './model';
+
+export type Route = { page: string; value: string; username?: string };
+
+export const defaultTab = (data: Data) => data.current ? data.preferences?.[data.current] || 'home' : 'home';
+
+export function readRoute(data: Data, location: { pathname: string; search: string; hash: string }): Route {
+  try {
+    if (location.hash) {
+      const [page = 'home', ...rest] = location.hash.slice(1).split('/');
+      return { page: page || 'home', value: decodeURIComponent(rest.join('/')) };
+    }
+    const path = location.pathname.replace(/\/+$/, '') || '/';
+    if (path === '/') return { page: defaultTab(data), value: '' };
+    if (path === '/search') {
+      const value = new URLSearchParams(location.search).get('q') || '';
+      return { page: value.trim() ? 'search' : 'home', value };
+    }
+    const [page, ...parts] = path.slice(1).split('/').map(part => decodeURIComponent(part));
+    if (page.startsWith('@')) {
+      const username = page.slice(1);
+      return parts[0] === 'post' && parts[1] ? { page: 'post', value: parts[1], username } : { page: 'profile', value: username };
+    }
+    return { page, value: parts.join('/') };
+  } catch {
+    return { page: defaultTab(data), value: '' };
+  }
+}
+
+export function routeHref(data: Data, target: Route): string {
+  const { page, value } = target;
+  if (page === 'home' || page === 'for-you' || page === 'following') {
+    return page === defaultTab(data) ? '/' : page === 'home' ? '/search' : `/${page}`;
+  }
+  if (page === 'search') return value.trim() ? `/search?q=${encodeURIComponent(value)}` : '/search';
+  if (page === 'profile') return `/@${encodeURIComponent(value.replace(/^@/, ''))}`;
+  if (page === 'post') {
+    const id = migratePostId(value);
+    const post = data.posts.find(post => post.id === id);
+    const username = data.people.find(person => person.id === post?.author)?.username || target.username;
+    // Publishing passes the known username before React commits the new post.
+    return username ? `/@${encodeURIComponent(username)}/post/${encodeURIComponent(id)}` : `/post/${encodeURIComponent(id)}`;
+  }
+  return `/${page}${value ? `/${encodeURIComponent(value)}` : ''}`;
+}
