@@ -77,3 +77,5 @@
 .clickable-quote{display:block;color:inherit;text-decoration:none}
 .clickable-quote:hover{border-color:#bbb}
 .clickable-quote .preview-follow{cursor:inherit}
+
+.clickable-quote .preview-follow,.clickable-quote .preview-follow:hover{background:transparent}
