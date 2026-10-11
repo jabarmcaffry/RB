@@ -192,7 +192,7 @@ export default function App() {
       {original.ai&&<span className="ai-label">AI-assisted</span>}
     </a>;
   };
-  const postCard=(p:Post)=><article className={`result ${p.quotedPost?'comment-repost':''}`} key={p.id} {...(p.quotedPost?cardNavigation(p.id):{})} aria-label={p.quotedPost?`Open repost by ${person(p.author)?.name||'author'}`:undefined}>
+  const postCard=(p:Post)=><article className={`result ${p.quotedPost?'comment-repost':''} ${route.page==='search'?'search-result':''}`} key={p.id} {...(p.quotedPost?cardNavigation(p.id):{})} aria-label={p.quotedPost?`Open repost by ${person(p.author)?.name||'author'}`:undefined}>
     <div className={p.quotedPost?'comment-repost-header':'result-meta'}>{postIdentity(p.author,p.created,false,p.edited)}{p.author!==me?.id&&followButton(p.author)}</div>
     {p.text&&<a className={p.quotedPost?'result-body repost-comment':'result-body'} href={routeHref({page:'post',value:p.id})} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go('post',p.id);}}}>{p.text}</a>}
     {quotedPost(p)}{postActions(p)}
