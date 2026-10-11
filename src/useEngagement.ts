@@ -3,7 +3,7 @@ import type {Dispatch, SetStateAction} from 'react';
 import type {Data} from './model';
 import {recordEngagement, type Engagement} from './ranking';
 export type EntryContext={context:string;position:number};
-export function useEngagement({viewer,context,locationKey,listKey,postId,entry,setData}:{viewer:string;context:string|null;locationKey:string;listKey:string;postId:string|null;entry?:EntryContext;setData:Dispatch<SetStateAction<Data>>}){
+export function useEngagement({viewer,context,locationKey,listKey,postId,readingMs,entry,setData}:{viewer:string;context:string|null;locationKey:string;listKey:string;postId:string|null;readingMs:number;entry?:EntryContext;setData:Dispatch<SetStateAction<Data>>}){
   const record=useRef((event:Engagement)=>setData(d=>recordEngagement(d,event)));
   useEffect(()=>{
     if(!context)return;
@@ -38,11 +38,11 @@ export function useEngagement({viewer,context,locationKey,listKey,postId,entry,s
       const now=performance.now();
       if(visible)elapsed+=Math.min(2000,now-last);
       last=now;
-      if(elapsed>=15_000&&!done){done=true;record.current({post:postId,viewer,...origin,kind:'read',at:Date.now()});}
+      if(elapsed>=readingMs&&!done){done=true;record.current({post:postId,viewer,...origin,kind:'read',at:Date.now()});}
     };
     const visibility=()=>{tick();visible=document.visibilityState==='visible';};
     const timer=setInterval(tick,1000);
     document.addEventListener('visibilitychange',visibility);
     return()=>{tick();clearInterval(timer);document.removeEventListener('visibilitychange',visibility);};
-  },[postId,viewer,locationKey,entry?.context,entry?.position]);
+  },[postId,viewer,locationKey,readingMs,entry?.context,entry?.position]);
 }

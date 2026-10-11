@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seed,removePost,loadData,type Data} from './model';
 import {searchPosts} from './search';
-import {recordEngagement,votePost,searchMultiplier,searchContext,personalizedFeed,interactionSignal} from './ranking';
+import {recordEngagement,votePost,searchMultiplier,searchContext,personalizedFeed,interactionSignal,postSignals,readingThresholdMs} from './ranking';
 const now=Date.now();
 function fixture():Data{
   const d=structuredClone(seed);d.current='reader';d.people.push({id:'reader',username:'reader',name:'Reader',bio:'',color:'sage'});
@@ -48,11 +48,12 @@ test('feed combines followed authors, interests, friend endorsements, discovery 
   d.likes.post0=['reader'];
   const feed=personalizedFeed(d,now);
   assert.equal(feed[0].author,'maya');assert.ok(feed.some(p=>p.author==='sam'));
-  assert.equal(feed[4].id,'post11');
+  assert.ok(feed.slice(0,5).some(p=>p.author==='sam'));
+  assert.ok(feed.findIndex(p=>p.id==='post11')>=5); // Do not force a weak unrelated discovery over useful posts.
   for(let i=2;i<feed.length-2;i++)assert.ok(!(feed[i].author===feed[i-1].author&&feed[i].author===feed[i-2].author));
   d.blocks.reader=['sam'];assert.ok(personalizedFeed(d,now).every(p=>p.author==='maya'));
 });
-test('meaningful reading and saved/reposted content influence interests, dislike reduces interest',()=>{
+test('saved content influences interests and dislike lowers the particular post',()=>{
   const d=fixture();d.posts=[{...d.posts[0],text:'repair woodworking workshop'},{...d.posts[1],text:'conference photography'},{id:'related',author:'eli',text:'woodworking workshop repair',topic:'',created:now}];
   d.saves.reader=['first'];assert.ok(personalizedFeed(d,now).findIndex(p=>p.id==='related')<personalizedFeed(d,now).findIndex(p=>p.id==='late'));
   d.saves.reader=[];d.dislikes={first:['reader']};assert.equal(personalizedFeed(d,now)[0].id,'late');
@@ -86,9 +87,71 @@ test('feed reading and sharing infer interests and followed endorsements surface
   d.posts.push({id:'related',author:'eli',text:'woodworking workshop repair',topic:'',created:now});
   for(const kind of ['impression','click','read'] as const)d=recordEngagement(d,{post:'first',viewer:'person:reader',context:'direct',kind,at:now});
   assert.ok(personalizedFeed(d,now).findIndex(p=>p.id==='related')<personalizedFeed(d,now).findIndex(p=>p.id==='late'));
-  d.engagement=[];d.follows.reader=['maya'];d.posts[1].created=now-86400000;
+  d.engagement=[];d.follows.reader=['maya'];d.posts[1].created=now-86400000;d.posts.find(p=>p.id==='related')!.text='conference architecture';
   const before=personalizedFeed(d,now).findIndex(p=>p.id==='late');d.likes.late=['maya'];
   assert.ok(personalizedFeed(d,now).findIndex(p=>p.id==='late')<before);
-  d.follows.reader=[];d.likes={};d=recordEngagement(d,{post:'first',viewer:'person:reader',context:'share',kind:'share',at:now});
+  d.follows.reader=[];d.likes={};d.posts.find(p=>p.id==='related')!.text='woodworking workshop repair';d=recordEngagement(d,{post:'first',viewer:'person:reader',context:'share',kind:'share',at:now});
   assert.ok(personalizedFeed(d,now).findIndex(p=>p.id==='related')<personalizedFeed(d,now).findIndex(p=>p.id==='late'));
+});
+
+test('reading threshold adapts to length, caps long text and accounts for quoted media',()=>{
+  const p=fixture().posts[0];
+  assert.equal(readingThresholdMs({...p,text:'Brief experience'}),8000);
+  assert.ok(readingThresholdMs({...p,text:'words '.repeat(100)})>15000);
+  assert.equal(readingThresholdMs({...p,text:'words '.repeat(1000)}),45000);
+  assert.equal(readingThresholdMs({...p,text:'',attachment:{id:'clip',name:'clip.mp4',kind:'video'}}),15000);
+  assert.ok(readingThresholdMs({...p,text:'Thoughts'}, {...p,text:'words '.repeat(200)})>20000);
+});
+
+test('a save, share and repost from the same person is one supporter; authors cannot boost themselves',()=>{
+  const d=fixture(),p=d.posts[0];d.saves.reader=[p.id];
+  const single=postSignals(d,p,'feed',now).commitment;
+  d.reposts=[{id:'repost',post:p.id,user:'reader',created:now}];
+  d.engagement=[{post:p.id,viewer:'person:reader',context:'share',kind:'share',at:now}];
+  assert.equal(postSignals(d,p,'feed',now).commitment,single);
+  d.saves.maya=[p.id];d.likes[p.id]=['maya'];d.reposts.push({id:'own',post:p.id,user:'maya',created:now});
+  d.engagement.push({post:p.id,viewer:'person:maya',context:'share',kind:'share',at:now});
+  assert.equal(postSignals(d,p,'feed',now).commitment,single);assert.equal(postSignals(d,p,'feed',now).votes,0);
+  d.saves.sam=[p.id];assert.ok(postSignals(d,p,'feed',now).commitment>single);
+});
+
+test('qualified reading is stronger than clickbait and repeated visitors do not masquerade as a crowd',()=>{
+  const d=fixture();
+  const events=(post:string,viewer:string,at:number,read:boolean)=>['impression','click',...(read?['read']:[])].map(kind=>({post,viewer,context:'feed',kind:kind as 'impression'|'click'|'read',at,position:0}));
+  d.engagement=Array.from({length:15},(_,i)=>events('first','guest:'+i,now,true)).flat();
+  d.engagement.push(...Array.from({length:100},(_,i)=>events('late','guest:click'+i,now,false)).flat());
+  assert.ok(interactionSignal(d,'first','feed',now)>interactionSignal(d,'late','feed',now));
+  d.engagement=events('first','guest:one',now,true);const single=interactionSignal(d,'first','feed',now);
+  for(let day=1;day<20;day++)d.engagement.push(...events('first','guest:one',now-day*86400000,true));
+  assert.equal(interactionSignal(d,'first','feed',now),single);
+  d.engagement=events('first','person:maya',now,true);assert.equal(interactionSignal(d,'first','feed',now),0);
+});
+
+test('orphan reading and future telemetry cannot manufacture qualified interest',()=>{
+  const d=fixture();d.engagement=[{post:'first',viewer:'guest:one',context:'feed',kind:'impression',at:now},{post:'first',viewer:'guest:two',context:'feed',kind:'read',at:now}];
+  const before=interactionSignal(d,'first','feed',now);
+  d.engagement.push({post:'first',viewer:'guest:one',context:'feed',kind:'read',at:now+86400000});
+  assert.equal(interactionSignal(d,'first','feed',now),before);
+});
+
+test('freshness matters less to timeless queries than explicitly current ones',()=>{
+  const d=fixture(),p=d.posts[0];p.text='repair guide';
+  const timeless=searchMultiplier(d,p,['repair'],'search:repair',now);
+  const timely=searchMultiplier(d,p,['repair','latest'],'search:repair latest',now);
+  // Hold opening coverage equal to isolate freshness.
+  assert.ok(searchMultiplier(d,p,['latest'],'search:latest',now)-searchMultiplier(d,p,['unmatched'],'search:unmatched',now)>.019);
+  assert.ok(timeless>1&&timely>1);
+});
+
+test('disliking a viewpoint does not suppress other posts about that topic',()=>{
+  const d=fixture();d.posts=[{...d.posts[0],text:'woodworking repair workshop'},{...d.posts[1],text:'woodworking repair workshop'},{id:'else',author:'eli',text:'conference photography',topic:'',created:now}];
+  d.saves.reader=['first'];d.dislikes={first:['reader']};
+  assert.equal(personalizedFeed(d,now)[0].id,'late');
+});
+
+test('feed avoids redundant nearby copies and refresh fatigue favors similarly relevant unseen posts',()=>{
+  const d=fixture();d.posts=[{...d.posts[0],text:'repair woodworking workshop'},{...d.posts[1],text:'repair woodworking workshop'},{id:'new',author:'eli',text:'conference photography',topic:'',created:now}];
+  const feed=personalizedFeed(d,now);assert.notEqual(feed[1].text,feed[0].text);
+  d.posts[2].text='repair woodworking workshop';d.engagement=[{post:'first',viewer:'person:reader',context:'feed',kind:'impression',at:now}];
+  assert.notEqual(personalizedFeed(d,now)[0].id,'first');
 });

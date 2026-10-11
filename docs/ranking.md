@@ -1,4 +1,4 @@
-# Rebur search and For You, version 1
+# Rebur search and For You, version 2
 
 This is internal post discovery, not website SEO, a Google replica, or a factual credibility score. Google describes relevance, query-dependent freshness, and aggregated interaction signals publicly, but does not supply a formula we can copy:
 - https://www.google.com/search/howsearchworks/how-search-works/ranking-results/
@@ -13,21 +13,25 @@ Multiply that relevance score by these bounded adjustments:
 | Signal | Maximum adjustment |
 | --- | --- |
 | Query coverage in opening 40 words | +6% |
-| Freshness, seven-day half-life | +4% |
+| Freshness, seven-day half-life | +2% normally; +4% for explicitly current queries |
 | Smoothed balance of likes/dislikes | −5% to +5% |
-| Unique savers, sharers and reposters | +5% |
+| Unique supporters across saves, shares and reposts | +5% |
 | Unique other participants replying within seven days | +4% |
 | Query-specific click and reading feedback | −4% to +4% |
 
-The total multiplier is bounded to 0.91–1.28. These are initial tunable weights, not experimentally proven optimal values. Forty opening words approximate a short preview; using actual rendered lines would make ranking depend on screen size. A mention near the end can still win through better relevance or stronger engagement. Following and follower counts do not affect search.
+The total multiplier is bounded to 0.91–1.28. These remain tunable weights, not experimentally proven optimal values. The usual maximum is 1.26; explicit current queries can reach 1.28. See [research and evaluation](ranking-research.md) for evidence, limitations, and test cases. Forty opening words approximate a short preview; using actual rendered lines would make ranking depend on screen size. A mention near the end can still win through better relevance or stronger engagement. Following and follower counts do not affect search.
 
 ## Measurements
 
 A result impression requires at least half the card to remain in the viewport for one continuous second while the document is visible. Clicking before that threshold also establishes an impression. Clicks retain search-query or feed context and result position. Votes, replies, saves and reposts are existing explicit actions; shares count only after native sharing succeeds or the link is copied. Cancelled sharing does not count.
 
-A reading signal requires 15 seconds on the opened post with the document visible; hidden-tab time and timer stalls do not count. A quick close contributes a click but no reading signal. Reading is a proxy for interest, not proof of reading, agreement or accuracy. Direct visits can inform personal interests, but do not affect search/feed CTR.
+A reading signal requires 8–45 seconds based on post and quoted text length: clamp(6 + words / 9, 8, 45) seconds, with a 15-second minimum when either has media. This is a conservative interest threshold rather than a full-reading estimate. Only time with the document visible counts; hidden-tab time and timer stalls do not count. A quick close contributes a click but no reading signal. Reading is a proxy for interest, not proof of reading, agreement or accuracy. Direct visits can inform personal interests, but do not affect search/feed CTR.
 
-Each event is deduplicated by viewer, post, context, kind and UTC day. Signed-in local profiles and persistent guest browser IDs are distinct viewers. Clicks require an impression; reading requires a click. Query-specific feedback uses the latest 30 days. CTR is smoothed with ten prior impressions and compared to observed CTR within four coarse position buckets (ranks 1–3, 4–6, 7–9, 10+), reducing low-sample and position bias. This approximation still needs real traffic experiments. Reading feedback is smoothed with five prior clicks. No raw click totals receive a ranking boost.
+Each event is deduplicated by viewer, post, context, kind and UTC day. Signed-in local profiles and persistent guest browser IDs are distinct viewers. Clicks require an impression; reading requires a click. Query-specific feedback uses the latest 30 days. Collective feedback collapses observations to one effective visitor per post/context in that window. Select the most recent read-qualified exposed day; otherwise the most recent clicked day; otherwise the most recent exposed day. Repeat days cannot manufacture additional visitors. Ignore orphan feedback, future events, and identified author visits in collective scores. Apply a 14-day half-life.
+
+Compare qualified-click rates within four coarse position buckets (ranks 1–3, 4–6, 7–9, 10+), using other posts to establish the baseline. A read-qualified click contributes 1; a click without qualifying reading contributes 0.25. Ten prior impressions stabilize low-sample rates. Reading completion is smoothed with five prior clicks. The final interaction signal is 70% qualified-click-rate lift and 30% reading-rate lift, capped to −1…1 before its small ranking coefficient. This is an approximation, not a causally unbiased estimator of satisfaction. Search/feed contexts stay separate; no raw click totals receive a ranking boost.
+
+The commitment signal counts the union of savers, sharers and reposters, excluding the author. One person taking all three actions counts once. Identified authors' votes also do not affect the collective vote score; visible counters and personal actions remain available.
 
 Store at most 5,000 engagement events from the last 90 days. Existing daily view counts are separate and unchanged. Deleting a post removes its votes and telemetry. Legacy likes survive; selecting dislike removes your like and vice versa. Selecting the same vote again clears it.
 
@@ -35,14 +39,16 @@ Store at most 5,000 engagement events from the last 90 days. Existing daily view
 
 The Following tab is merged into For You; old Following links and default preferences resolve to For You. Search stays the initial guest entry point.
 
-Start from unblocked posts, including independent reposts. Infer interests from shared body vocabulary in liked, saved, reposted, successfully shared and meaningfully read posts. Dislikes reduce related interest and lower the disliked post. Reading/share interest decays with a 30-day half-life. Quoted original text can inform repost interests unless its author is blocked.
+Start from unblocked posts, including independent reposts. Infer interests from shared body vocabulary in liked, saved, reposted, successfully shared and meaningfully read posts. Dislikes lower the disliked post, but do not infer that its whole topic is unwanted. Reading/share interest uses at most one latest signal of each kind per post and decays with a 30-day half-life. Interest similarity uses normalized IDF-weighted word vectors and cosine similarity so common vocabulary and long posts do not dominate. Quoted original text can inform repost interests unless its author is blocked.
 
-Score: 0.30 freshness + 0.35 interest affinity + 0.25 followed author + 0.05 mutual follow + 0.10 endorsement by a followed person + bounded engagement (0.15 votes + 0.15 commitments + 0.10 discussion + 0.10 feed-specific interaction). A personally disliked post loses another 0.70. Follower totals are never a popularity score. An endorsement is a followed person's like, save or repost, not every action by every follower.
+Score: 0.30 freshness + 0.35 interest affinity + 0.25 followed author + 0.05 mutual follow + 0.10 endorsement by a followed person + bounded engagement (0.15 votes + 0.15 commitments + 0.10 discussion + 0.10 feed-specific interaction). A personally disliked post loses another 0.70. Follower totals are never a popularity score. An endorsement is a followed person's public like or repost. Private saves still contribute to the aggregate supporter count and the saver's own interests, not friend endorsement.
 
-Every fifth slot reserves a discovery opportunity outside followed authors and established interests when available. Avoid three consecutive posts from one author when alternatives remain. New users get freshness/engagement plus author diversity; zero-history posts are eligible. Telemetry updates do not move the list currently being read. New navigation and explicit votes, saves, follows, replies or catalog changes can rerank it.
+Every fifth slot allows discovery outside followed authors and established interests when an eligible candidate is within 0.35 points of the best available candidate. Personally disliked posts are not discovery candidates; do not force weak discovery content above much more useful posts. Avoid three consecutive posts from one author when alternatives remain. Within that candidate window, subtract up to 0.12 points for maximum vocabulary overlap or a shared original/repost family among the last four selected posts. This MMR-inspired lexical heuristic reduces redundancy, not ideological similarity; it does not classify political beliefs. Recent feed exposure applies a small fatigue penalty, at most 0.10 points, based on distinct exposed days within a week. This makes room for similarly useful unseen posts without removing seen content.
+
+New users get freshness/engagement plus author diversity; zero-history posts are eligible. Telemetry updates do not move the list currently being read. New navigation and explicit votes, saves, follows, replies or catalog changes can rerank it.
 
 ## Current limits and next evaluation
 
-All accounts, votes and analytics remain browser-local. This does not yet aggregate real users or synchronize across devices. A future backend must validate events, enforce identity/rate limits and deduplicate centrally before treating these as trustworthy public signals. No new database or media service is connected by this change.
+All accounts, votes and analytics remain browser-local. Collective scores feed into ranking for every eligible viewer, including people who have never interacted; personal interests and fatigue belong to the current viewer. This does not yet aggregate real users or synchronize across devices. A future backend must validate events, enforce identity/rate limits and deduplicate centrally before treating these as trustworthy public signals. No new database or media service is connected by this change.
 
 Evaluate relevance judgments, query success, position-adjusted CTR, useful reading, saves, author diversity and discovery coverage together. Popular engagement is not factual reliability; do not optimize solely for clicks, time spent, or agreement. Tune coefficients using real examples and controlled experiments rather than treating this first formula as final.

@@ -1,4 +1,4 @@
-import {personalizedFeed,recordEngagement,votePost,searchContext} from './ranking';
+import {personalizedFeed,recordEngagement,votePost,searchContext,readingThresholdMs} from './ranking';
 import {useEngagement,type EntryContext} from './useEngagement';
 import {SearchPreview} from './SearchPreview';
 import {PostMedia,saveMedia,removeMedia,type Attachment} from './media';
@@ -110,7 +110,7 @@ export default function App() {
   const listContext=route.page==='search'&&!route.value.startsWith('@')?searchContext(route.value):route.page==='for-you'?'feed':null;
   const rankedPosts=route.page==='search'?results:forYouPosts.map(e=>e.post);
   const entry=(routerLocation.state as {entry?:EntryContext}|null)?.entry;
-  useEngagement({viewer,context:listContext,locationKey:routerLocation.key,listKey:rankedPosts.map(p=>p.id).join('|'),postId:visiblePostId,entry,setData});
+  useEngagement({viewer,context:listContext,locationKey:routerLocation.key,listKey:rankedPosts.map(p=>p.id).join('|'),postId:visiblePostId,readingMs:post?readingThresholdMs(post,data.posts.find(p=>p.id===post.quotedPost&&!blocked.includes(p.author))):15000,entry,setData});
 
   useEffect(()=>{
     const updateHour=()=>setHour(new Date().getHours());
