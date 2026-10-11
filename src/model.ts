@@ -1,5 +1,5 @@
 export type Person = { id: string; name: string; username: string; bio: string; color: string; sample?: boolean };
-export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; quotedPost?: string; views?: number };
+export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; quotedPost?: string; views?: number; viewDays?: Record<string,string> };
 export type Reply = { id: string; post: string; author: string; text: string; created: number; parent?: string; edited?: boolean };
 export type Notice = { id: string; user: string; actor: string; post: string; text: string; read: boolean; created: number };
 export type Report = { id: string; user: string; target: string; reason: string; created: number };
@@ -8,6 +8,17 @@ export type Repost = { id?: string; user: string; post: string; created: number;
 export type Data = { version: 1; people: Person[]; posts: Post[]; replies: Reply[]; likes: Record<string,string[]>; saves: Record<string,string[]>; follows: Record<string,string[]>; blocks: Record<string,string[]>; notices: Notice[]; reports: Report[]; current: string | null; preferences?: Record<string,HomeTab>; reposts?: Repost[] };
 export const STORAGE_KEY = 'rebur.local.v1';
 export const uid = () => crypto.randomUUID();
+export const GUEST_ID_KEY = 'rebur.guest-id';
+let sessionGuestId: string | undefined;
+export function guestViewerId(): string {
+  try {
+    const saved=localStorage.getItem(GUEST_ID_KEY);
+    if(saved)return `guest:${saved}`;
+  } catch { /* Keep an ID for this session when storage is unavailable. */ }
+  sessionGuestId ||= uid();
+  try { localStorage.setItem(GUEST_ID_KEY,sessionGuestId); } catch { /* Session fallback. */ }
+  return `guest:${sessionGuestId}`;
+}
 const legacyPostIds:Record<string,string>={
   slower:'77bceeec-776b-4759-8315-cfd812a358a0',career:'c2bb8d23-7f99-4721-b20d-56aad0dddc11',college:'ece5696d-b080-416a-b773-4b0697f57794',
   hobbies:'60820300-83fc-41b0-b4f1-221ad6358dbe',friends:'5a6ccc07-d528-44d2-adbb-2f6f22b06e52',tech:'d1af8a79-47af-4148-a105-7a737a1cd12f',
@@ -124,9 +135,14 @@ export function migrateReposts(data: Data): Data {
   });
   return {...data,posts,...(data.reposts?{reposts}:{})};
 }
-export function recordPostView(data: Data, id: string): Data {
-  if (!data.posts.some(post=>post.id===id)) return data;
-  return {...data,posts:data.posts.map(post=>post.id===id?{...post,views:(post.views||0)+1}:post)};
+// A shared UTC calendar day keeps the daily boundary consistent for all viewers.
+export function recordPostView(data: Data, id: string, viewer: string, now=Date.now()): Data {
+  const post=data.posts.find(post=>post.id===id);
+  if(!post||!viewer||!Number.isFinite(now))return data;
+  const day=new Date(now).toISOString().slice(0,10);
+  if(post.viewDays?.[viewer]===day)return data;
+  const viewDays=Object.fromEntries(Object.entries(post.viewDays||{}).filter(([,value])=>value===day));
+  return {...data,posts:data.posts.map(post=>post.id===id?{...post,views:(post.views||0)+1,viewDays:{...viewDays,[viewer]:day}}:post)};
 }
 export function removePost(data: Data, id: string): Data {
   const targets = new Set([id,...data.replies.filter(r=>r.post===id).map(r=>r.id)]);
@@ -157,7 +173,7 @@ export function loadData(): {data: Data; warning?: string} {
     const map=(v:unknown)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.values(v).every(strings);
     const validPreferences=(v:unknown)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.values(v).every(tab=>tab==='for-you'||tab==='home'||tab==='following');
     if(d.reposts!==undefined&&(!Array.isArray(d.reposts)||!d.reposts.every(r=>r&&(r.id===undefined||typeof r.id==='string')&&typeof r.user==='string'&&typeof r.post==='string'&&Number.isFinite(r.created)&&(r.comment===undefined||typeof r.comment==='string'))))throw new Error('Invalid reposts');
-    if(d.version!==1||!Array.isArray(d.people)||!d.people.every(p=>typeof p.id==='string'&&typeof p.name==='string'&&typeof p.username==='string'&&typeof p.bio==='string')||!Array.isArray(d.posts)||!d.posts.every(p=>typeof p.id==='string'&&typeof p.author==='string'&&typeof p.text==='string'&&typeof p.topic==='string'&&Number.isFinite(p.created)&&(p.quotedPost===undefined||typeof p.quotedPost==='string')&&(p.views===undefined||(Number.isSafeInteger(p.views)&&p.views>=0)))||!Array.isArray(d.replies)||!d.replies.every(r=>typeof r.id==='string'&&typeof r.post==='string'&&typeof r.author==='string'&&typeof r.text==='string'&&Number.isFinite(r.created)&&(r.parent===undefined||typeof r.parent==='string'))||![d.likes,d.saves,d.follows,d.blocks].every(map)||!Array.isArray(d.notices)||!d.notices.every(n=>typeof n.id==='string'&&typeof n.user==='string'&&typeof n.text==='string'&&typeof n.post==='string')||!Array.isArray(d.reports)||(d.preferences!==undefined&&!validPreferences(d.preferences))) throw new Error('Invalid data');
+    if(d.version!==1||!Array.isArray(d.people)||!d.people.every(p=>typeof p.id==='string'&&typeof p.name==='string'&&typeof p.username==='string'&&typeof p.bio==='string')||!Array.isArray(d.posts)||!d.posts.every(p=>typeof p.id==='string'&&typeof p.author==='string'&&typeof p.text==='string'&&typeof p.topic==='string'&&Number.isFinite(p.created)&&(p.quotedPost===undefined||typeof p.quotedPost==='string')&&(p.views===undefined||(Number.isSafeInteger(p.views)&&p.views>=0))&&(p.viewDays===undefined||(p.viewDays!==null&&typeof p.viewDays==='object'&&!Array.isArray(p.viewDays)&&Object.values(p.viewDays).every(day=>typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)))))||!Array.isArray(d.replies)||!d.replies.every(r=>typeof r.id==='string'&&typeof r.post==='string'&&typeof r.author==='string'&&typeof r.text==='string'&&Number.isFinite(r.created)&&(r.parent===undefined||typeof r.parent==='string'))||![d.likes,d.saves,d.follows,d.blocks].every(map)||!Array.isArray(d.notices)||!d.notices.every(n=>typeof n.id==='string'&&typeof n.user==='string'&&typeof n.text==='string'&&typeof n.post==='string')||!Array.isArray(d.reports)||(d.preferences!==undefined&&!validPreferences(d.preferences))) throw new Error('Invalid data');
     d.preferences=d.preferences||{};
     d.current=d.people.some(p=>p.id===d.current&&!p.sample)?d.current:null;
     return {data:migrateReposts(migratePostIds(d))};

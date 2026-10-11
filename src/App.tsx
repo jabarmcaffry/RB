@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from 'react-router';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Bell, Bookmark, Check, ChevronDown, ChevronRight, Compass, Download, Eye, Flag, Heart, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
-import { excerptOf, feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle, uid, type Data, type HomeTab, type Person, type Post, type Reply } from './model';
+import { excerptOf, feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, guestViewerId, searchPosts, seed, STORAGE_KEY, toggle, uid, type Data, type HomeTab, type Person, type Post, type Reply } from './model';
 
 import { buildSearchIndex, surpriseCandidates } from './search';
 import { routeHref as resolveRoute, readRoute as parseRoute, defaultTab, type Route } from './navigation';
@@ -87,14 +87,17 @@ export default function App() {
   const results=useMemo(()=>searchPosts(data,route.value,searchIndex),[data,route.value,searchIndex]);
   const profile=data.people.find(p=>p.username===route.value.toLowerCase().replace(/^@/,''));
   const post=data.posts.find(p=>p.id===route.value);
+  const [guestViewer]=useState(guestViewerId);
+  const viewer=data.current?`person:${data.current}`:guestViewer;
   const viewedPost=useRef<string|null>(null);
   const visiblePostId=route.page==='post'&&post&&!blocked.includes(post.author)?post.id:null;
   useEffect(()=>{
     if(!visiblePostId){viewedPost.current=null;return;}
-    if(viewedPost.current===visiblePostId)return;
-    viewedPost.current=visiblePostId;
-    setData(d=>recordPostView(d,visiblePostId));
-  },[visiblePostId]);
+    const opening=`${viewer}/${visiblePostId}`;
+    if(viewedPost.current===opening)return;
+    viewedPost.current=opening;
+    setData(d=>recordPostView(d,visiblePostId,viewer));
+  },[visiblePostId,viewer]);
   const followedPosts=feedEntries(data,true);
   const forYouPosts=feedEntries(data);
 

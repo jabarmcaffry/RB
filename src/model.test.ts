@@ -210,17 +210,36 @@ test('multiple reposters stay separate in feeds with follow and block filtering'
 
 test('views count per post without mutating or sharing original and repost counts',()=>{
   const d=structuredClone(seed);const original=d.posts[0];
-  const first=recordPostView(d,original.id);
+  const first=recordPostView(d,original.id,'person:sam',Date.UTC(2026,9,11));
   assert.equal(first.posts.find(p=>p.id===original.id)?.views,1);
   assert.equal(original.views,undefined);
-  assert.equal(recordPostView(first,original.id).posts.find(p=>p.id===original.id)?.views,2);
+  assert.equal(recordPostView(first,original.id,'person:sam',Date.UTC(2026,9,11)).posts.find(p=>p.id===original.id)?.views,1);
   const reposted=toggleRepost({...first,current:'sam'},original.id,123,undefined,'view-repost');
-  const viewed=recordPostView(reposted,'view-repost');
+  const viewed=recordPostView(reposted,'view-repost','person:sam',Date.UTC(2026,9,11));
   assert.equal(viewed.posts.find(p=>p.id==='view-repost')?.views,1);
   assert.equal(viewed.posts.find(p=>p.id===original.id)?.views,1);
-  assert.equal(recordPostView(d,'missing'),d);
+  assert.equal(recordPostView(d,'missing','guest:test'),d);
   let stored=JSON.stringify(viewed);
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>stored}});
   assert.equal(loadData().data.posts.find(p=>p.id==='view-repost')?.views,1);
   stored=JSON.stringify({...d,posts:[{...original,views:-1}]});assert.ok(loadData().warning);
+});
+
+test('daily views distinguish viewers and guests and reset on the next UTC day',()=>{
+  const d=structuredClone(seed),id=d.posts[0].id,today=Date.UTC(2026,9,11,23,59);
+  const first=recordPostView(d,id,'person:sam',today);
+  assert.equal(recordPostView(first,id,'person:sam',today),first);
+  const other=recordPostView(first,id,'person:maya',today);
+  const guest=recordPostView(other,id,'guest:browser-one',today);
+  assert.equal(guest.posts[0].views,3);
+  assert.equal(recordPostView(guest,id,'guest:browser-one',today),guest);
+  const tomorrow=recordPostView(guest,id,'person:sam',Date.UTC(2026,9,12));
+  assert.equal(tomorrow.posts[0].views,4);
+  assert.deepEqual(tomorrow.posts[0].viewDays,{'person:sam':'2026-10-12'});
+  let stored=JSON.stringify(guest);
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>stored}});
+  const restored=loadData().data;
+  assert.equal(recordPostView(restored,id,'guest:browser-one',today),restored);
+  stored=JSON.stringify({...d,posts:[{...d.posts[0],viewDays:{guest:123}}]});
+  assert.ok(loadData().warning);
 });
