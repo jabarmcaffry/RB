@@ -142,9 +142,9 @@ export default function App() {
     setData(d=>recordEngagement(recordEngagement(d,{post:id,viewer,...entry,kind:'impression',at}),{post:id,viewer,...entry,kind:'click',at}));
     return entry;
   };
-  const go=(page:string,value='',username?:string)=>{
+  const go=(page:string,value='',username?:string,trackClick=true)=>{
     const target=routeHref({page,value,username});
-    const entry=page==='post'?noteClick(value):undefined;
+    const entry=page==='post'&&trackClick?noteClick(value):undefined;
     if(`${routerLocation.pathname}${routerLocation.search}${routerLocation.hash}`!==target)void navigate(target,{state:{reburCanGoBack:true,entry}});
     setMenu(null);setComposing(false);setReplyParent(undefined);
     setFocusedReplyPair(null);setFeedSearchOpen(false);window.scrollTo(0,0);
@@ -230,7 +230,7 @@ export default function App() {
     if(!p.quotedPost)return null;
     const original=data.posts.find(candidate=>candidate.id===p.quotedPost);
     if(!original||blocked.includes(original.author))return <div className="quoted-post unavailable-quote">Original post unavailable.</div>;
-    return <a className="quoted-post clickable-quote" href={routeHref({page:'post',value:original.id})} aria-label={`Open original post by ${person(original.author)?.name||'author'}`} onClick={e=>{e.stopPropagation();if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go('post',original.id);}}}>
+    return <a className="quoted-post clickable-quote" href={routeHref({page:'post',value:original.id})} aria-label={`Open original post by ${person(original.author)?.name||'author'}`} onClick={e=>{e.stopPropagation();if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go('post',original.id,undefined,false);}}}>
       <div className="result-meta quoted-post-header">
         <div className="repost-identity"><span className="repost-profile"><Avatar person={person(original.author)}/><PersonName person={person(original.author)}/></span><time dateTime={new Date(original.created).toISOString()}>{relative(original.created)}{original.edited&&<span className="edited"> · edited</span>}</time></div>
         {original.author!==me?.id&&<span className="button secondary follow-result preview-follow" aria-hidden="true">{isFollowing(original.author)?<Check size={13}/>:<Plus size={13}/>} {isFollowing(original.author)?'Following':'Follow'}</span>}
