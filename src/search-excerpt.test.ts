@@ -24,3 +24,14 @@ test('highlights match ranking normalization and whole words without interpretin
   assert.equal(text(searchExcerpt('Short college debt.','college debt')),'Short college debt.');
   assert.equal(text(searchExcerpt('','college')),'');
 });
+test('excerpts backfill at the end and balance context around middle matches',()=>{
+  const prefix=Array.from({length:50},(_,i)=>`before${i}`).join(' ');
+  const suffix=Array.from({length:50},(_,i)=>`after${i}`).join(' ');
+  const end=text(searchExcerpt(prefix+' college','college',12));
+  assert.ok(end.includes('before39'));assert.ok(end.endsWith('college'));
+  const start=text(searchExcerpt('college '+suffix,'college',12));
+  assert.ok(start.startsWith('college after0'));assert.ok(start.includes('after10'));
+  const middle=text(searchExcerpt(prefix+' college '+suffix,'college',12));
+  assert.ok(middle.includes('before44'));assert.ok(middle.includes('after4'));
+  assert.ok(middle.startsWith('… '));assert.ok(middle.endsWith(' …'));
+});

@@ -1,10 +1,11 @@
+import {SearchPreview} from './SearchPreview';
 import {PostMedia,saveMedia,removeMedia,type Attachment} from './media';
 import { useLocation, useNavigate } from 'react-router';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Bell, Bookmark, Check, ChevronDown, ChevronRight, Compass, Download, Eye, ImagePlus, Flag, Heart, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { excerptOf, feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, guestViewerId, searchPosts, seed, STORAGE_KEY, toggle, uid, type Data, type HomeTab, type Person, type Post, type Reply } from './model';
 
-import { buildSearchIndex, surpriseCandidates, searchExcerpt } from './search';
+import { buildSearchIndex, surpriseCandidates } from './search';
 import { routeHref as resolveRoute, readRoute as parseRoute, defaultTab, type Route } from './navigation';
 type Modal = {kind:'account'|'editProfile'|'settings'|'about'|'privacy'|'guidelines'|'report'|'delete'|'edit'|'reset'|'repost'; id?:string; type?:'post'|'reply'} | null;
 const relative=(n:number)=>{const h=Math.max(0,Math.floor((Date.now()-n)/3600000));return h<1?'Just now':h<24?`${h}h ago`:`${Math.floor(h/24)}d ago`;};
@@ -198,7 +199,7 @@ export default function App() {
       if(e.target===e.currentTarget&&e.key==='Enter'){e.preventDefault();e.stopPropagation();go('post',id);}
     }
   });
-  const previewText=(text:string)=>route.page==='search'?searchExcerpt(text,route.value).map((part,index)=>part.match?<strong className="search-match" key={index}>{part.text}</strong>:part.text):text;
+  const previewText=(text:string)=>route.page==='search'?<SearchPreview text={text} query={route.value}/>:text;
   const quotedPost=(p:Post)=>{
     if(!p.quotedPost)return null;
     const original=data.posts.find(candidate=>candidate.id===p.quotedPost);

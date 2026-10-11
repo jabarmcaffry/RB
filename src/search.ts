@@ -64,7 +64,7 @@ export function surpriseCandidates(data: Data, currentQuery = '') {
 
 export type SearchExcerptPart = {text:string;match:boolean};
 // Use the same word normalization as ranking, preserving the author's spelling.
-export function searchExcerpt(body:string,query:string):SearchExcerptPart[]{
+export function searchExcerpt(body:string,query:string,maxWords=32):SearchExcerptPart[]{
   const text=body.replace(/\s+/gu,' ').trim();
   const wanted=new Set(terms(query));
   const tokens=[...text.matchAll(/[\p{L}\p{N}\p{M}]+/gu)].map(match=>({
@@ -72,9 +72,10 @@ export function searchExcerpt(body:string,query:string):SearchExcerptPart[]{
   }));
   const hits=tokens.flatMap((token,index)=>wanted.has(token.word)?[index]:[]);
   if(!hits.length)return [{text,match:false}];
+  const windowSize=Math.max(1,Math.floor(maxWords));
   let startWord=0,bestCoverage=-1,bestHits=-1;
   for(const hit of hits){
-    const start=Math.max(0,hit-3),window=tokens.slice(start,start+32);
+    const start=Math.max(0,Math.min(hit-Math.floor(windowSize/2),tokens.length-windowSize)),window=tokens.slice(start,start+windowSize);
     const matches=window.filter(token=>wanted.has(token.word));
     const coverage=new Set(matches.map(token=>token.word)).size;
     if(coverage>bestCoverage||(coverage===bestCoverage&&matches.length>bestHits)){
@@ -82,7 +83,7 @@ export function searchExcerpt(body:string,query:string):SearchExcerptPart[]{
     }
   }
   const start=startWord===0?0:tokens[startWord].start;
-  const endWord=Math.min(tokens.length,startWord+32);
+  const endWord=Math.min(tokens.length,startWord+windowSize);
   const end=endWord===tokens.length?text.length:tokens[endWord-1].end;
   const parts:SearchExcerptPart[]=[];
   if(start>0)parts.push({text:'… ',match:false});
