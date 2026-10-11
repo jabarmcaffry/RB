@@ -78,6 +78,6 @@
 .clickable-quote:hover{border-color:#bbb}
 .clickable-quote .preview-follow{cursor:inherit}
 
-.clickable-quote .preview-follow,.clickable-quote .preview-follow:hover{background:transparent;border:1px inset #dedede;box-shadow:none}
+.clickable-quote .preview-follow,.clickable-quote .preview-follow:hover{background:#f5f5f5;border:1px solid #d6d6d6;box-shadow:none}
 
 .result .result-body,.result .quoted-post-body{-webkit-line-clamp:3;line-clamp:3;white-space:normal}
