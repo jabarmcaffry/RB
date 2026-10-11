@@ -28,6 +28,17 @@ profiles and contributions currently live in browser storage. The root route
 renders a loading screen at build time, then hydrates the discussion app in the
 browser. The existing URLs and storage keys are preserved.
 
+## Deploy to Render
+
+Use a Node Web Service with these commands:
+
+- Build: `npm ci --include=dev && npm run build`
+- Start: `npm run production` (or `npm start`)
+
+The production server serves the prebuilt `build/client` directory on
+`0.0.0.0` using Render's `PORT` environment variable (defaults to 3000 locally).
+SPA URLs such as profiles and posts fall back to `index.html`.
+
 ## Deploy to Netlify
 
 Connect Netlify to this repository's `main` branch. The checked-in
