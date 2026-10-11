@@ -215,7 +215,7 @@ export default function App() {
   const postCard=(p:Post)=><article className={`result ${p.quotedPost?'comment-repost':''}`} key={p.id} {...(p.quotedPost?cardNavigation(p.id):{})} aria-label={p.quotedPost?`Open repost by ${person(p.author)?.name||'author'}`:undefined}>
     <div className={p.quotedPost?'comment-repost-header':'result-meta'}>{postIdentity(p.author,p.created,false,p.edited)}{p.author!==me?.id&&followButton(p.author)}</div>
     {p.text&&<a className={p.quotedPost?'result-body repost-comment':'result-body'} href={routeHref({page:'post',value:p.id})} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go('post',p.id);}}}>{p.text}</a>}
-    {p.attachment&&<a className="media-post-link" href={routeHref({page:'post',value:p.id})} onClick={e=>{e.preventDefault();e.stopPropagation();go('post',p.id);}}><PostMedia attachment={p.attachment} preview/></a>}{quotedPost(p)}{postActions(p)}
+    {p.attachment&&(p.attachment.kind==='video'?<PostMedia attachment={p.attachment}/>:<a className="media-post-link" href={routeHref({page:'post',value:p.id})} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();e.stopPropagation();go('post',p.id);}}}><PostMedia attachment={p.attachment}/></a>)}{quotedPost(p)}{postActions(p)}
   </article>;
   const feedCard=(entry:ReturnType<typeof feedEntries>[number])=>postCard(entry.post);
   const empty=(title:string,body:string,icon:ReactNode=<MessageCircle size={25}/>)=><div className="empty-state"><span className="empty-icon">{icon}</span><h2>{title}</h2><p>{body}</p></div>;

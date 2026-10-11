@@ -88,7 +88,7 @@
 .composer-options{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .post-media{display:block;margin:14px 0;overflow:hidden;border-radius:10px;background:var(--soft,#f8f8f8)}
 .post-media img,.post-media video{display:block;width:100%;max-height:480px;object-fit:contain}
-.result .post-media img,.result .post-media video,.quoted-post .post-media img,.quoted-post .post-media video{max-height:240px}
+.quoted-post .post-media img,.quoted-post .post-media video{max-height:240px}
 .media-post-link{display:block}
 .attachment-caption{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted)}
 .attachment-caption span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
