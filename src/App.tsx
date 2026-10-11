@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from 'react-router';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Bell, Bookmark, Check, ChevronDown, ChevronRight, Compass, Download, Flag, Heart, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { excerptOf, feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, searchPosts, seed, STORAGE_KEY, toggle, uid, type Data, type HomeTab, type Person, type Post, type Reply } from './model';
 
@@ -167,18 +167,30 @@ export default function App() {
     </button>
     <time dateTime={new Date(created).toISOString()}>{relative(created)}{edited&&<span className="edited"> · edited</span>}</time>
   </div>;
+  const cardNavigation=(id:string)=>({
+    role:'link',tabIndex:0,
+    onClick:(e:MouseEvent<HTMLElement>)=>{
+      e.stopPropagation();
+      if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||!(e.target instanceof Element)||e.target.closest('a,button,input,textarea,select,summary,dialog'))return;
+      if(window.getSelection()?.toString())return;
+      go('post',id);
+    },
+    onKeyDown:(e:ReactKeyboardEvent<HTMLElement>)=>{
+      if(e.target===e.currentTarget&&e.key==='Enter'){e.preventDefault();e.stopPropagation();go('post',id);}
+    }
+  });
   const quotedPost=(p:Post)=>{
     if(!p.quotedPost)return null;
     const original=data.posts.find(candidate=>candidate.id===p.quotedPost);
     if(!original||blocked.includes(original.author))return <div className="quoted-post unavailable-quote">Original post unavailable.</div>;
-    return <div className="quoted-post">
+    return <div className="quoted-post clickable-quote" {...cardNavigation(original.id)} aria-label={`Open original post by ${person(original.author)?.name||'author'}`}>
       <div className="quoted-post-header">{postIdentity(original.author,original.created,true,original.edited)}{original.author!==me?.id&&original.author!==p.author&&followButton(original.author)}</div>
       {original.text&&<a className="quoted-post-body" href={routeHref({page:'post',value:original.id})} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go('post',original.id);}}}>{original.text}</a>}
       {original.ai&&<span className="ai-label">AI-assisted</span>}
       <a className="quoted-post-link" href={routeHref({page:'post',value:original.id})} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go('post',original.id);}}}>View original discussion<ArrowRight size={13}/></a>
     </div>;
   };
-  const postCard=(p:Post)=><article className={`result ${p.quotedPost?'comment-repost':''}`} key={p.id}>
+  const postCard=(p:Post)=><article className={`result ${p.quotedPost?'comment-repost':''}`} key={p.id} {...(p.quotedPost?cardNavigation(p.id):{})} aria-label={p.quotedPost?`Open repost by ${person(p.author)?.name||'author'}`:undefined}>
     <div className={p.quotedPost?'comment-repost-header':'result-meta'}>{postIdentity(p.author,p.created,false,p.edited)}{p.author!==me?.id&&followButton(p.author)}</div>
     {p.text&&<a className={p.quotedPost?'result-body repost-comment':'result-body'} href={routeHref({page:'post',value:p.id})} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go('post',p.id);}}}>{p.text}</a>}
     {quotedPost(p)}{postActions(p)}
