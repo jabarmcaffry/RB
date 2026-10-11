@@ -94,3 +94,5 @@
 .attachment-caption span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .media-unavailable{display:block;color:var(--muted);font-size:12px;margin:12px 0}
 .composer-media .post-media img,.composer-media .post-media video{max-height:240px}
+
+.search-match{font-weight:600;color:inherit}

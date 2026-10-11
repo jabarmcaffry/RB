@@ -61,3 +61,38 @@ export function surpriseCandidates(data: Data, currentQuery = '') {
   const alternatives = choices.filter(term => term !== current);
   return alternatives.length ? alternatives : choices;
 }
+
+export type SearchExcerptPart = {text:string;match:boolean};
+// Use the same word normalization as ranking, preserving the author's spelling.
+export function searchExcerpt(body:string,query:string):SearchExcerptPart[]{
+  const text=body.replace(/\s+/gu,' ').trim();
+  const wanted=new Set(terms(query));
+  const tokens=[...text.matchAll(/[\p{L}\p{N}\p{M}]+/gu)].map(match=>({
+    start:match.index,end:match.index+match[0].length,word:words(match[0]).join(''),
+  }));
+  const hits=tokens.flatMap((token,index)=>wanted.has(token.word)?[index]:[]);
+  if(!hits.length)return [{text,match:false}];
+  let startWord=0,bestCoverage=-1,bestHits=-1;
+  for(const hit of hits){
+    const start=Math.max(0,hit-3),window=tokens.slice(start,start+32);
+    const matches=window.filter(token=>wanted.has(token.word));
+    const coverage=new Set(matches.map(token=>token.word)).size;
+    if(coverage>bestCoverage||(coverage===bestCoverage&&matches.length>bestHits)){
+      startWord=start;bestCoverage=coverage;bestHits=matches.length;
+    }
+  }
+  const start=startWord===0?0:tokens[startWord].start;
+  const endWord=Math.min(tokens.length,startWord+32);
+  const end=endWord===tokens.length?text.length:tokens[endWord-1].end;
+  const parts:SearchExcerptPart[]=[];
+  if(start>0)parts.push({text:'… ',match:false});
+  let cursor=start;
+  for(const token of tokens.slice(startWord,endWord)){
+    if(!wanted.has(token.word))continue;
+    if(token.start>cursor)parts.push({text:text.slice(cursor,token.start),match:false});
+    parts.push({text:text.slice(token.start,token.end),match:true});cursor=token.end;
+  }
+  if(cursor<end)parts.push({text:text.slice(cursor,end),match:false});
+  if(end<text.length)parts.push({text:' …',match:false});
+  return parts;
+}

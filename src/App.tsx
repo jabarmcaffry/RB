@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, 
 import { ArrowLeft, ArrowRight, Bell, Bookmark, Check, ChevronDown, ChevronRight, Compass, Download, Eye, ImagePlus, Flag, Heart, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { excerptOf, feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, guestViewerId, searchPosts, seed, STORAGE_KEY, toggle, uid, type Data, type HomeTab, type Person, type Post, type Reply } from './model';
 
-import { buildSearchIndex, surpriseCandidates } from './search';
+import { buildSearchIndex, surpriseCandidates, searchExcerpt } from './search';
 import { routeHref as resolveRoute, readRoute as parseRoute, defaultTab, type Route } from './navigation';
 type Modal = {kind:'account'|'editProfile'|'settings'|'about'|'privacy'|'guidelines'|'report'|'delete'|'edit'|'reset'|'repost'; id?:string; type?:'post'|'reply'} | null;
 const relative=(n:number)=>{const h=Math.max(0,Math.floor((Date.now()-n)/3600000));return h<1?'Just now':h<24?`${h}h ago`:`${Math.floor(h/24)}d ago`;};
@@ -198,6 +198,7 @@ export default function App() {
       if(e.target===e.currentTarget&&e.key==='Enter'){e.preventDefault();e.stopPropagation();go('post',id);}
     }
   });
+  const previewText=(text:string)=>route.page==='search'?searchExcerpt(text,route.value).map((part,index)=>part.match?<strong className="search-match" key={index}>{part.text}</strong>:part.text):text;
   const quotedPost=(p:Post)=>{
     if(!p.quotedPost)return null;
     const original=data.posts.find(candidate=>candidate.id===p.quotedPost);
@@ -207,14 +208,14 @@ export default function App() {
         <div className="repost-identity"><span className="repost-profile"><Avatar person={person(original.author)}/><PersonName person={person(original.author)}/></span><time dateTime={new Date(original.created).toISOString()}>{relative(original.created)}{original.edited&&<span className="edited"> · edited</span>}</time></div>
         {original.author!==me?.id&&<span className="button secondary follow-result preview-follow" aria-hidden="true">{isFollowing(original.author)?<Check size={13}/>:<Plus size={13}/>} {isFollowing(original.author)?'Following':'Follow'}</span>}
       </div>
-      {original.text&&<span className="quoted-post-body">{original.text}</span>}
+      {original.text&&<span className="quoted-post-body">{previewText(original.text)}</span>}
       {original.attachment&&<PostMedia attachment={original.attachment} preview/>}
       {original.ai&&<span className="ai-label">AI-assisted</span>}
     </a>;
   };
   const postCard=(p:Post)=><article className={`result ${p.quotedPost?'comment-repost':''}`} key={p.id} {...(p.quotedPost?cardNavigation(p.id):{})} aria-label={p.quotedPost?`Open repost by ${person(p.author)?.name||'author'}`:undefined}>
     <div className={p.quotedPost?'comment-repost-header':'result-meta'}>{postIdentity(p.author,p.created,false,p.edited)}{p.author!==me?.id&&followButton(p.author)}</div>
-    {p.text&&<a className={p.quotedPost?'result-body repost-comment':'result-body'} href={routeHref({page:'post',value:p.id})} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go('post',p.id);}}}>{p.text}</a>}
+    {p.text&&<a className={p.quotedPost?'result-body repost-comment':'result-body'} href={routeHref({page:'post',value:p.id})} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go('post',p.id);}}}>{previewText(p.text)}</a>}
     {p.attachment&&(p.attachment.kind==='video'?<PostMedia attachment={p.attachment}/>:<a className="media-post-link" href={routeHref({page:'post',value:p.id})} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();e.stopPropagation();go('post',p.id);}}}><PostMedia attachment={p.attachment}/></a>)}{quotedPost(p)}{postActions(p)}
   </article>;
   const feedCard=(entry:ReturnType<typeof feedEntries>[number])=>postCard(entry.post);
