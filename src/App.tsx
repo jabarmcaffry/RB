@@ -183,20 +183,13 @@ export default function App() {
     if(!p.quotedPost)return null;
     const original=data.posts.find(candidate=>candidate.id===p.quotedPost);
     if(!original||blocked.includes(original.author))return <div className="quoted-post unavailable-quote">Original post unavailable.</div>;
-    const originalReplies=visibleReplies(original.id).length;
-    const originalReposts=(data.reposts||[]).filter(r=>r.post===original.id&&!blocked.includes(r.user)).length;
     return <a className="quoted-post clickable-quote" href={routeHref({page:'post',value:original.id})} aria-label={`Open original post by ${person(original.author)?.name||'author'}`} onClick={e=>{e.stopPropagation();if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go('post',original.id);}}}>
       <div className="result-meta quoted-post-header">
         <div className="repost-identity"><span className="repost-profile"><Avatar person={person(original.author)}/><PersonName person={person(original.author)}/></span><time dateTime={new Date(original.created).toISOString()}>{relative(original.created)}{original.edited&&<span className="edited"> · edited</span>}</time></div>
         {original.author!==me?.id&&<span className="button secondary follow-result preview-follow" aria-hidden="true">{isFollowing(original.author)?<Check size={13}/>:<Plus size={13}/>} {isFollowing(original.author)?'Following':'Follow'}</span>}
       </div>
       {original.text&&<span className="quoted-post-body">{original.text}</span>}
-      <div className="result-bottom quoted-post-actions" aria-hidden="true">
-        <span className="text-action"><MessageCircle size={15}/>{originalReplies} {originalReplies===1?'reply':'replies'}</span>
-        <span className="text-action"><Repeat2 size={15}/>{originalReposts>0&&originalReposts} Repost</span>
-        {original.ai&&<span className="ai-label">AI-assisted</span>}
-        <span className="icon-button save-button"><Bookmark size={17} fill={isSaved(original.id)?'currentColor':'none'}/></span>
-      </div>
+      {original.ai&&<span className="ai-label">AI-assisted</span>}
     </a>;
   };
   const postCard=(p:Post)=><article className={`result ${p.quotedPost?'comment-repost':''}`} key={p.id} {...(p.quotedPost?cardNavigation(p.id):{})} aria-label={p.quotedPost?`Open repost by ${person(p.author)?.name||'author'}`:undefined}>
