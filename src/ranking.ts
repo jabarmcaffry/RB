@@ -1,3 +1,4 @@
+import {getSettings} from './settings';
 import type {Data, Post} from './model';
 
 export type Engagement = {post:string;viewer:string;context:string;kind:'impression'|'click'|'read'|'share';at:number;position?:number};
@@ -105,6 +106,7 @@ export function searchMultiplier(data:Data,post:Post,queryTokens:string[],contex
 const common=new Set('a an the is it for of to in and or i me my do does how what why are was you your with can about that this they their have has had on as at be but not from we so just like'.split(' '));
 const topicWords=(text:string)=>[...new Set(normalizedWords(text).filter(w=>w.length>2&&!common.has(w)))];
 export function personalizedFeed(data:Data,now=Date.now()):Post[]{
+  const preferences=getSettings(data);
   const user=data.current,viewer=user?`person:${user}`:undefined;
   const blocked=new Set(user?data.blocks[user]||[]:[]),followed=new Set((user?data.follows[user]||[]:[]).filter(id=>!blocked.has(id)));
   const posts=data.posts.filter(p=>!blocked.has(p.author));
@@ -124,6 +126,7 @@ export function personalizedFeed(data:Data,now=Date.now()):Post[]{
     if(user&&data.saves[user]?.includes(p.id))weight+=3;
     if(user&&data.reposts?.some(r=>r.user===user&&r.post===p.id))weight+=3;
     for(const kind of ['read','share'] as const){
+      if(kind==='read'&&!preferences.useReadingHistory)continue;
       const latest=(data.engagement||[]).filter(e=>e.post===p.id&&e.viewer===viewer&&e.kind===kind&&e.at<=now).reduce((at,e)=>Math.max(at,e.at),0);
       if(latest)weight+=(kind==='share'?2:1)*decay(latest,now,30);
     }
@@ -131,7 +134,7 @@ export function personalizedFeed(data:Data,now=Date.now()):Post[]{
   }
   const interestNorm=Math.sqrt([...interests.values()].reduce((sum,v)=>sum+v*v,0))||1;
   const candidates=posts.map(post=>{
-    const affinity=Math.min(1,[...vectors.get(post.id)!].reduce((sum,[t,v])=>sum+v*(interests.get(t)||0),0)/interestNorm);
+    const affinity=preferences.personalizeInterests?Math.min(1,[...vectors.get(post.id)!].reduce((sum,[t,v])=>sum+v*(interests.get(t)||0),0)/interestNorm):0;
     const connected=user&&followed.has(post.author)&&data.follows[post.author]?.includes(user);
     const friendEndorsement=[...followed].some(friend=>friend!==post.author&&(data.likes[post.id]?.includes(friend)||data.reposts?.some(r=>r.user===friend&&r.post===post.id)));
     const s=postSignals(data,post,'feed',now);

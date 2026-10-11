@@ -56,13 +56,13 @@ repository root.
 ## Included
 
 - Body-text search using an inverted index and BM25 relevance scoring, plus username search (`@alex`). New and edited posts are indexed immediately; deleted posts disappear. Topics do not influence results.
-- For You, Search, and Following tabs. Guests and new profiles default to Search; profiles can choose a default tab in Settings.
-- For You, Search, and Following tabs. Guests and new profiles default to Search; profiles can choose a default tab in Settings.
+- Search and a combined For You feed. Guests and new profiles default to Search; profiles can choose a default page in Settings.
 - Surprise me runs a random search drawn from visible post bodies, including new posts without categories.
 - Body-only posting and editing, without title or topic fields. Results display the body directly.
 - Local profiles, biographies, following directly from results, likes, bookmarks, replies, edits and deletion.
 - Notifications when another local profile replies or someone followed posts.
 - Blocking, local reports, export, and a confirmed reset.
+- A [Settings page](docs/settings.md) with profile controls, light/dark/device themes, reading size, reduced motion, feed preferences, video loading, in-app notification controls, blocked people, data export, and confirmed local profile deletion.
 - Persistent drafts, signup that keeps the current composer open, and a full-width mobile search row.
 - Clearly identified sample conversations and sample profiles.
 

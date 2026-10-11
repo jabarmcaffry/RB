@@ -37,7 +37,7 @@ async function readMedia(id:string):Promise<Blob|undefined>{
     request.onerror=()=>reject(request.error);
   });}finally{db.close();}
 }
-export function PostMedia({attachment,file,preview=false}:{attachment?:Attachment;file?:File;preview?:boolean}){
+export function PostMedia({attachment,file,preview=false,dataSaver=false}:{dataSaver?:boolean;attachment?:Attachment;file?:File;preview?:boolean}){
   const [url,setUrl]=useState(''),[unavailable,setUnavailable]=useState(false);
   useEffect(()=>{
     let cancelled=false,objectUrl='';setUrl('');setUnavailable(false);
@@ -55,5 +55,5 @@ export function PostMedia({attachment,file,preview=false}:{attachment?:Attachmen
   const kind=attachment?.kind||(file?.type.startsWith('video/')?'video':'image');
   if(unavailable)return <span className="media-unavailable">Attachment unavailable in this browser.</span>;
   if(!url)return null;
-  return <span className="post-media">{kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'}/>:<video src={url} controls={!preview} preload="metadata" playsInline aria-label={attachment?.name||file?.name||'Attached video'}/>}</span>;
+  return <span className="post-media">{kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'}/>:<video src={url} controls={!preview} preload={dataSaver?'none':'metadata'} playsInline aria-label={attachment?.name||file?.name||'Attached video'}/>}</span>;
 }
