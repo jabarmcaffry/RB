@@ -24,6 +24,15 @@ export function SearchPreview({text,query}:{text:string;query:string}){
         return probe.getBoundingClientRect().height<=lineHeight*3+0.5;
       };
       try{
+        // Preserve the original opening when a whole matching word already
+        // falls inside its three visible lines; only seek a passage otherwise.
+        const opening=searchExcerpt(text,query,Number.MAX_SAFE_INTEGER);
+        measure(opening);
+        const bottom=probe.getBoundingClientRect().top+lineHeight*3+0.5;
+        const openingMatches=[...probe.querySelectorAll('strong')];
+        if(openingMatches.some(match=>[...match.getClientRects()].every(rect=>rect.bottom<=bottom))){
+          setParts(opening);return;
+        }
         let low=1,high=256,best=searchExcerpt(text,query,1);
         while(low<=high){
           const middle=Math.floor((low+high)/2),candidate=searchExcerpt(text,query,middle);
