@@ -99,7 +99,7 @@ export default function App() {
   useEffect(()=>{
     const next=parseRoute(latestData.current,routerLocation);
     const current=`${routerLocation.pathname}${routerLocation.search}${routerLocation.hash}`;
-    const legacy=routerLocation.hash||routerLocation.pathname.startsWith('/post/')||routerLocation.pathname.startsWith('/profile/')||next.page==='post';
+    const legacy=routerLocation.hash||routerLocation.pathname.startsWith('/profile/')||next.page==='post';
     const canonical=legacy?resolveRoute(latestData.current,next):current;
     if(current!==canonical)void navigate(canonical,{replace:true,state:routerLocation.state});
   },[routerLocation,data.posts,data.people,navigate]);

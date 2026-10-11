@@ -132,11 +132,11 @@ test('surprise searches body words, includes new content and excludes blocked co
 
 test('new post URLs use the known author before the post state commits',()=>{
   const d=structuredClone(seed);
-  assert.equal(routeHref(d,{page:'post',value:'new-id',username:'new_author'}),'/@new_author/post/new-id');
-  assert.equal(routeHref(d,{page:'post',value:'missing'}),'/post/missing');
+  assert.equal(routeHref(d,{page:'post',value:'new-id',username:'new_author'}),'/@new_author/p/new-id');
+  assert.equal(routeHref(d,{page:'post',value:'missing'}),'/p/missing');
   const post=d.posts[0];
-  assert.equal(routeHref(d,{page:'post',value:post.id,username:'unknown'}),'/@maya/post/'+post.id);
-  assert.equal(routeHref(d,{page:'post',value:'slower'}),'/@maya/post/'+post.id);
+  assert.equal(routeHref(d,{page:'post',value:post.id,username:'unknown'}),'/@maya/p/'+post.id);
+  assert.equal(routeHref(d,{page:'post',value:'slower'}),'/@maya/p/'+post.id);
 });
 
 
