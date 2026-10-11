@@ -108,7 +108,7 @@ export default function App() {
     setComposing(false);setReplyParent(undefined);setMenu(null);
     setFocusedReplyPair(null);setFeedSearchOpen(false);window.scrollTo(0,0);
   },[routerLocation.key]);
-  useEffect(()=>{if(route.page==='search')setQuery(route.value);},[route.page,route.value]);
+  useEffect(()=>{setQuery(route.page==='search'?route.value:'');},[route.page,route.value]);
   useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(''),4000);return()=>clearTimeout(timer);},[toast]);
   useEffect(()=>{function close(e:PointerEvent){if(menuRef.current&&!menuRef.current.contains(e.target as Node))setMenu(null);}function escape(e:KeyboardEvent){if(e.key==='Escape')setMenu(null);}document.addEventListener('pointerdown',close);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',escape);};},[]);
   useEffect(()=>{document.title=route.page==='post'&&post?`${excerptOf(post)} — Rebur`:route.page==='search'?`${route.value} — Rebur`:'Rebur — Discover what people think.';},[route,post]);
