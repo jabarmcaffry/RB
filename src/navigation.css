@@ -15,7 +15,6 @@
 @media(max-width:600px){.primary-tabs-inner{gap:24px;padding:0 20px}.settings-row select{max-width:45%}}
 @media(max-width:760px){.app:not(.home-app).feed-app .header{height:auto;min-height:83px;padding-top:20px;padding-bottom:20px;row-gap:16px}.feed-search-form .search-box{max-width:none}}
 
-.repost-credit{display:flex;align-items:center;gap:7px;padding:14px 0 0;color:var(--muted);font-size:12px}
 .repost-comment{margin:12px 0 16px;color:var(--ink);font-size:14px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
 .reply:has(.reply-context){margin-left:24px;padding-left:14px;border-left:2px solid var(--border)}
 .reply-context{display:block;width:fit-content;max-width:100%;margin:8px 0 0;padding:6px 9px;border:1px solid var(--border);border-radius:5px;background:#fafafa;color:var(--muted);font-size:11px;text-align:left}
@@ -26,7 +25,6 @@
 .reply-focus{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;padding:12px;border:1px solid var(--border);background:#fafafa;color:var(--muted);font-size:12px}
 .reply-focus .link{flex-shrink:0}
 .quote-preview{max-height:180px;overflow:auto;padding:12px;border:1px solid var(--border);border-radius:6px;color:var(--muted);font-size:13px;line-height:1.6;white-space:pre-wrap}
-.feed-entry:has(.repost-credit) .result{padding-top:14px}
 .result-bottom{flex-wrap:wrap}
 .discussion-actions{flex-wrap:wrap}
 
@@ -56,3 +54,14 @@
 .repost-composer-person .avatar{width:36px;height:36px;font-size:11px}
 .repost-composer-quote{margin-top:4px}
 @media(max-width:600px){.comment-repost-header{gap:8px}.comment-repost-header .repost-identity{gap:7px}.comment-repost-header .follow-result{padding:7px 10px}.quoted-post{padding:13px}.repost-identity time{font-size:10px}.repost-person strong{font-size:12px}}
+
+.quoted-post-header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.comment-repost-header+.quoted-post{margin-top:16px}
+.reply-header{gap:10px;align-items:flex-start}
+.reply-header .repost-identity{flex-wrap:wrap;gap:8px}
+.reply-header .repost-profile .avatar,.profile-reply .repost-profile .avatar{width:26px;height:26px;font-size:9px}
+.profile-reply>.repost-identity{margin-bottom:12px}
+.person-summary{display:flex;flex-direction:column;gap:6px}
+.person-result .repost-person strong{font-size:13px;font-weight:600}
+.notice-content{display:flex;flex-direction:column;gap:8px;min-width:0}
+.quoted-post-header .repost-identity,.comment-repost-header .repost-identity{flex-wrap:wrap;row-gap:6px}
