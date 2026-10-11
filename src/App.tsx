@@ -127,7 +127,7 @@ export default function App() {
   const save=(id:string)=>{if(!needAccount())return;setData(d=>({...d,saves:toggle(d.saves,me!.id,id)}));};
   const follow=(id:string)=>{if(!needAccount())return;setData(d=>({...d,follows:toggle(d.follows,me!.id,id)}));};
   const isFollowing=(id:string)=>!!me&&(data.follows[me.id]||[]).includes(id);
-  const followButton=(author:string)=><button className="button secondary follow-result" aria-label={`${isFollowing(author)?'Unfollow ':'Follow '}${person(author)?.name||'author'}`} aria-pressed={isFollowing(author)} onClick={()=>follow(author)}>{isFollowing(author)?<Check size={13}/>:<Plus size={13} />}{isFollowing(author)?'Following':'Follow'}</button>;
+  const followButton=(author:string,preview=false)=><button className={`button secondary follow-result ${preview?'preview-follow':''}`} disabled={preview} aria-label={`${isFollowing(author)?'Unfollow ':'Follow '}${person(author)?.name||'author'}`} aria-pressed={isFollowing(author)} onClick={preview?undefined:()=>follow(author)}>{isFollowing(author)?<Check size={13}/>:<Plus size={13} />}{isFollowing(author)?'Following':'Follow'}</button>;
   const startPost=()=>{if(!postBody.trim())setPostBody(route.value.startsWith('@')?'':route.value);setComposing(true);};
   const publish=(e:FormEvent)=>{
     e.preventDefault();if(!postBody.trim()||!needAccount())return;
@@ -184,7 +184,7 @@ export default function App() {
     const original=data.posts.find(candidate=>candidate.id===p.quotedPost);
     if(!original||blocked.includes(original.author))return <div className="quoted-post unavailable-quote">Original post unavailable.</div>;
     return <div className="quoted-post clickable-quote" {...cardNavigation(original.id)} aria-label={`Open original post by ${person(original.author)?.name||'author'}`}>
-      <div className="quoted-post-header">{postIdentity(original.author,original.created,true,original.edited)}{original.author!==me?.id&&original.author!==p.author&&followButton(original.author)}</div>
+      <div className="quoted-post-header">{postIdentity(original.author,original.created,true,original.edited)}{original.author!==me?.id&&followButton(original.author,true)}</div>
       {original.text&&<a className="quoted-post-body" href={routeHref({page:'post',value:original.id})} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go('post',original.id);}}}>{original.text}</a>}
       {original.ai&&<span className="ai-label">AI-assisted</span>}
       <a className="quoted-post-link" href={routeHref({page:'post',value:original.id})} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go('post',original.id);}}}>View original discussion<ArrowRight size={13}/></a>

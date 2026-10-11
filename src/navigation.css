@@ -71,4 +71,6 @@
 
 .comment-repost,.clickable-quote{cursor:pointer}
 .comment-repost:focus-visible,.clickable-quote:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+
 .quoted-post-header .follow-result{flex-shrink:0;max-width:100%}
+.preview-follow:disabled{opacity:1;cursor:default}
