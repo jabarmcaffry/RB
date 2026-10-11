@@ -29,3 +29,6 @@
 .feed-entry:has(.repost-credit) .result{padding-top:14px}
 .result-bottom{flex-wrap:wrap}
 .discussion-actions{flex-wrap:wrap}
+
+.wordmark{display:inline-flex;align-items:center;flex-shrink:0}
+.brand-logo{display:block;width:32px;height:32px}

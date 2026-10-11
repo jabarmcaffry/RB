@@ -3,6 +3,10 @@ import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, 
 import './styles.css';
 import './navigation.css';
 
+export function links() {
+  return [{ rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }];
+}
+
 export function meta() {
   return [
     { title: 'Rebur — Discover what people think.' },
