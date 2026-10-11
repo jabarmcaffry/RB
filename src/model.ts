@@ -1,10 +1,10 @@
 export type Person = { id: string; name: string; username: string; bio: string; color: string; sample?: boolean };
-export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean };
+export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; quotedPost?: string };
 export type Reply = { id: string; post: string; author: string; text: string; created: number; parent?: string; edited?: boolean };
 export type Notice = { id: string; user: string; actor: string; post: string; text: string; read: boolean; created: number };
 export type Report = { id: string; user: string; target: string; reason: string; created: number };
 export type HomeTab = 'for-you' | 'home' | 'following';
-export type Repost = { user: string; post: string; created: number; comment?: string };
+export type Repost = { id?: string; user: string; post: string; created: number; comment?: string };
 export type Data = { version: 1; people: Person[]; posts: Post[]; replies: Reply[]; likes: Record<string,string[]>; saves: Record<string,string[]>; follows: Record<string,string[]>; blocks: Record<string,string[]>; notices: Notice[]; reports: Report[]; current: string | null; preferences?: Record<string,HomeTab>; reposts?: Repost[] };
 export const STORAGE_KEY = 'rebur.local.v1';
 export const uid = () => crypto.randomUUID();
@@ -20,7 +20,7 @@ const migratePostIds=(data:Data):Data=>{
   },{});
   return {
     ...data,
-    posts:data.posts.map(post=>({...post,id:migratePostId(post.id)})),
+    posts:data.posts.map(post=>({...post,id:migratePostId(post.id),...(post.quotedPost?{quotedPost:migratePostId(post.quotedPost)}:{})})),
     reposts:(data.reposts||[]).map(repost=>({...repost,post:migratePostId(repost.post)})),
     replies:data.replies.map(reply=>({...reply,post:migratePostId(reply.post)})),
     likes:remapMap(data.likes),
@@ -62,7 +62,7 @@ export const seed: Data = {
 };
 export const excerptOf = (post: Post) => {
   const text=post.text.replace(/\s+/g,' ').trim();
-  return text.length>100?text.slice(0,100)+'…':text;
+  return text.length>100?text.slice(0,100)+'…':text||(post.quotedPost?'Repost':'Post');
 };
 export { searchPosts } from './search';
 export function toggle(map: Record<string,string[]>, key: string, value: string) {
@@ -114,36 +114,37 @@ export function replyPairConversation(replies: Reply[], rootId: string, parentId
   visit(parentId);
   return conversation;
 }
+// Upgrade old repost records to independent posts without changing original engagement.
+export function migrateReposts(data: Data): Data {
+  const posts=[...data.posts];
+  const reposts=(data.reposts||[]).map(repost=>{
+    const id=repost.id||uid();
+    if(!posts.some(post=>post.id===id))posts.push({id,author:repost.user,text:repost.comment||'',topic:'',created:repost.created,quotedPost:repost.post});
+    return {...repost,id};
+  });
+  return {...data,posts,...(data.reposts?{reposts}:{})};
+}
 export function removePost(data: Data, id: string): Data {
   const targets = new Set([id,...data.replies.filter(r=>r.post===id).map(r=>r.id)]);
-  return {...data,posts:data.posts.filter(p=>p.id!==id),reposts:(data.reposts||[]).filter(r=>r.post!==id),replies:data.replies.filter(r=>r.post!==id),likes:Object.fromEntries(Object.entries(data.likes).filter(([k])=>!targets.has(k))),saves:Object.fromEntries(Object.entries(data.saves).map(([k,v])=>[k,v.filter(x=>x!==id)])),notices:data.notices.filter(n=>n.post!==id)};
+  return {...data,posts:data.posts.filter(p=>p.id!==id),reposts:(data.reposts||[]).filter(r=>r.id!==id),replies:data.replies.filter(r=>r.post!==id),likes:Object.fromEntries(Object.entries(data.likes).filter(([k])=>!targets.has(k))),saves:Object.fromEntries(Object.entries(data.saves).map(([k,v])=>[k,v.filter(x=>x!==id)])),notices:data.notices.filter(n=>n.post!==id)};
 }
-export function toggleRepost(data: Data, postId: string, created = Date.now(), comment?: string): Data {
+export function toggleRepost(data: Data, postId: string, created = Date.now(), comment?: string, id: string = uid()): Data {
   const user = data.current;
+  if (!user) return data;
+  const existing=(data.reposts||[]).find(r=>r.user===user&&r.post===postId);
+  if(existing)return existing.id?removePost(data,existing.id):{...data,reposts:(data.reposts||[]).filter(r=>r!==existing)};
   const post = data.posts.find(p=>p.id===postId);
-  if (!user || !post || (data.blocks[user]||[]).includes(post.author)) return data;
-  const reposts = data.reposts || [];
-  return {...data,reposts:reposts.some(r=>r.user===user&&r.post===postId)
-    ? reposts.filter(r=>r.user!==user||r.post!==postId)
-    : [...reposts,{user,post:postId,created,...(comment?.trim()?{comment:comment.trim()}:{})}]};
+  if (!post || (data.blocks[user]||[]).includes(post.author)) return data;
+  const text=comment?.trim()||'';
+  return {...data,posts:[{id,author:user,text,topic:'',created,quotedPost:postId},...data.posts],reposts:[...(data.reposts||[]),{id,user,post:postId,created,...(text?{comment:text}:{})}]};
 }
 
 export function feedEntries(data: Data, following = false) {
   const blocked = data.current ? data.blocks[data.current]||[] : [];
   const followed = data.current ? data.follows[data.current]||[] : [];
-  const visible = data.posts.filter(p=>!blocked.includes(p.author));
-  const entries = new Map<string,{post:Post;created:number;repostedBy?:string;repostComment?:string}>();
-  for (const post of visible) {
-    if (!following || followed.includes(post.author)) entries.set(post.id,{post,created:post.created});
-  }
-  const posts = new Map(visible.map(post=>[post.id,post]));
-  for (const repost of data.reposts||[]) {
-    const post = posts.get(repost.post);
-    if (!post || blocked.includes(repost.user) || !data.people.some(p=>p.id===repost.user) || (following&&!followed.includes(repost.user))) continue;
-    const current = entries.get(post.id);
-    if (!current || repost.created>=current.created) entries.set(post.id,{post,created:repost.created,repostedBy:repost.user,repostComment:repost.comment});
-  }
-  return [...entries.values()].sort((a,b)=>b.created-a.created||a.post.id.localeCompare(b.post.id));
+  return data.posts.filter(post=>!blocked.includes(post.author)&&(!following||followed.includes(post.author)))
+    .map(post=>({post,created:post.created}))
+    .sort((a,b)=>b.created-a.created||a.post.id.localeCompare(b.post.id));
 }
 export function loadData(): {data: Data; warning?: string} {
   try { const saved=localStorage.getItem(STORAGE_KEY); if(!saved)return {data:structuredClone(seed)};
@@ -151,10 +152,10 @@ export function loadData(): {data: Data; warning?: string} {
     const strings=(v:unknown): v is string[] => Array.isArray(v)&&v.every(x=>typeof x==='string');
     const map=(v:unknown)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.values(v).every(strings);
     const validPreferences=(v:unknown)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.values(v).every(tab=>tab==='for-you'||tab==='home'||tab==='following');
-    if(d.reposts!==undefined&&(!Array.isArray(d.reposts)||!d.reposts.every(r=>r&&typeof r.user==='string'&&typeof r.post==='string'&&Number.isFinite(r.created)&&(r.comment===undefined||typeof r.comment==='string'))))throw new Error('Invalid reposts');
-    if(d.version!==1||!Array.isArray(d.people)||!d.people.every(p=>typeof p.id==='string'&&typeof p.name==='string'&&typeof p.username==='string'&&typeof p.bio==='string')||!Array.isArray(d.posts)||!d.posts.every(p=>typeof p.id==='string'&&typeof p.author==='string'&&typeof p.text==='string'&&typeof p.topic==='string'&&Number.isFinite(p.created))||!Array.isArray(d.replies)||!d.replies.every(r=>typeof r.id==='string'&&typeof r.post==='string'&&typeof r.author==='string'&&typeof r.text==='string'&&Number.isFinite(r.created)&&(r.parent===undefined||typeof r.parent==='string'))||![d.likes,d.saves,d.follows,d.blocks].every(map)||!Array.isArray(d.notices)||!d.notices.every(n=>typeof n.id==='string'&&typeof n.user==='string'&&typeof n.text==='string'&&typeof n.post==='string')||!Array.isArray(d.reports)||(d.preferences!==undefined&&!validPreferences(d.preferences))) throw new Error('Invalid data');
+    if(d.reposts!==undefined&&(!Array.isArray(d.reposts)||!d.reposts.every(r=>r&&(r.id===undefined||typeof r.id==='string')&&typeof r.user==='string'&&typeof r.post==='string'&&Number.isFinite(r.created)&&(r.comment===undefined||typeof r.comment==='string'))))throw new Error('Invalid reposts');
+    if(d.version!==1||!Array.isArray(d.people)||!d.people.every(p=>typeof p.id==='string'&&typeof p.name==='string'&&typeof p.username==='string'&&typeof p.bio==='string')||!Array.isArray(d.posts)||!d.posts.every(p=>typeof p.id==='string'&&typeof p.author==='string'&&typeof p.text==='string'&&typeof p.topic==='string'&&Number.isFinite(p.created)&&(p.quotedPost===undefined||typeof p.quotedPost==='string'))||!Array.isArray(d.replies)||!d.replies.every(r=>typeof r.id==='string'&&typeof r.post==='string'&&typeof r.author==='string'&&typeof r.text==='string'&&Number.isFinite(r.created)&&(r.parent===undefined||typeof r.parent==='string'))||![d.likes,d.saves,d.follows,d.blocks].every(map)||!Array.isArray(d.notices)||!d.notices.every(n=>typeof n.id==='string'&&typeof n.user==='string'&&typeof n.text==='string'&&typeof n.post==='string')||!Array.isArray(d.reports)||(d.preferences!==undefined&&!validPreferences(d.preferences))) throw new Error('Invalid data');
     d.preferences=d.preferences||{};
     d.current=d.people.some(p=>p.id===d.current&&!p.sample)?d.current:null;
-    return {data:migratePostIds(d)};
+    return {data:migrateReposts(migratePostIds(d))};
   } catch {return {data:structuredClone(seed),warning:'Your saved data could not be read. Changes are not being saved. Export the stored data from Settings before resetting it.'};}
 }

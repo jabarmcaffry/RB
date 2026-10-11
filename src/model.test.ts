@@ -2,7 +2,7 @@ import test from 'node:test';
 import { buildSearchIndex, surpriseCandidates } from './search';
 import { routeHref, readRoute } from './navigation';
 import assert from 'node:assert/strict';
-import { feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, searchPosts, seed, STORAGE_KEY, toggle } from './model';
+import { migrateReposts, feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, searchPosts, seed, STORAGE_KEY, toggle } from './model';
 
 test('search finds words anywhere in conversation bodies',()=>{
   assert.ok(searchPosts(seed,'Is university worth the money?').some(p=>p.author==='alex'));
@@ -159,34 +159,51 @@ test('every default tab uses root while explicit tab URLs remain available',()=>
 });
 
 
-test('reposts toggle once per profile, persist and are removed with the original',()=>{
-  const d=structuredClone(seed);d.current='sam';const id=d.posts[0].id;
-  const created=Date.now()+1000;
-  const added=toggleRepost(d,id,created,'  My take  ');
-  assert.deepEqual(added.reposts,[{user:'sam',post:id,created,comment:'My take'}]);
-  assert.equal(feedEntries(added).find(entry=>entry.post.id===id)?.repostComment,'My take');
-  assert.equal(d.reposts,undefined);
-  assert.deepEqual(toggleRepost(added,id).reposts,[]);
-  assert.deepEqual(removePost(added,id).reposts,[]);
-  assert.equal(toggleRepost({...d,current:null},id).reposts,undefined);
-  assert.equal(toggleRepost({...d,blocks:{sam:['maya']}},id).reposts,undefined);
+test('reposts are independent posts with their own URLs and engagement',()=>{
+  const d=structuredClone(seed);d.current='sam';const original=d.posts[0];
+  const added=toggleRepost(d,original.id,123,'  My take  ','repost-id');
+  const repost=added.posts.find(p=>p.id==='repost-id')!;
+  assert.equal(repost.author,'sam');assert.equal(repost.text,'My take');assert.equal(repost.quotedPost,original.id);
+  assert.equal(routeHref(added,{page:'post',value:repost.id}),'/@sam/p/repost-id');
+  assert.ok(feedEntries(added).some(e=>e.post.id===original.id));
+  assert.ok(feedEntries(added).some(e=>e.post.id===repost.id));
+  added.likes[repost.id]=['alex'];added.saves.alex=[repost.id,original.id];
+  added.replies.push({id:'repost-reply',post:repost.id,author:'alex',text:'Reply to reposter',created:124});
+  const removed=toggleRepost(added,original.id);
+  assert.ok(removed.posts.some(p=>p.id===original.id));assert.ok(!removed.posts.some(p=>p.id===repost.id));
+  assert.ok(!removed.replies.some(r=>r.id==='repost-reply'));assert.equal(removed.likes[repost.id],undefined);
+  assert.deepEqual(removed.saves.alex,[original.id]);
+  const originalRemoved=removePost(added,original.id);
+  assert.ok(originalRemoved.posts.some(p=>p.id===repost.id));assert.ok(originalRemoved.replies.some(r=>r.id==='repost-reply'));
+  const guest={...d,current:null};assert.equal(toggleRepost(guest,original.id),guest);
   assert.equal(toggleRepost(d,'missing'),d);
-  let stored=JSON.stringify(added);
+});
+
+test('legacy reposts migrate once without moving original replies or likes',()=>{
+  const d=structuredClone(seed);d.current='sam';const id=d.posts[0].id;
+  d.reposts=[{user:'sam',post:id,created:123,comment:'My take'}];
+  const migrated=migrateReposts(d);const repost=migrated.posts.find(p=>p.quotedPost===id)!;
+  assert.equal(repost.author,'sam');assert.equal(repost.text,'My take');assert.equal(migrated.reposts?.[0].id,repost.id);
+  assert.deepEqual(migrated.replies,d.replies);assert.deepEqual(migrated.likes,d.likes);
+  assert.deepEqual(migrateReposts(migrated),migrated);
+  let stored=JSON.stringify(migrated);
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>stored}});
-  assert.deepEqual(loadData().data.reposts,added.reposts);
+  assert.deepEqual(loadData().data.posts,migrated.posts);
   stored=JSON.stringify({...d,reposts:[{user:'sam',post:'slower',created:123}]});
-  assert.equal(loadData().data.reposts?.[0].post,id);
+  assert.equal(loadData().data.posts.find(p=>p.quotedPost)?.quotedPost,id);
   stored=JSON.stringify({...d,reposts:[{post:id}]});assert.ok(loadData().warning);
 });
 
-test('following includes reposts from followed people and respects both author and reposter blocks',()=>{
-  const d=structuredClone(seed);d.current='alex';d.follows.alex=['eli'];
-  const post=d.posts.find(p=>p.author==='maya')!;
-  d.reposts=[{user:'eli',post:post.id,created:Date.now()+1000}];
-  const entries=feedEntries(d,true);
-  assert.equal(entries[0].post.id,post.id);assert.equal(entries[0].repostedBy,'eli');
-  d.follows.alex.push('maya');assert.equal(feedEntries(d,true).filter(e=>e.post.id===post.id).length,1);
-  d.blocks.alex=['maya'];assert.ok(!feedEntries(d,true).some(e=>e.post.id===post.id));
-  d.blocks.alex=['eli'];d.follows.alex=['eli'];assert.deepEqual(feedEntries(d,true),[]);
-  assert.equal(feedEntries(d).find(e=>e.post.id===post.id)?.repostedBy,undefined);
+test('multiple reposters stay separate in feeds with follow and block filtering',()=>{
+  const d=structuredClone(seed);d.current='eli';const original=d.posts[0];
+  let added=toggleRepost(d,original.id,123,undefined,'eli-repost');
+  added=toggleRepost({...added,current:'sam'},original.id,124,'Second take','sam-repost');
+  added.current='alex';added.follows.alex=['eli'];
+  assert.deepEqual(feedEntries(added,true).filter(e=>e.post.quotedPost).map(e=>e.post.id),['eli-repost']);
+  added.follows.alex.push('sam','maya');
+  assert.ok(feedEntries(added,true).some(e=>e.post.id==='sam-repost'));
+  assert.ok(feedEntries(added,true).some(e=>e.post.id===original.id));
+  added.blocks.alex=['eli'];assert.ok(!feedEntries(added).some(e=>e.post.id==='eli-repost'));
+  assert.ok(feedEntries(added).some(e=>e.post.id==='sam-repost'));
+  added.blocks.sam=['maya'];assert.equal(toggleRepost({...d,current:'sam',blocks:added.blocks},original.id).posts.length,d.posts.length);
 });
