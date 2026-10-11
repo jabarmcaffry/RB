@@ -80,4 +80,4 @@
 
 .clickable-quote .preview-follow,.clickable-quote .preview-follow:hover{background:transparent}
 
-.search-result .result-body,.search-result .quoted-post-body{-webkit-line-clamp:3;line-clamp:3;white-space:normal}
+.result .result-body,.result .quoted-post-body{-webkit-line-clamp:3;line-clamp:3;white-space:pre-wrap}
