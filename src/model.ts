@@ -95,6 +95,7 @@ export function replyThreadRoot(replies: Reply[], replyId: string): string | und
   return current.id;
 }
 export function replyPairConversation(replies: Reply[], rootId: string, parentId: string, authors: [string,string]): Reply[] {
+  if(replyThreadRoot(replies,parentId)!==rootId)return [];
   const byParent=new Map<string,Reply[]>();
   const byId=new Map(replies.map(reply=>[reply.id,reply]));
   for(const reply of replies){
@@ -119,7 +120,10 @@ export function replyPairConversation(replies: Reply[], rootId: string, parentId
     const parent=byId.get(anchorId);
     if(!parent)return;
     for(const reply of byParent.get(anchorId)||[]){
-      if(participants.has(reply.author))conversation.push(reply);
+      // An outside participant starts another context: do not skip them and
+      // pull matching authors back out of that unrelated branch.
+      if(reply.post!==parent.post||!participants.has(reply.author))continue;
+      conversation.push(reply);
       visit(reply.id);
     }
   };

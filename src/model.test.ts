@@ -59,9 +59,9 @@ test('reply-pair focus finds exchanges at any reply depth without crossing top-l
     {id:'other-root',post:'post',author:'alex',text:'Separate comment',created:7},
     {id:'other-child',post:'post',author:'jordan',text:'Separate reply',created:8,parent:'other-root'}
   ];
-  assert.deepEqual(replyPairConversation(replies,'root','root',['alex','jordan']).map(reply=>reply.id),['first','second','third','fifth','seventh','return-to-pair']);
-  assert.deepEqual(replyPairConversation(replies,'root','first',['alex','jordan']).map(reply=>reply.id),['first','second','third','fifth','seventh']);
-  assert.deepEqual(replyPairConversation(replies,'root','fifth',['alex','jordan']).map(reply=>reply.id),['first','second','third','fourth','fifth','seventh']);
+  assert.deepEqual(replyPairConversation(replies,'root','root',['alex','jordan']).map(reply=>reply.id),['first','second','third']);
+  assert.deepEqual(replyPairConversation(replies,'root','first',['alex','jordan']).map(reply=>reply.id),['first','second','third']);
+  assert.deepEqual(replyPairConversation(replies,'root','fifth',['alex','jordan']).map(reply=>reply.id),['first','second','third','fourth','fifth']);
 });
 test('deleting a post removes replies, likes, saves and notifications',()=>{
   const d=structuredClone(seed);const college=d.posts.find(p=>p.author==='alex')!.id;const slower=d.posts.find(p=>p.topic==='Everyday life'&&p.author==='maya')!.id;
@@ -242,4 +242,20 @@ test('daily views distinguish viewers and guests and reset on the next UTC day',
   assert.equal(recordPostView(restored,id,'guest:browser-one',today),restored);
   stored=JSON.stringify({...d,posts:[{...d.posts[0],viewDays:{guest:123}}]});
   assert.ok(loadData().warning);
+});
+
+test('focused conversation excludes a matching author replying in an unrelated context',()=>{
+  const replies=[
+    {id:'jordan-root',post:'post',author:'jordan',text:'College experience',created:1},
+    {id:'yooo',post:'post',author:'john',text:'Yooo',parent:'jordan-root',created:2},
+    {id:'how-are-you',post:'post',author:'jabar',text:'How are you?',parent:'yooo',created:3},
+    {id:'im-alr',post:'post',author:'john',text:'I’m alr, thanks for asking.',parent:'how-are-you',created:4},
+    {id:'aint-gonna-lie',post:'post',author:'john',text:'Ain’t gonna lie…',parent:'jordan-root',created:5},
+    {id:'jordan-response',post:'post',author:'jordan',text:'Agreed',parent:'aint-gonna-lie',created:6},
+    {id:'other-post',post:'elsewhere',author:'john',text:'Elsewhere',parent:'jordan-root',created:7}
+  ];
+  assert.deepEqual(replyPairConversation(replies,'jordan-root','jordan-root',['john','jordan']).map(r=>r.id),['yooo','aint-gonna-lie','jordan-response']);
+  assert.deepEqual(replyPairConversation(replies,'jordan-root','yooo',['jabar','john']).map(r=>r.id),['yooo','how-are-you','im-alr']);
+  assert.deepEqual(replyPairConversation(replies,'jordan-root','how-are-you',['john','jabar']).map(r=>r.id),['yooo','how-are-you','im-alr']);
+  assert.deepEqual(replyPairConversation(replies,'jordan-root','missing',['john','jordan']),[]);
 });

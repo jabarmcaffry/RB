@@ -20,7 +20,7 @@ function ReplyThreadList({threads,allReplies,expanded,focused,person,authorLine,
   const byId=new Map(allReplies.map(reply=>[reply.id,reply]));
   if(!threads.length)return <div className="empty-state"><h2>A fresh perspective starts here.</h2><p>Be the first to reply.</p></div>;
   return <div className="reply-list">
-    {focused&&<div className="reply-focus" role="status"><span>Showing replies between {person(focused.authors[0])?.name||'a deleted profile'} and {person(focused.authors[1])?.name||'a deleted profile'}.</span><button className="link" onClick={onClearFocus}>Show all replies</button></div>}
+    {focused&&<div className="reply-focus" role="status"><span>Showing this conversation between {person(focused.authors[0])?.name||'a deleted profile'} and {person(focused.authors[1])?.name||'a deleted profile'}.</span><button className="link" onClick={onClearFocus}>Show all replies</button></div>}
     {threads.flatMap(thread=>{
       const expandedThread=!!expanded[thread.root.id];
       const threadFocused=focused?.root===thread.root.id;
