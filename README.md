@@ -16,6 +16,20 @@ npm run build
 npm test
 ```
 
+## Deploy to Netlify
+
+Connect Netlify to this repository's `main` branch. The checked-in
+`netlify.toml` runs the tests and the TypeScript/Vite production build with
+Node.js 22, publishes `dist`, and serves the app for direct links to search,
+profiles, and posts. Existing static assets are served normally.
+
+The configuration in this repository takes precedence over Netlify's UI build
+settings. This app uses `package-lock.json` and npm; it does not include the
+engine/editor CI pipeline. If deployment logs mention engine or renderer
+checks, confirm the Netlify site's connected repository, branch, and base
+directory before retrying the deployment. The base directory should be the
+repository root.
+
 ## Included
 
 - Body-text search using an inverted index and BM25 relevance scoring, plus username search (`@alex`). New and edited posts are indexed immediately; deleted posts disappear. Topics do not influence results.
