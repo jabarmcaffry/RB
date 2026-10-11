@@ -25,8 +25,6 @@
 .reply-focus{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;padding:12px;border:1px solid var(--border);background:#fafafa;color:var(--muted);font-size:12px}
 .reply-focus .link{flex-shrink:0}
 .quote-preview{max-height:180px;overflow:auto;padding:12px;border:1px solid var(--border);border-radius:6px;color:var(--muted);font-size:13px;line-height:1.6;white-space:pre-wrap}
-.result-bottom{flex-wrap:wrap}
-.discussion-actions{flex-wrap:wrap}
 
 .wordmark{display:inline-flex;align-items:center;gap:10px;flex-shrink:0}
 .brand-logo{display:block;width:32px;height:32px;border-radius:7px}
@@ -49,7 +47,6 @@
 .quoted-post-body:hover{color:var(--ink)}
 .quoted-post-link{display:inline-flex;align-items:center;gap:6px;margin-top:12px;font-size:11px;font-weight:500;color:var(--muted)}
 .quoted-post-link:hover{color:var(--ink)}
-.comment-repost>.result-bottom{margin-top:14px}
 .repost-composer-person{display:flex;align-items:center;gap:10px;margin-bottom:2px}
 .repost-composer-person .avatar{width:36px;height:36px;font-size:11px}
 .repost-composer-quote{margin-top:4px}
@@ -83,7 +80,6 @@
 .result .result-body,.result .quoted-post-body{-webkit-line-clamp:3;line-clamp:3;white-space:normal}
 
 .post-view-count{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);white-space:nowrap}
-.discussion-actions .post-view-count{font-size:12px;padding:0 4px}
 
 .composer-options{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .post-media{display:block;margin:14px 0;overflow:hidden;border-radius:10px;background:var(--soft,#f8f8f8)}
@@ -97,11 +93,35 @@
 
 .search-match{font-weight:600;color:inherit}
 
-.post-votes { display: inline-flex; align-items: center; gap: 12px; }
-.result-bottom { flex-wrap: wrap; row-gap: 12px; }
-.discussion-actions { flex-wrap: wrap; row-gap: 12px; }
-.post-votes .active { color: var(--accent, #426454); }
-@media (max-width: 600px) {
-  .result-bottom { gap: 12px; }
-  .post-votes { gap: 10px; }
+/* Keep every post's interactions on one row; passive stats are separate. */
+.post-footer{margin-top:16px}
+.post-stats{display:flex;align-items:center;gap:12px;margin-bottom:9px;min-height:16px}
+.post-stats .ai-label{font-size:10px}
+.post-action-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap;min-width:0}
+.post-votes{display:inline-flex;align-items:center;flex-shrink:0;gap:0;background:#f5f5f5;border:1px solid #e5e5e5;border-radius:999px;height:38px}
+.vote-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:40px;height:36px;padding:0 12px;color:#666;border-radius:999px;position:relative}
+.vote-button+ .vote-button{padding:0 11px}
+.vote-button+ .vote-button:before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:1px;background:#d8d8d8}
+.vote-button:hover{background:#ebebeb;color:var(--ink)}
+.vote-button.active{color:var(--ink)}
+.post-action-row .post-action{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:36px;min-height:38px;padding:0 7px;border:0;border-radius:999px;background:none;color:#777;font-size:11px;white-space:nowrap;flex-shrink:0}
+.post-action-row .post-action:hover{background:var(--soft);color:var(--ink)}
+.post-action-row .post-action.active{color:var(--ink)}
+.action-count{font-size:11px;font-variant-numeric:tabular-nums;line-height:1}
+.detail-footer{margin-top:24px;padding-bottom:24px;margin-bottom:28px;border-bottom:1px solid var(--border)}
+@media(max-width:600px){
+  .post-action-row{gap:3px}
+  .post-action-row .action-label{display:none}
+  .post-action-row .post-action{padding:0 4px;min-height:40px}
+  .post-votes{height:40px}
+  .vote-button{height:38px;padding:0 10px;gap:6px}
+  .vote-button+ .vote-button{padding:0 10px;min-width:38px}
+}
+@media(max-width:360px){
+  .post-action-row{gap:0}
+  .post-action-row .post-action{min-width:32px;padding:0}
+  .vote-button{padding:0 8px}
+  .vote-button+ .vote-button{padding:0 8px;min-width:34px}
+  .post-action-row [aria-label="Repost"] .action-count,
+  .post-action-row [aria-label="Undo repost"] .action-count{display:none}
 }
