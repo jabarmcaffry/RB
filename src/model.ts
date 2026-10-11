@@ -1,5 +1,5 @@
 export type Person = { id: string; name: string; username: string; bio: string; color: string; sample?: boolean };
-export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; quotedPost?: string };
+export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; quotedPost?: string; views?: number };
 export type Reply = { id: string; post: string; author: string; text: string; created: number; parent?: string; edited?: boolean };
 export type Notice = { id: string; user: string; actor: string; post: string; text: string; read: boolean; created: number };
 export type Report = { id: string; user: string; target: string; reason: string; created: number };
@@ -124,6 +124,10 @@ export function migrateReposts(data: Data): Data {
   });
   return {...data,posts,...(data.reposts?{reposts}:{})};
 }
+export function recordPostView(data: Data, id: string): Data {
+  if (!data.posts.some(post=>post.id===id)) return data;
+  return {...data,posts:data.posts.map(post=>post.id===id?{...post,views:(post.views||0)+1}:post)};
+}
 export function removePost(data: Data, id: string): Data {
   const targets = new Set([id,...data.replies.filter(r=>r.post===id).map(r=>r.id)]);
   return {...data,posts:data.posts.filter(p=>p.id!==id),reposts:(data.reposts||[]).filter(r=>r.id!==id),replies:data.replies.filter(r=>r.post!==id),likes:Object.fromEntries(Object.entries(data.likes).filter(([k])=>!targets.has(k))),saves:Object.fromEntries(Object.entries(data.saves).map(([k,v])=>[k,v.filter(x=>x!==id)])),notices:data.notices.filter(n=>n.post!==id)};
@@ -153,7 +157,7 @@ export function loadData(): {data: Data; warning?: string} {
     const map=(v:unknown)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.values(v).every(strings);
     const validPreferences=(v:unknown)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.values(v).every(tab=>tab==='for-you'||tab==='home'||tab==='following');
     if(d.reposts!==undefined&&(!Array.isArray(d.reposts)||!d.reposts.every(r=>r&&(r.id===undefined||typeof r.id==='string')&&typeof r.user==='string'&&typeof r.post==='string'&&Number.isFinite(r.created)&&(r.comment===undefined||typeof r.comment==='string'))))throw new Error('Invalid reposts');
-    if(d.version!==1||!Array.isArray(d.people)||!d.people.every(p=>typeof p.id==='string'&&typeof p.name==='string'&&typeof p.username==='string'&&typeof p.bio==='string')||!Array.isArray(d.posts)||!d.posts.every(p=>typeof p.id==='string'&&typeof p.author==='string'&&typeof p.text==='string'&&typeof p.topic==='string'&&Number.isFinite(p.created)&&(p.quotedPost===undefined||typeof p.quotedPost==='string'))||!Array.isArray(d.replies)||!d.replies.every(r=>typeof r.id==='string'&&typeof r.post==='string'&&typeof r.author==='string'&&typeof r.text==='string'&&Number.isFinite(r.created)&&(r.parent===undefined||typeof r.parent==='string'))||![d.likes,d.saves,d.follows,d.blocks].every(map)||!Array.isArray(d.notices)||!d.notices.every(n=>typeof n.id==='string'&&typeof n.user==='string'&&typeof n.text==='string'&&typeof n.post==='string')||!Array.isArray(d.reports)||(d.preferences!==undefined&&!validPreferences(d.preferences))) throw new Error('Invalid data');
+    if(d.version!==1||!Array.isArray(d.people)||!d.people.every(p=>typeof p.id==='string'&&typeof p.name==='string'&&typeof p.username==='string'&&typeof p.bio==='string')||!Array.isArray(d.posts)||!d.posts.every(p=>typeof p.id==='string'&&typeof p.author==='string'&&typeof p.text==='string'&&typeof p.topic==='string'&&Number.isFinite(p.created)&&(p.quotedPost===undefined||typeof p.quotedPost==='string')&&(p.views===undefined||(Number.isSafeInteger(p.views)&&p.views>=0)))||!Array.isArray(d.replies)||!d.replies.every(r=>typeof r.id==='string'&&typeof r.post==='string'&&typeof r.author==='string'&&typeof r.text==='string'&&Number.isFinite(r.created)&&(r.parent===undefined||typeof r.parent==='string'))||![d.likes,d.saves,d.follows,d.blocks].every(map)||!Array.isArray(d.notices)||!d.notices.every(n=>typeof n.id==='string'&&typeof n.user==='string'&&typeof n.text==='string'&&typeof n.post==='string')||!Array.isArray(d.reports)||(d.preferences!==undefined&&!validPreferences(d.preferences))) throw new Error('Invalid data');
     d.preferences=d.preferences||{};
     d.current=d.people.some(p=>p.id===d.current&&!p.sample)?d.current:null;
     return {data:migrateReposts(migratePostIds(d))};

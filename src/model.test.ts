@@ -2,7 +2,7 @@ import test from 'node:test';
 import { buildSearchIndex, surpriseCandidates } from './search';
 import { routeHref, readRoute } from './navigation';
 import assert from 'node:assert/strict';
-import { migrateReposts, feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, searchPosts, seed, STORAGE_KEY, toggle } from './model';
+import { migrateReposts, feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
 
 test('search finds words anywhere in conversation bodies',()=>{
   assert.ok(searchPosts(seed,'Is university worth the money?').some(p=>p.author==='alex'));
@@ -206,4 +206,21 @@ test('multiple reposters stay separate in feeds with follow and block filtering'
   added.blocks.alex=['eli'];assert.ok(!feedEntries(added).some(e=>e.post.id==='eli-repost'));
   assert.ok(feedEntries(added).some(e=>e.post.id==='sam-repost'));
   added.blocks.sam=['maya'];assert.equal(toggleRepost({...d,current:'sam',blocks:added.blocks},original.id).posts.length,d.posts.length);
+});
+
+test('views count per post without mutating or sharing original and repost counts',()=>{
+  const d=structuredClone(seed);const original=d.posts[0];
+  const first=recordPostView(d,original.id);
+  assert.equal(first.posts.find(p=>p.id===original.id)?.views,1);
+  assert.equal(original.views,undefined);
+  assert.equal(recordPostView(first,original.id).posts.find(p=>p.id===original.id)?.views,2);
+  const reposted=toggleRepost({...first,current:'sam'},original.id,123,undefined,'view-repost');
+  const viewed=recordPostView(reposted,'view-repost');
+  assert.equal(viewed.posts.find(p=>p.id==='view-repost')?.views,1);
+  assert.equal(viewed.posts.find(p=>p.id===original.id)?.views,1);
+  assert.equal(recordPostView(d,'missing'),d);
+  let stored=JSON.stringify(viewed);
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>stored}});
+  assert.equal(loadData().data.posts.find(p=>p.id==='view-repost')?.views,1);
+  stored=JSON.stringify({...d,posts:[{...original,views:-1}]});assert.ok(loadData().warning);
 });
