@@ -1,3 +1,4 @@
+import { useLocation, useNavigate } from 'react-router';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Bell, Bookmark, Check, ChevronDown, ChevronRight, Compass, Download, Flag, Heart, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { excerptOf, feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, searchPosts, seed, STORAGE_KEY, toggle, uid, type Data, type HomeTab, type Person, type Post, type Reply } from './model';
@@ -5,7 +6,6 @@ import { excerptOf, feedEntries, replyPairConversation, replyThreadRoot, toggleR
 import { buildSearchIndex, surpriseCandidates } from './search';
 import { routeHref as resolveRoute, readRoute as parseRoute, defaultTab, type Route } from './navigation';
 type Modal = {kind:'account'|'editProfile'|'settings'|'about'|'privacy'|'guidelines'|'report'|'delete'|'edit'|'reset'|'repost'; id?:string; type?:'post'|'reply'} | null;
-const readRoute=(data:Data):Route=>parseRoute(data,location);
 const relative=(n:number)=>{const h=Math.max(0,Math.floor((Date.now()-n)/3600000));return h<1?'Just now':h<24?`${h}h ago`:`${Math.floor(h/24)}d ago`;};
 function Avatar({person,small=false}:{person?:Person;small?:boolean}) {return <span className={`avatar ${person?.color||'sage'} ${small?'small':''}`} aria-hidden="true">{person?.name.split(' ').map(s=>s[0]).slice(0,2).join('')||'?'}</span>;}
 function Dialog({title,close,children}:{title:string;close:()=>void;children:ReactNode}) {
@@ -46,11 +46,13 @@ function useDraft(key:string,initialValue='') {
 }
 
 export default function App() {
+  const routerLocation=useLocation();
+  const navigate=useNavigate();
   const [hour,setHour]=useState(()=>new Date().getHours());
   const [initial]=useState(loadData);
   const [data,setData]=useState<Data>(initial.data);
   const [storageError,setStorageError]=useState(initial.warning||'');
-  const [route,setRoute]=useState(()=>readRoute(initial.data));
+  const route=parseRoute(data,routerLocation);
   const [query,setQuery]=useState(route.page==='search'?route.value:'');
   const [feedSearchOpen,setFeedSearchOpen]=useState(false);
   const [modal,setModal]=useState<Modal>(null);
@@ -94,14 +96,28 @@ export default function App() {
     return()=>{window.clearInterval(timer);window.removeEventListener('focus',updateHour);};
   },[]);
   useEffect(()=>{if(initial.warning)return;try{localStorage.setItem(STORAGE_KEY,JSON.stringify(data));setStorageError('');}catch{setStorageError('Browser storage is unavailable or full. Changes only last for this session. Export your data from Settings to keep a copy.');}},[data,initial.warning]);
-  useEffect(()=>{const handler=()=>{const next=readRoute(latestData.current);const current=`${location.pathname}${location.search}${location.hash}`;const legacy=location.hash||location.pathname.startsWith('/post/')||location.pathname.startsWith('/profile/')||next.page==='post';const canonical=legacy?routeHref(next):current;if(current!==canonical)history.replaceState(history.state,'',canonical);setRoute(readRoute(latestData.current));setComposing(false);setReplyParent(undefined);setMenu(null);setFeedSearchOpen(false);window.scrollTo(0,0);};window.addEventListener('hashchange',handler);window.addEventListener('popstate',handler);if(location.hash||location.pathname.startsWith('/post/')||location.pathname.startsWith('/profile/')||location.pathname.startsWith('/@'))handler();return()=>{window.removeEventListener('hashchange',handler);window.removeEventListener('popstate',handler);};},[]);
-  useEffect(()=>{if(route.page==='search')setQuery(route.value);},[route]);
-  useEffect(()=>{if(location.pathname==='/'&&!location.hash)setRoute(readRoute(latestData.current));},[data.current,data.preferences]);
+  useEffect(()=>{
+    const next=parseRoute(latestData.current,routerLocation);
+    const current=`${routerLocation.pathname}${routerLocation.search}${routerLocation.hash}`;
+    const legacy=routerLocation.hash||routerLocation.pathname.startsWith('/post/')||routerLocation.pathname.startsWith('/profile/')||next.page==='post';
+    const canonical=legacy?resolveRoute(latestData.current,next):current;
+    if(current!==canonical)void navigate(canonical,{replace:true,state:routerLocation.state});
+  },[routerLocation,data.posts,data.people,navigate]);
+  useEffect(()=>{
+    setComposing(false);setReplyParent(undefined);setMenu(null);
+    setFocusedReplyPair(null);setFeedSearchOpen(false);window.scrollTo(0,0);
+  },[routerLocation.key]);
+  useEffect(()=>{if(route.page==='search')setQuery(route.value);},[route.page,route.value]);
   useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(''),4000);return()=>clearTimeout(timer);},[toast]);
   useEffect(()=>{function close(e:PointerEvent){if(menuRef.current&&!menuRef.current.contains(e.target as Node))setMenu(null);}function escape(e:KeyboardEvent){if(e.key==='Escape')setMenu(null);}document.addEventListener('pointerdown',close);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',escape);};},[]);
   useEffect(()=>{document.title=route.page==='post'&&post?`${excerptOf(post)} — Rebur`:route.page==='search'?`${route.value} — Rebur`:'Rebur — Discover what people think.';},[route,post]);
-  const go=(page:string,value='',username?:string)=>{const target=routeHref({page,value,username});if(`${location.pathname}${location.search}${location.hash}`!==target)history.pushState({reburCanGoBack:true},'',target);setRoute(readRoute(latestData.current));setMenu(null);setComposing(false);setReplyParent(undefined);setFocusedReplyPair(null);setFeedSearchOpen(false);window.scrollTo(0,0);};
-  const back=()=>{if(history.length>1&&(history.state?.reburCanGoBack||document.referrer))history.back();else go(defaultTab(data));};
+  const go=(page:string,value='',username?:string)=>{
+    const target=routeHref({page,value,username});
+    if(`${routerLocation.pathname}${routerLocation.search}${routerLocation.hash}`!==target)void navigate(target,{state:{reburCanGoBack:true}});
+    setMenu(null);setComposing(false);setReplyParent(undefined);
+    setFocusedReplyPair(null);setFeedSearchOpen(false);window.scrollTo(0,0);
+  };
+  const back=()=>{if(window.history.state?.idx>0)void navigate(-1);else go(defaultTab(data));};
   const setHomepage=(value:string)=>{if(!me||(value!=='home'&&value!=='for-you'&&value!=='following'))return;setData(d=>({...d,preferences:{...d.preferences,[me.id]:value}}));};
   const needAccount=()=>{if(me)return true;setModal({kind:'account'});return false;};
   const search=(e?:FormEvent,text=query)=>{e?.preventDefault();if(text.trim())go('search',text.trim());};
@@ -182,7 +198,7 @@ export default function App() {
       {modal.kind==='delete'&&<><p className="dialog-description">{modal.type==='post'?'This removes the post and all its replies from this browser.':'This removes your reply from this browser.'} This cannot be undone.</p><div className="dialog-actions"><button className="button secondary" onClick={()=>setModal(null)}>Keep it</button><button className="button danger" onClick={()=>{const target=(modal.type==='post'?data.posts:data.replies).find(p=>p.id===modal.id);if(target?.author!==me?.id)return;setData(d=>modal.type==='post'?removePost(d,modal.id!):{...d,replies:d.replies.filter(r=>r.id!==modal.id),likes:Object.fromEntries(Object.entries(d.likes).filter(([id])=>id!==modal.id))});if(modal.type==='post')go('home');setModal(null);setToast('Deleted from this browser.');}}>Delete {modal.type}</button></div></>}
       {modal.kind==='report'&&<ReportForm onSubmit={reason=>{setData(d=>({...d,reports:[...d.reports,{id:uid(),user:me!.id,target:modal.id!,reason,created:Date.now()}]}));setModal(null);setToast('Report saved locally. This preview has no moderation service.');}}/>}
       {modal.kind==='settings'&&<><p className="dialog-description">This is a local prototype. Profiles, posts, replies, and preferences are saved only in this browser. There is no server, password, or online account.</p>{me&&<div className="settings-row"><span><strong>Default tab</strong><small>Choose where this local profile opens Rebur.</small></span><select aria-label="Default homepage tab" value={data.preferences?.[me.id]||'home'} onChange={e=>setHomepage(e.target.value)}><option value="home">Search</option><option value="for-you">For You</option><option value="following">Following</option></select></div>}<div className="settings-row"><span><strong>Keep a copy</strong><small>Download your browser’s Rebur data as JSON.</small></span><button className="button secondary small-button" onClick={()=>{const raw=initial.warning?localStorage.getItem(STORAGE_KEY)||JSON.stringify(data):JSON.stringify(data,null,2);const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='rebur-local-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setToast('Your backup is ready to download.');}}><Download size={16}/>Export</button></div>{me&&blocked.length>0&&<div className="blocked-list"><h3>Blocked people</h3>{blocked.map(id=><div key={id}><span>{person(id)?.name||'Unknown profile'}</span><button className="link" onClick={()=>setData(d=>({...d,blocks:toggle(d.blocks,me.id,id)}))}>Unblock</button></div>)}</div>}<div className="settings-row"><span><strong>Start fresh</strong><small>Remove local profiles and restore sample posts.</small></span><button className="button secondary small-button danger-text" onClick={()=>setModal({kind:'reset'})}>Reset data</button></div><p className="fine-print">Clearing your browser’s site data also removes your contributions. Local profiles are for trying the app and are not secure accounts.</p></>}
-      {modal.kind==='reset'&&<><p className="dialog-description">All profiles and contributions created here will be removed. Export a backup first if you want to keep them.</p><div className="dialog-actions"><button className="button secondary" onClick={()=>setModal({kind:'settings'})}>Cancel</button><button className="button danger" onClick={()=>{try{localStorage.setItem(STORAGE_KEY,JSON.stringify(seed));localStorage.removeItem('rebur.post-draft');localStorage.removeItem('rebur.post-title');localStorage.removeItem('rebur.post-body');localStorage.removeItem('rebur.post-content');Object.keys(localStorage).filter(key=>key.startsWith('rebur.reply-draft')).forEach(key=>localStorage.removeItem(key));history.replaceState(null,'','/');location.reload();}catch{setModal(null);setToast('Browser storage is unavailable. Could not reset data.');}}}>Reset local data</button></div></>}
+      {modal.kind==='reset'&&<><p className="dialog-description">All profiles and contributions created here will be removed. Export a backup first if you want to keep them.</p><div className="dialog-actions"><button className="button secondary" onClick={()=>setModal({kind:'settings'})}>Cancel</button><button className="button danger" onClick={()=>{try{localStorage.setItem(STORAGE_KEY,JSON.stringify(seed));localStorage.removeItem('rebur.post-draft');localStorage.removeItem('rebur.post-title');localStorage.removeItem('rebur.post-body');localStorage.removeItem('rebur.post-content');Object.keys(localStorage).filter(key=>key.startsWith('rebur.reply-draft')).forEach(key=>localStorage.removeItem(key));window.location.assign('/');}catch{setModal(null);setToast('Browser storage is unavailable. Could not reset data.');}}}>Reset local data</button></div></>}
       {modal.kind==='about'&&<div className="prose"><p>Rebur is a search engine for human perspectives. A place to ask a question, discover a different experience, and add your own.</p><div className="about-principles"><span><Search/>Search with intention.</span><span><Users/>Make room for different perspectives.</span><span><Compass/>Explore at your own pace.</span></div><p>Search by relevance, without follower-based rankings. Find posts worth joining.</p><p className="fine-print">This prototype uses sample posts and a local full-text index ranked by relevance, with newer posts first when relevance is equal. AI search, shared discussions, and online accounts are not connected yet.</p></div>}
       {modal.kind==='privacy'&&<div className="prose"><p>Your contributions and profile stay in this browser’s local storage. This prototype does not send them to a Rebur server and does not use analytics.</p><p>Anyone with access to this browser can switch local profiles and view its data. Don’t store sensitive information here.</p><p>You can edit or delete your contributions, export your data, or reset everything in Settings. Clearing browser data removes your saved content.</p><p>There is no commercial data licensing or AI training integration in this prototype.</p></div>}
       {modal.kind==='guidelines'&&<div className="prose"><p>Be curious. Be human. Leave room for someone else’s experience.</p><ul><li>Disagree with ideas respectfully. No harassment, threats, or impersonation.</li><li>Share genuine experiences. Don’t invent stories, engagement, or endorsements.</li><li>Disclose AI-generated content. Basic spelling corrections don’t need a label.</li><li>Respect privacy. Don’t share someone else’s personal information.</li><li>Keep posts useful. Avoid spam and unrelated promotion.</li></ul><p className="fine-print">Reports are saved locally for demonstration. No moderator receives them, and this prototype has no automated moderation.</p></div>}

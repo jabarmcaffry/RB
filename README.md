@@ -1,11 +1,12 @@
 # Rebur
 
-A clean, search-first discussion prototype built with React, TypeScript, and Vite. All app data stays in the current browser's localStorage.
+A clean, search-first discussion prototype built with React and TypeScript using
+React Router Framework Mode. All app data stays in the current browser's localStorage.
 
 ## Run locally
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
@@ -14,13 +15,24 @@ Open the local address printed by Vite. Use the same browser and port to retain 
 ```sh
 npm run build
 npm test
+npm run preview
 ```
+
+React Router owns the development server, route configuration, generated route
+types, document shell, navigation, and production build. Its framework plugin
+uses Vite as an internal build tool; this is not a standalone Vite or Next.js
+app. Use Node.js 22.22 or newer (Netlify uses Node.js 24).
+
+The app uses Framework Mode's SPA rendering strategy (`ssr: false`) because its
+profiles and contributions currently live in browser storage. The root route
+renders a loading screen at build time, then hydrates the discussion app in the
+browser. The existing URLs and storage keys are preserved.
 
 ## Deploy to Netlify
 
 Connect Netlify to this repository's `main` branch. The checked-in
-`netlify.toml` runs the tests and the TypeScript/Vite production build with
-Node.js 22, publishes `dist`, and serves the app for direct links to search,
+`netlify.toml` runs the tests, generated route type checks, and React Router
+production build with Node.js 24, publishes `build/client`, and serves the app for direct links to search,
 profiles, and posts. Existing static assets are served normally.
 
 The configuration in this repository takes precedence over Netlify's UI build
@@ -54,10 +66,14 @@ The interface uses system fonts without external font requests. All application 
 ## Structure
 
 - `src/App.tsx`: screens and user interactions.
+- `src/root.tsx`: framework document shell, loading UI, and error boundary.
+- `src/routes.ts`: framework index and deep-link routes sharing the discussion app.
+- `react-router.config.ts`: Framework Mode configuration and SPA rendering strategy.
 - `src/model.ts`: data model, sample content and storage handling.
 - `src/search.ts`: body-text index, relevance scoring and random discovery candidates.
 - `src/navigation.ts`: canonical profile and post URLs.
 - `src/styles.css`: responsive visual design.
 - `src/model.test.ts`: search, persistence and deletion checks.
+- `src/routes.test.ts`: regression checks for the root and existing deep links.
 
 The next backend step can replace the storage layer with the planned Cloudflare API and Neon database while preserving the interface.
