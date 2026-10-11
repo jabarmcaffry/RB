@@ -96,3 +96,12 @@
 .composer-media .post-media img,.composer-media .post-media video{max-height:240px}
 
 .search-match{font-weight:600;color:inherit}
+
+.post-votes { display: inline-flex; align-items: center; gap: 12px; }
+.result-bottom { flex-wrap: wrap; row-gap: 12px; }
+.discussion-actions { flex-wrap: wrap; row-gap: 12px; }
+.post-votes .active { color: var(--accent, #426454); }
+@media (max-width: 600px) {
+  .result-bottom { gap: 12px; }
+  .post-votes { gap: 10px; }
+}

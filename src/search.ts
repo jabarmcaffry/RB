@@ -1,3 +1,4 @@
+import {searchMultiplier,searchContext} from './ranking';
 import type { Data, Post } from './model';
 
 const words = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
@@ -22,7 +23,7 @@ export function buildSearchIndex(posts: Post[]) {
 }
 
 // BM25 rewards distinctive words and saturates repeated terms. Coverage and
-// phrase matching help natural queries; recency breaks ties without popularity.
+// phrase matching help natural queries; bounded feedback refines similar matches.
 export function searchPosts(data: Data, query: string, index = buildSearchIndex(data.posts)) {
   const tokens = [...new Set(terms(query))];
   if (!tokens.length) return [];
@@ -45,7 +46,7 @@ export function searchPosts(data: Data, query: string, index = buildSearchIndex(
   return [...scores].map(([id, rank]) => {
     const doc = index.documents.get(id)!;
     const exactPhrase = tokens.length > 1 && doc.phrase.includes(phrase);
-    return { post: doc.post, coverage: rank.matched, score: rank.score * (exactPhrase ? 1.3 : 1) };
+    return { post: doc.post, coverage: rank.matched, score: rank.score * (exactPhrase ? 1.3 : 1) * searchMultiplier(data,doc.post,tokens,searchContext(query)) };
   }).sort((a, b) => b.coverage - a.coverage || b.score - a.score || b.post.created - a.post.created || a.post.id.localeCompare(b.post.id)).map(result => result.post);
 }
 

@@ -17,7 +17,7 @@ test('blocked authors are excluded without follower-based ranking',()=>{
   const before=searchPosts(d,'college').map(p=>p.id);d.follows.local=['jordan'];
   assert.deepEqual(searchPosts(d,'college').map(p=>p.id),before);
 });
-test('search treats all body paragraphs equally rather than favoring a title line',()=>{
+test('short paragraphs both remain in the opening window regardless of line breaks',()=>{
   const d=structuredClone(seed);
   d.posts=[
     {id:'earlier',author:'alex',text:'Pottery\n\nA relaxing hobby.',topic:'',created:1},
@@ -78,7 +78,7 @@ test('storage restores valid data and rejects damaged or incomplete data',()=>{
   assert.equal(loadData().warning,undefined);
   const d=structuredClone(seed);d.people.push({id:'local',username:'tester',name:'Test Person',bio:'hello',color:'sage'});d.current='local';
   d.preferences={local:'following'};
-  stored=JSON.stringify(d);assert.equal(loadData().data.current,'local');assert.equal(loadData().data.preferences?.local,'following');
+  stored=JSON.stringify(d);assert.equal(loadData().data.current,'local');assert.equal(loadData().data.preferences?.local,'for-you');
   const legacy={...d};delete legacy.preferences;
   stored=JSON.stringify(legacy);assert.deepEqual(loadData().data.preferences,{});
   const oldData=structuredClone(seed);const friendPost=oldData.posts.find(p=>p.author==='eli')!;const friendPostId=friendPost.id;friendPost.id='friends';
@@ -146,14 +146,16 @@ test('every default tab uses root while explicit tab URLs remain available',()=>
   assert.equal(routeHref(d,{page:'home',value:''}),'/');
   assert.equal(at('/').page,'home');
   d.current='local';
-  const paths={home:'/search','for-you':'/for-you',following:'/following'};
-  for(const selected of ['home','for-you','following'] as const){
+  const paths={home:'/search','for-you':'/for-you'};
+  for(const selected of ['home','for-you'] as const){
     d.preferences={local:selected};
     assert.equal(at('/').page,selected);
-    for(const tab of ['home','for-you','following'] as const){
+    for(const tab of ['home','for-you'] as const){
       assert.equal(routeHref(d,{page:tab,value:''}),tab===selected?'/':paths[tab]);
       assert.equal(at(paths[tab]).page,tab);
     }
+    assert.equal(at('/following').page,'for-you');
+    assert.equal(routeHref(d,{page:'following',value:''}),routeHref(d,{page:'for-you',value:''}));
     assert.deepEqual(at('/search','?q=orbital%20gardening'),{page:'search',value:'orbital gardening'});
   }
 });
