@@ -44,5 +44,5 @@ export default function Root() {
 export function ErrorBoundary() {
   const error = useRouteError();
   const heading = isRouteErrorResponse(error) && error.status === 404 ? 'Page not found' : 'Could not load Rebur';
-  return <main className="narrow-content"><h1>{heading}</h1><p>Try reloading the page.</p><a href="/">Back to search</a></main>;
+  return <main className="narrow-content"><h1>{heading}</h1><p>Try reloading the page.</p><button className="back-link" onClick={()=>{if(window.history.state?.idx>0)window.history.back();else window.location.assign('/');}}>Back</button></main>;
 }
