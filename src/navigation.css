@@ -30,5 +30,5 @@
 .result-bottom{flex-wrap:wrap}
 .discussion-actions{flex-wrap:wrap}
 
-.wordmark{display:inline-flex;align-items:center;flex-shrink:0}
-.brand-logo{display:block;width:32px;height:32px}
+.wordmark{display:inline-flex;align-items:center;gap:10px;flex-shrink:0}
+.brand-logo{display:block;width:32px;height:32px;border-radius:7px}
