@@ -94,7 +94,7 @@ export function replyThreadRoot(replies: Reply[], replyId: string): string | und
   }
   return current.id;
 }
-export function replyPairConversation(replies: Reply[], rootId: string, parentId: string, authors: [string,string]): Reply[] {
+export function replyPairConversation(replies: Reply[], rootId: string, parentId: string, authors: [string,string], selectedId: string): Reply[] {
   if(replyThreadRoot(replies,parentId)!==rootId)return [];
   const byParent=new Map<string,Reply[]>();
   const byId=new Map(replies.map(reply=>[reply.id,reply]));
@@ -103,10 +103,17 @@ export function replyPairConversation(replies: Reply[], rootId: string, parentId
     byParent.set(reply.parent,[...(byParent.get(reply.parent)||[]),reply]);
   }
   const participants=new Set(authors);
+  const selected=byId.get(selectedId);
+  if(!selected||selected.parent!==parentId||selected.post!==byId.get(parentId)?.post)return [];
+  const children=(id:string)=>(byParent.get(id)||[]).filter(reply=>reply.post===selected.post&&participants.has(reply.author));
+  // Only the selected reply can open a deeper context. A leaf shows its
+  // matching siblings, without opening the conversations under those siblings.
+  const hasConversation=children(selectedId).length>0;
+  const anchorId=hasConversation?selectedId:parentId;
   const conversation:Reply[]=[];
   const pathIds=new Set<string>();
   const path:Reply[]=[];
-  let current=byId.get(parentId);
+  let current=byId.get(anchorId);
   while(current&&current.id!==rootId&&!pathIds.has(current.id)){
     pathIds.add(current.id);
     path.unshift(current);
@@ -127,7 +134,8 @@ export function replyPairConversation(replies: Reply[], rootId: string, parentId
       visit(reply.id);
     }
   };
-  visit(parentId);
+  if(hasConversation)visit(selectedId);
+  else conversation.push(...children(parentId));
   return conversation;
 }
 // Upgrade old repost records to independent posts without changing original engagement.

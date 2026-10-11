@@ -59,9 +59,9 @@ test('reply-pair focus finds exchanges at any reply depth without crossing top-l
     {id:'other-root',post:'post',author:'alex',text:'Separate comment',created:7},
     {id:'other-child',post:'post',author:'jordan',text:'Separate reply',created:8,parent:'other-root'}
   ];
-  assert.deepEqual(replyPairConversation(replies,'root','root',['alex','jordan']).map(reply=>reply.id),['first','second','third']);
-  assert.deepEqual(replyPairConversation(replies,'root','first',['alex','jordan']).map(reply=>reply.id),['first','second','third']);
-  assert.deepEqual(replyPairConversation(replies,'root','fifth',['alex','jordan']).map(reply=>reply.id),['first','second','third','fourth','fifth']);
+  assert.deepEqual(replyPairConversation(replies,'root','root',['alex','jordan'],'first').map(reply=>reply.id),['first','second','third']);
+  assert.deepEqual(replyPairConversation(replies,'root','first',['alex','jordan'],'second').map(reply=>reply.id),['first','second','third']);
+  assert.deepEqual(replyPairConversation(replies,'root','fourth',['alex','sam'],'fifth').map(reply=>reply.id),['first','second','third','fourth','fifth']);
 });
 test('deleting a post removes replies, likes, saves and notifications',()=>{
   const d=structuredClone(seed);const college=d.posts.find(p=>p.author==='alex')!.id;const slower=d.posts.find(p=>p.topic==='Everyday life'&&p.author==='maya')!.id;
@@ -254,8 +254,27 @@ test('focused conversation excludes a matching author replying in an unrelated c
     {id:'jordan-response',post:'post',author:'jordan',text:'Agreed',parent:'aint-gonna-lie',created:6},
     {id:'other-post',post:'elsewhere',author:'john',text:'Elsewhere',parent:'jordan-root',created:7}
   ];
-  assert.deepEqual(replyPairConversation(replies,'jordan-root','jordan-root',['john','jordan']).map(r=>r.id),['yooo','aint-gonna-lie','jordan-response']);
-  assert.deepEqual(replyPairConversation(replies,'jordan-root','yooo',['jabar','john']).map(r=>r.id),['yooo','how-are-you','im-alr']);
-  assert.deepEqual(replyPairConversation(replies,'jordan-root','how-are-you',['john','jabar']).map(r=>r.id),['yooo','how-are-you','im-alr']);
-  assert.deepEqual(replyPairConversation(replies,'jordan-root','missing',['john','jordan']),[]);
+  assert.deepEqual(replyPairConversation(replies,'jordan-root','jordan-root',['john','jordan'],'yooo').map(r=>r.id),['yooo','aint-gonna-lie']);
+  assert.deepEqual(replyPairConversation(replies,'jordan-root','yooo',['jabar','john'],'how-are-you').map(r=>r.id),['yooo','how-are-you','im-alr']);
+  assert.deepEqual(replyPairConversation(replies,'jordan-root','how-are-you',['john','jabar'],'im-alr').map(r=>r.id),['yooo','how-are-you','im-alr']);
+  assert.deepEqual(replyPairConversation(replies,'jordan-root','missing',['john','jordan'],'missing'),[]);
+});
+
+test('selected reply opens its own exchange while a leaf only shows matching direct siblings',()=>{
+  const replies=[
+    {id:'root',post:'post',author:'maya',text:'First job?',created:1},
+    {id:'cafe',post:'post',author:'sam',text:'Café',parent:'root',created:2},
+    {id:'enjoy',post:'post',author:'maya',text:'Enjoy it?',parent:'cafe',created:3},
+    {id:'team',post:'post',author:'sam',text:'Great team',parent:'enjoy',created:4},
+    {id:'papers',post:'post',author:'sam',text:'Newspapers',parent:'root',created:5},
+    {id:'aside',post:'post',author:'john',text:'How are you?',parent:'cafe',created:6},
+    {id:'aside-answer',post:'post',author:'sam',text:'Fine',parent:'aside',created:7}
+  ];
+  const focus=(parent:string,selected:string)=>replyPairConversation(replies,'root',parent,['maya','sam'],selected).map(r=>r.id);
+  assert.deepEqual(focus('root','cafe'),['cafe','enjoy','team']);
+  assert.deepEqual(focus('root','papers'),['cafe','papers']);
+  assert.deepEqual(focus('cafe','enjoy'),['cafe','enjoy','team']);
+  assert.deepEqual(focus('enjoy','team'),['cafe','enjoy','team']);
+  assert.deepEqual(replyPairConversation(replies.filter(r=>!['enjoy','team'].includes(r.id)),'root','root',['maya','sam'],'cafe').map(r=>r.id),['cafe','papers']);
+  assert.deepEqual(replyPairConversation(replies,'root','root',['maya','sam'],'team'),[]);
 });

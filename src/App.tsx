@@ -24,7 +24,7 @@ function ReplyThreadList({threads,allReplies,expanded,focused,person,authorLine,
     {threads.flatMap(thread=>{
       const expandedThread=!!expanded[thread.root.id];
       const threadFocused=focused?.root===thread.root.id;
-      const threadReplies=threadFocused?replyPairConversation([thread.root,...thread.replies],thread.root.id,focused.parent,focused.authors):thread.replies;
+      const threadReplies=threadFocused?replyPairConversation([thread.root,...thread.replies],thread.root.id,focused.parent,focused.authors,focused.reply):thread.replies;
       const renderReply=(reply:Reply,root:boolean)=><article className={`reply ${!root?'reply-nested':''}`} key={reply.id}>
         <div className="reply-header">{authorLine(reply.author,reply.created,reply.edited)}{postMenu(reply.id,reply.author,'reply')}</div>
         {reply.parent&&byId.has(reply.parent)&&<button className="reply-context" aria-pressed={focused?.reply===reply.id} onClick={()=>{const parent=byId.get(reply.parent!)!;onFocus(thread.root.id,reply.id,parent.id,[reply.author,parent.author]);}} aria-label={`${focused?.reply===reply.id?'Show all replies':'Show replies'} between ${person(reply.author)?.name||'author'} and ${person(byId.get(reply.parent)!.author)?.name||'author'}`}>↳ Replying to {person(byId.get(reply.parent)!.author)?.name||'a deleted profile'}</button>}
