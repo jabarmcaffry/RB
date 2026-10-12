@@ -271,3 +271,11 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .result{cursor:pointer}
 .media-set-item{position:relative}
 .media-set-more{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0009;color:#fff;font-size:14px;font-weight:600}
+
+/* Bento packing: independent media flows upward instead of sharing flex rows. */
+.media-set{display:block;column-count:2;column-gap:12px;column-fill:balance}
+.media-set-count-1{column-count:1}
+.media-set-count-3{column-count:3}
+.media-set-count-4{column-count:2}
+.media-set-item{display:block;width:100%;break-inside:avoid;vertical-align:top;margin:0 0 12px}
+@media(max-width:600px){.media-set{column-gap:8px}.media-set-count-3{column-count:2}}
