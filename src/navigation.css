@@ -272,3 +272,10 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .media-carousel-frame .post-media{display:flex;align-items:center;justify-content:center;width:100%;height:100%;margin:0;background:transparent;border-radius:0;overflow:hidden}
 .media-carousel-frame .post-media img,.media-carousel-frame .post-media video{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
 @media(max-width:600px){.media-carousel-frame{height:280px}}
+
+
+/* Swipe position indicator: hidden for a single attachment. */
+.media-carousel-dots{display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 0 2px}
+.media-carousel-dots button{width:8px;height:8px;min-width:8px;padding:0;border:0;border-radius:50%;background:#626a73;opacity:.78;cursor:pointer;transition:transform .18s ease,background .18s ease,opacity .18s ease}
+.media-carousel-dots button:hover{opacity:1}
+.media-carousel-dots button.active{background:#668cff;opacity:1;transform:scale(1.22)}

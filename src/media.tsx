@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 
 export type Attachment={id:string;name:string;kind:'image'|'video'};
 type MediaItem={attachment?:Attachment;file?:File};
@@ -76,6 +76,8 @@ export function MediaSet({attachments,files,dataSaver=false,preview=false}:{atta
   const attachmentKey=attachments?.map(item=>item.id).join(',')||'';
   const [blobs,setBlobs]=useState<Record<string,Blob|undefined>>({});
   const [mediaReady,setMediaReady]=useState(!attachments?.length);
+  const [activeIndex,setActiveIndex]=useState(0);
+  const trackRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{
     let cancelled=false;
     const ids=attachments?.map(item=>item.id)||[];
@@ -86,10 +88,16 @@ export function MediaSet({attachments,files,dataSaver=false,preview=false}:{atta
   },[attachmentKey]);
   if(!items.length)return null;
   return <div className={`media-set media-carousel ${preview?'media-carousel-preview':''}`} role="region" aria-label={`${items.length} attached ${items.length===1?'media item':'media items'}. Swipe horizontally to view all.`}>
-    <div className="media-carousel-track">
+    <div className="media-carousel-track" ref={trackRef} onScroll={event=>{
+      const track=event.currentTarget;
+      setActiveIndex(Math.max(0,Math.min(items.length-1,Math.round(track.scrollLeft/Math.max(1,track.clientWidth)))));
+    }}>
       {items.map((item,index)=><div className="media-set-item media-carousel-item" key={item.attachment?.id||`${item.file?.name}-${index}`}>
         <div className="media-carousel-frame"><PostMedia dataSaver={dataSaver} attachment={item.attachment} file={item.file} blob={item.attachment?blobs[item.attachment.id]:undefined} ready={!item.attachment||mediaReady} preview/></div>
       </div>)}
     </div>
+    {items.length>1&&<div className="media-carousel-dots" aria-label={`Media ${activeIndex+1} of ${items.length}`}>
+      {items.map((_,index)=><button key={index} type="button" className={index===activeIndex?'active':''} aria-label={`Show media ${index+1} of ${items.length}`} aria-current={index===activeIndex?'true':undefined} onClick={()=>trackRef.current?.scrollTo({left:index*trackRef.current.clientWidth,behavior:'smooth'})}/>) }
+    </div>}
   </div>;
 }
