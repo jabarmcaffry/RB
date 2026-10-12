@@ -298,3 +298,14 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .media-carousel-preview .media-carousel-item{flex-basis:min(72vw,360px);width:min(72vw,360px)}
 .media-carousel-preview .media-carousel-item .post-media img,.media-carousel-preview .media-carousel-item .post-media video{max-height:300px}
 @media(max-width:600px){.media-carousel-track{gap:8px}.media-carousel-item{flex-basis:calc(100vw - 64px);width:calc(100vw - 64px)}.media-carousel-preview .media-carousel-item{flex-basis:calc(100vw - 82px);width:calc(100vw - 82px)}}
+
+/* Carousel correction: retain the original single-media card styling and make the track genuinely scrollable. */
+.media-carousel{overflow:visible}
+.media-carousel-track{display:flex;width:100%;max-width:100%;min-width:0;overflow-x:scroll;overflow-y:hidden;flex-wrap:nowrap;touch-action:pan-x;cursor:grab;-webkit-overflow-scrolling:touch}
+.media-carousel-track:active{cursor:grabbing}
+.media-carousel-item{display:block;flex:0 0 min(82%,480px);width:auto;max-width:none;overflow:visible;scroll-snap-align:start;margin:0}
+.media-carousel-item .post-media{display:block;width:100%;height:auto;margin:14px 0;border-radius:10px;background:var(--soft,#f8f8f8);overflow:hidden}
+.media-carousel-item .post-media img,.media-carousel-item .post-media video{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
+.media-carousel-preview .media-carousel-item{flex-basis:min(78%,420px)}
+.media-carousel-preview .media-carousel-item .post-media img,.media-carousel-preview .media-carousel-item .post-media video{max-height:480px}
+@media(max-width:600px){.media-carousel-track{gap:8px}.media-carousel-item{flex-basis:calc(100% - 32px);width:auto}.media-carousel-preview .media-carousel-item{flex-basis:calc(100% - 40px)}}
