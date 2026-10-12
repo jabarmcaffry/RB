@@ -272,3 +272,7 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .media-carousel-frame .post-media{display:flex;align-items:center;justify-content:center;width:100%;height:100%;margin:0;background:transparent;border-radius:0;overflow:hidden}
 .media-carousel-frame .post-media img,.media-carousel-frame .post-media video{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
 @media(max-width:600px){.media-carousel-frame{height:280px}}
+
+/* Keep the original curved media corners inside the consistent frame. */
+.media-carousel-frame .post-media{border-radius:10px;overflow:hidden}
+.media-carousel-frame .post-media img,.media-carousel-frame .post-media video{border-radius:10px}
