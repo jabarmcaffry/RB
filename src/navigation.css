@@ -281,3 +281,7 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .media-carousel-frame{border-radius:14px!important;overflow:hidden!important;clip-path:inset(0 round 14px)}
 .media-carousel-frame .post-media{border-radius:14px!important;overflow:hidden!important;clip-path:inset(0 round 14px)}
 .media-carousel-frame .post-media img,.media-carousel-frame .post-media video{border-radius:14px!important;clip-path:inset(0 round 14px)}
+
+/* Curve the actual contained media surface, not the full letterbox frame. */
+.media-carousel-frame .post-media{display:block;width:auto;height:auto;max-width:100%;max-height:100%;flex:0 1 auto;margin:0;border-radius:14px!important;overflow:hidden!important;background:transparent;clip-path:inset(0 round 14px)}
+.media-carousel-frame .post-media img,.media-carousel-frame .post-media video{display:block;width:auto;height:auto;max-width:100%;max-height:100%;border-radius:14px!important;object-fit:contain;clip-path:inset(0 round 14px)}
