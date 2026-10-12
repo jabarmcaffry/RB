@@ -287,3 +287,14 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .media-set-count-3 .media-set-item{flex:1 1 calc(33.333% - 8px);width:auto;margin-bottom:0}
 .media-set-count-4{display:block;column-count:2;column-gap:12px;column-fill:balance}
 @media(max-width:600px){.media-set-count-1,.media-set-count-2,.media-set-count-3{column-gap:8px}.media-set-count-3 .media-set-item{flex-basis:calc(33.333% - 5.33px)}.media-set-count-4{column-gap:8px}}
+
+
+/* Horizontal media carousel: every attachment remains an independent single-media item. */
+.media-carousel{display:block;width:100%;margin:16px 0 18px;overflow:hidden}
+.media-carousel-track{display:flex;align-items:flex-start;gap:12px;width:max-content;min-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:thin;padding:0 1px 8px}
+.media-carousel-item{display:block;flex:0 0 min(78vw,420px);width:min(78vw,420px);align-self:flex-start;scroll-snap-align:start;margin:0}
+.media-carousel-item .post-media{display:block;width:100%;height:auto;margin:0;background:transparent}
+.media-carousel-item .post-media img,.media-carousel-item .post-media video{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
+.media-carousel-preview .media-carousel-item{flex-basis:min(72vw,360px);width:min(72vw,360px)}
+.media-carousel-preview .media-carousel-item .post-media img,.media-carousel-preview .media-carousel-item .post-media video{max-height:300px}
+@media(max-width:600px){.media-carousel-track{gap:8px}.media-carousel-item{flex-basis:calc(100vw - 64px);width:calc(100vw - 64px)}.media-carousel-preview .media-carousel-item{flex-basis:calc(100vw - 82px);width:calc(100vw - 82px)}}
