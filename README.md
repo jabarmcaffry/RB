@@ -62,7 +62,8 @@ repository root.
 - Local profiles, biographies, following directly from results, likes, bookmarks, replies, edits and deletion.
 - Notifications when another local profile replies or someone followed posts.
 - Blocking, local reports, export, and a confirmed reset.
-- A [Settings page](docs/settings.md) with profile controls, light/dark/device themes, reading size, reduced motion, feed preferences, video loading, in-app notification controls, blocked people, data export, and confirmed local profile deletion.
+- Author-only [post analytics and boost previews](docs/creator-tools.md), including source/query breakdowns and a sponsored-placement preview flow. Payments are not connected.
+- A [Settings page](docs/settings.md) with profile controls, light/dark/device themes, reading size, reduced motion, feed preferences, video loading, simple personalized recommendations, in-app notification controls, blocked people, data export, and confirmed local profile deletion.
 - Persistent drafts, signup that keeps the current composer open, and a full-width mobile search row.
 - Clearly identified sample conversations and sample profiles.
 

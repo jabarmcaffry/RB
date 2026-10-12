@@ -15,7 +15,7 @@ export function useEngagement({viewer,context,locationKey,listKey,postId,reading
       if(document.visibilityState!=='visible'||!visible.has(element)||seen.has(element))return;
       seen.add(element);
       const id=element.getAttribute('data-post-id');
-      if(id)record.current({post:id,viewer,context,kind:'impression',position:Number(element.getAttribute('data-position')),at:Date.now()});
+      if(id)record.current({post:id,viewer,context:element.getAttribute('data-context')||context,kind:'impression',position:Number(element.getAttribute('data-position')),at:Date.now()});
     };
     const schedule=(element:Element)=>{if(!seen.has(element)&&!timers.has(element)&&document.visibilityState==='visible')timers.set(element,setTimeout(()=>mark(element),1000));};
     const observer=new IntersectionObserver(entries=>{

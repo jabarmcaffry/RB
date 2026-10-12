@@ -1,0 +1,21 @@
+import type {Data,Post} from './model';
+export function postAnalytics(data:Data,post:Post,days:number|null=30,now=Date.now(),boostId?:string){
+ const start=days===null?0:now-days*86400000;
+ const events=(data.engagement||[]).filter(e=>e.post===post.id&&e.viewer!==`person:${post.author}`&&e.at>=start&&e.at<=now&&(!boostId||e.context.startsWith(`boost:${boostId}:`)));
+ const key=(e:typeof events[number])=>JSON.stringify([e.viewer,e.context,Math.floor(e.at/86400000)]);
+ const exposures=new Map(events.filter(e=>e.kind==='impression').map(e=>[key(e),e]));
+ const clicks=new Map(events.filter(e=>e.kind==='click'&&exposures.has(key(e))).map(e=>[key(e),e]));
+ const reads=new Map(events.filter(e=>e.kind==='read'&&clicks.has(key(e))).map(e=>[key(e),e]));
+ const listing=(context:string)=>context==='feed'||context.startsWith('search:')||context.startsWith('boost:');
+ const impressions=[...exposures.values()].filter(e=>listing(e.context));
+ const resultClicks=[...clicks.values()].filter(e=>listing(e.context));
+ const rate=impressions.length?resultClicks.length/impressions.length:null;
+ const sources=['Search','For You','Direct','Boost preview'].map(label=>{const matches=(context:string)=>label==='Search'?context.startsWith('search:'):label==='For You'?context==='feed':label==='Direct'?context==='direct':context.startsWith('boost:');return {label,impressions:impressions.filter(e=>matches(e.context)).length,opens:[...clicks.values()].filter(e=>matches(e.context)).length,reads:[...reads.values()].filter(e=>matches(e.context)).length};});
+ const queryOf=(context:string)=>context.startsWith('search:')?context.slice(7):context.startsWith('boost:')&&context.includes(':search:')?context.slice(context.indexOf(':search:')+8):null;
+ const queryMap=new Map<string,{query:string;impressions:number;clicks:number}>();
+ for(const e of impressions.filter(e=>queryOf(e.context)!==null)){const query=queryOf(e.context)!,row=queryMap.get(query)||{query,impressions:0,clicks:0};row.impressions++;queryMap.set(query,row);}
+ for(const e of resultClicks.filter(e=>queryOf(e.context)!==null)){const row=queryMap.get(queryOf(e.context)!);if(row)row.clicks++;}
+ const recent=Array.from({length:7},(_,i)=>{const date=new Date(now-(6-i)*86400000).toISOString().slice(0,10);const visitors=new Set([...clicks.values()].filter(e=>new Date(e.at).toISOString().slice(0,10)===date).map(e=>e.viewer));return {date,opens:visitors.size};});
+ const replies=data.replies.filter(r=>r.post===post.id);
+ return {views:post.views||0,impressions:impressions.length,opens:clicks.size,uniqueReaders:new Set([...clicks.values()].map(e=>e.viewer)).size,resultClicks:resultClicks.length,rate,reads:reads.size,likes:new Set(data.likes[post.id]||[]).size,dislikes:new Set(data.dislikes?.[post.id]||[]).size,saves:Object.values(data.saves).filter(ids=>ids.includes(post.id)).length,shares:new Set(events.filter(e=>e.kind==='share').map(e=>e.viewer)).size,reposts:new Set((data.reposts||[]).filter(r=>r.post===post.id).map(r=>r.user)).size,replies:replies.length,participants:new Set(replies.map(r=>r.author)).size,sources,queries:[...queryMap.values()].sort((a,b)=>b.clicks-a.clicks||b.impressions-a.impressions).slice(0,10),recent};
+}

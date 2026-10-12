@@ -2,7 +2,7 @@ import {getSettings} from './settings';
 import type {Data, Post} from './model';
 
 export type Engagement = {post:string;viewer:string;context:string;kind:'impression'|'click'|'read'|'share';at:number;position?:number};
-export const normalizedWords=(text:string)=>text.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+export const normalizedWords=(text:string):string[]=>text.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
 export const searchContext=(query:string)=>`search:${normalizedWords(query).join(' ')}`;
 const DAY=86_400_000;
 const bounded=(n:number,scale:number)=>Math.max(0,n)/(Math.max(0,n)+scale);
