@@ -276,3 +276,8 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 /* Keep the original curved media corners inside the consistent frame. */
 .media-carousel-frame .post-media{border-radius:10px;overflow:hidden}
 .media-carousel-frame .post-media img,.media-carousel-frame .post-media video{border-radius:10px}
+
+/* Enforce the visible curve at every layer of the media surface. */
+.media-carousel-frame{border-radius:14px!important;overflow:hidden!important;clip-path:inset(0 round 14px)}
+.media-carousel-frame .post-media{border-radius:14px!important;overflow:hidden!important;clip-path:inset(0 round 14px)}
+.media-carousel-frame .post-media img,.media-carousel-frame .post-media video{border-radius:14px!important;clip-path:inset(0 round 14px)}
