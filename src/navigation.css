@@ -213,3 +213,11 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
   }
 
 @media(max-width:600px){.media-gallery.media-count-2 .media-gallery-grid{grid-auto-rows:96px}.media-gallery.media-count-3 .media-gallery-grid{grid-auto-rows:82px}.media-gallery.media-count-4 .media-gallery-grid{grid-auto-rows:96px}}
+
+/* Match the single-media preview: preserve each asset's natural aspect ratio. */
+.media-gallery-grid{grid-auto-rows:auto;align-items:start}
+.media-gallery-item{height:auto;align-self:start}
+.media-gallery-item .post-media{height:auto}
+.media-gallery-item .post-media img,.media-gallery-item .post-media video{height:auto;max-height:480px;object-fit:contain}
+.preview-media-gallery .media-gallery-grid{grid-auto-rows:auto}
+.preview-media-gallery .media-gallery-item .post-media img,.preview-media-gallery .media-gallery-item .post-media video{max-height:240px}
