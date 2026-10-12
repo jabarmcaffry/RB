@@ -221,3 +221,14 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .media-gallery-item .post-media img,.media-gallery-item .post-media video{height:auto;max-height:480px;object-fit:contain}
 .preview-media-gallery .media-gallery-grid{grid-auto-rows:auto}
 .preview-media-gallery .media-gallery-item .post-media img,.preview-media-gallery .media-gallery-item .post-media video{max-height:240px}
+
+/* Natural-height gallery layout: every asset keeps its complete frame. */
+.media-gallery-grid{display:flex;flex-wrap:wrap;align-items:flex-start;gap:3px;overflow:hidden}
+.media-gallery-item{flex:0 0 calc(50% - 1.5px);height:auto;overflow:visible}
+.media-gallery.media-count-1 .media-gallery-item{flex-basis:100%}
+.media-gallery.media-count-3 .media-gallery-item{flex-basis:calc(33.333% - 2px)}
+.media-gallery.media-count-1 .media-gallery-grid{display:flex;max-height:none}
+.media-gallery-item .post-media{display:block;height:auto;overflow:visible}
+.media-gallery-item .post-media img,.media-gallery-item .post-media video{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
+.preview-media-gallery .media-gallery-grid{display:flex;max-height:none}
+.preview-media-gallery .media-gallery-item .post-media img,.preview-media-gallery .media-gallery-item .post-media video{max-height:240px}
