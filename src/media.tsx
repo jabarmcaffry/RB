@@ -71,7 +71,7 @@ export function MediaGallery({attachments,files,dataSaver=false,onOpen,preview=f
   const visible=items.slice(0,4),remaining=items.length-visible.length;
   const label=`Open gallery with ${items.length} ${items.length===1?'item':'items'}${remaining?`, ${remaining} more available`:''}`;
   const open=(event:MouseEvent<HTMLButtonElement>)=>{event.preventDefault();event.stopPropagation();onOpen(0);};
-  return <button type="button" className={`media-gallery ${items.length===1?'single-media':''} ${preview?'preview-media-gallery':''}`} aria-label={label} onClick={open}>
+  return <button type="button" className={`media-gallery media-count-${Math.min(items.length,4)} ${preview?'preview-media-gallery':''}`} aria-label={label} onClick={open}>
     <span className="media-gallery-grid" aria-hidden="true">{visible.map((item,index)=><span className="media-gallery-item" key={item.attachment?.id||`${item.file?.name}-${index}`}><PostMedia dataSaver={dataSaver} attachment={item.attachment} file={item.file} preview/>{index===visible.length-1&&remaining>0&&<span className="media-gallery-more">+{remaining} more</span>}</span>)}</span>
     {items.length>1&&<span className="media-gallery-caption">{items.length} photos/videos <span>· Tap to view</span></span>}
   </button>;
