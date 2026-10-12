@@ -33,15 +33,21 @@ export async function removeMedia(id?:string):Promise<void>{
   });}finally{db.close();}
 }
 
+const mediaReads=new Map<string,Promise<Blob|undefined>>();
 async function readMedia(id:string):Promise<Blob|undefined>{
-  const db=await database();
-  try{return await new Promise((resolve,reject)=>{
-    const request=db.transaction('files').objectStore('files').get(id);
-    request.onsuccess=()=>resolve(request.result);
-    request.onerror=()=>reject(request.error);
-  });}finally{db.close();}
+  const cached=mediaReads.get(id);
+  if(cached)return cached;
+  const pending=(async()=>{
+    const db=await database();
+    try{return await new Promise<Blob|undefined>((resolve,reject)=>{
+      const request=db.transaction('files').objectStore('files').get(id);
+      request.onsuccess=()=>resolve(request.result as Blob|undefined);
+      request.onerror=()=>reject(request.error);
+    });}finally{db.close();}
+  })();
+  mediaReads.set(id,pending);
+  return pending;
 }
-
 export function PostMedia({attachment,file,preview=false,dataSaver=false}:{dataSaver?:boolean;attachment?:Attachment;file?:File;preview?:boolean}){
   const [url,setUrl]=useState(''),[unavailable,setUnavailable]=useState(false);
   useEffect(()=>{
@@ -60,7 +66,7 @@ export function PostMedia({attachment,file,preview=false,dataSaver=false}:{dataS
   const kind=attachment?.kind||(file?.type.startsWith('video/')?'video':'image');
   if(unavailable)return <span className="media-unavailable">Attachment unavailable in this browser.</span>;
   if(!url)return <span className="media-loading" aria-hidden="true"/>;
-  return <span className="post-media">{kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'}/>:<video src={url} controls={!preview} preload={dataSaver?'none':'metadata'} playsInline aria-label={attachment?.name||file?.name||'Attached video'}/>}</span>;
+  return <span className="post-media">{kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'} loading="eager" decoding="async"/>:<video src={url} controls={!preview} preload={dataSaver?'none':'metadata'} playsInline aria-label={attachment?.name||file?.name||'Attached video'}/>}</span>;
 }
 
 export function MediaSet({attachments,files,dataSaver=false,preview=false}:{attachments?:Attachment[];files?:File[];dataSaver?:boolean;preview?:boolean}){
