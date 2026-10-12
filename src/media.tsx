@@ -66,5 +66,7 @@ export function PostMedia({attachment,file,preview=false,dataSaver=false}:{dataS
 export function MediaSet({attachments,files,dataSaver=false,preview=false}:{attachments?:Attachment[];files?:File[];dataSaver?:boolean;preview?:boolean}){
   const items=attachments?.map(attachment=>({attachment,file:undefined as File|undefined}))||files?.map(file=>({attachment:undefined as Attachment|undefined,file}))||[];
   if(!items.length)return null;
-  return <span className={`media-set media-set-count-${Math.min(items.length,4)}`}>{items.map((item,index)=><span className="media-set-item" key={item.attachment?.id||`${item.file?.name}-${index}`}><PostMedia dataSaver={dataSaver} attachment={item.attachment} file={item.file} preview/></span>)}</span>;
+  const visible=preview?items.slice(0,4):items;
+  const remaining=items.length-visible.length;
+  return <span className={`media-set media-set-count-${Math.min(visible.length,4)}`}>{visible.map((item,index)=><span className="media-set-item" key={item.attachment?.id||`${item.file?.name}-${index}`}><PostMedia dataSaver={dataSaver} attachment={item.attachment} file={item.file} preview/>{remaining>0&&index===3&&<span className="media-set-more">+{remaining} more</span>}</span>)}</span>;
 }

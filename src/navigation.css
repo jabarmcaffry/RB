@@ -266,3 +266,8 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .media-set-item .post-media{display:block;width:100%;height:auto;margin:0;background:transparent}
 .media-set-item .post-media img,.media-set-item .post-media video{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
 @media(max-width:600px){.media-set{gap:8px}.media-set-count-3 .media-set-item{flex-basis:calc(50% - 4px)}}
+
+
+.result{cursor:pointer}
+.media-set-item{position:relative}
+.media-set-more{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0009;color:#fff;font-size:14px;font-weight:600}
