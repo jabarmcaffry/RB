@@ -1,8 +1,6 @@
-import {useEffect,useState,type MouseEvent} from 'react';
+import {useEffect,useState} from 'react';
 
 export type Attachment={id:string;name:string;kind:'image'|'video'};
-type MediaItem={attachment?:Attachment;file?:File};
-
 function database():Promise<IDBDatabase>{
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open('rebur.media',1);
@@ -65,14 +63,8 @@ export function PostMedia({attachment,file,preview=false,dataSaver=false}:{dataS
   return <span className="post-media">{kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'}/>:<video src={url} controls={!preview} preload={dataSaver?'none':'metadata'} playsInline aria-label={attachment?.name||file?.name||'Attached video'}/>}</span>;
 }
 
-export function MediaGallery({attachments,files,dataSaver=false,onOpen,preview=false}:{attachments?:Attachment[];files?:File[];dataSaver?:boolean;onOpen:(index:number)=>void;preview?:boolean}){
-  const items:MediaItem[]=attachments?.map(attachment=>({attachment}))||files?.map(file=>({file}))||[];
+export function MediaSet({attachments,files,dataSaver=false,preview=false}:{attachments?:Attachment[];files?:File[];dataSaver?:boolean;preview?:boolean}){
+  const items=attachments?.map(attachment=>({attachment,file:undefined as File|undefined}))||files?.map(file=>({attachment:undefined as Attachment|undefined,file}))||[];
   if(!items.length)return null;
-  const visible=items.slice(0,4),remaining=items.length-visible.length;
-  const label=`Open gallery with ${items.length} ${items.length===1?'item':'items'}${remaining?`, ${remaining} more available`:''}`;
-  const open=(event:MouseEvent<HTMLButtonElement>)=>{event.preventDefault();event.stopPropagation();onOpen(0);};
-  return <button type="button" className={`media-gallery media-count-${Math.min(items.length,4)} ${preview?'preview-media-gallery':''}`} aria-label={label} onClick={open}>
-    <span className="media-gallery-grid" aria-hidden="true">{visible.map((item,index)=><span className="media-gallery-item" key={item.attachment?.id||`${item.file?.name}-${index}`}><PostMedia dataSaver={dataSaver} attachment={item.attachment} file={item.file} preview/>{index===visible.length-1&&remaining>0&&<span className="media-gallery-more">+{remaining} more</span>}</span>)}</span>
-    {items.length>1&&<span className="media-gallery-caption">{items.length} photos/videos <span>· Tap to view</span></span>}
-  </button>;
+  return <span className={`media-set media-set-count-${Math.min(items.length,4)}`}>{items.map((item,index)=><span className="media-set-item" key={item.attachment?.id||`${item.file?.name}-${index}`}><PostMedia dataSaver={dataSaver} attachment={item.attachment} file={item.file} preview/></span>)}</span>;
 }

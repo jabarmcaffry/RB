@@ -255,3 +255,14 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 /* Do not paint a shared rectangle behind masonry columns; only each asset owns a frame. */
 .media-gallery-grid{background:transparent;overflow:visible}
 .media-gallery-item{background:transparent}
+
+
+/* Independent media only: no gallery chrome, overlay, shared frame, or modal behavior. */
+.media-set{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;width:100%;margin:16px 0 18px}
+.media-set-item{display:block;flex:1 1 calc(50% - 6px);min-width:0;align-self:flex-start}
+.media-set-count-1 .media-set-item{flex-basis:100%}
+.media-set-count-3 .media-set-item{flex-basis:calc(33.333% - 8px)}
+.media-set-count-4 .media-set-item{flex-basis:calc(50% - 6px)}
+.media-set-item .post-media{display:block;width:100%;height:auto;margin:0;background:transparent}
+.media-set-item .post-media img,.media-set-item .post-media video{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
+@media(max-width:600px){.media-set{gap:8px}.media-set-count-3 .media-set-item{flex-basis:calc(50% - 4px)}}
