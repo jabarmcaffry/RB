@@ -279,3 +279,11 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .media-set-count-4{column-count:2}
 .media-set-item{display:block;width:100%;break-inside:avoid;vertical-align:top;margin:0 0 12px}
 @media(max-width:600px){.media-set{column-gap:8px}.media-set-count-3{column-count:2}}
+
+/* Explicit count layouts: 1, 2, and 3 share one row; 4+ uses packed two-column rows. */
+.media-set-count-1,.media-set-count-2,.media-set-count-3{display:flex;column-count:unset;column-gap:12px;align-items:flex-start}
+.media-set-count-1 .media-set-item{flex:1 1 100%;width:auto;margin-bottom:0}
+.media-set-count-2 .media-set-item{flex:1 1 calc(50% - 6px);width:auto;margin-bottom:0}
+.media-set-count-3 .media-set-item{flex:1 1 calc(33.333% - 8px);width:auto;margin-bottom:0}
+.media-set-count-4{display:block;column-count:2;column-gap:12px;column-fill:balance}
+@media(max-width:600px){.media-set-count-1,.media-set-count-2,.media-set-count-3{column-gap:8px}.media-set-count-3 .media-set-item{flex-basis:calc(33.333% - 5.33px)}.media-set-count-4{column-gap:8px}}
