@@ -285,3 +285,8 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 /* Curve the actual contained media surface, not the full letterbox frame. */
 .media-carousel-frame .post-media{display:block;width:auto;height:auto;max-width:100%;max-height:100%;flex:0 1 auto;margin:0;border-radius:14px!important;overflow:hidden!important;background:transparent;clip-path:inset(0 round 14px)}
 .media-carousel-frame .post-media img,.media-carousel-frame .post-media video{display:block;width:auto;height:auto;max-width:100%;max-height:100%;border-radius:14px!important;object-fit:contain;clip-path:inset(0 round 14px)}
+
+/* Final media treatment: do not shrink the asset; clip the actual image/video itself. */
+.media-carousel-frame{background:var(--soft,#f2f2f2);border-radius:14px!important;overflow:hidden!important;clip-path:inset(0 round 14px)}
+.media-carousel-frame .post-media{display:flex;width:100%;height:100%;max-width:none;max-height:none;align-items:center;justify-content:center;margin:0;border-radius:12px!important;overflow:hidden!important;background:transparent;clip-path:inset(0 round 12px)}
+.media-carousel-frame .post-media img,.media-carousel-frame .post-media video{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;background:#fff;border-radius:12px!important;overflow:hidden;clip-path:inset(0 round 12px)}
