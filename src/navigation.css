@@ -232,3 +232,12 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .media-gallery-item .post-media img,.media-gallery-item .post-media video{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
 .preview-media-gallery .media-gallery-grid{display:flex;max-height:none}
 .preview-media-gallery .media-gallery-item .post-media img,.preview-media-gallery .media-gallery-item .post-media video{max-height:240px}
+
+
+/* Each media item owns its own height; columns never stretch neighboring items. */
+.media-gallery-grid{display:flex;align-items:flex-start;gap:3px;overflow:hidden}
+.media-gallery-column{display:flex;flex:1 1 0;flex-direction:column;gap:3px;min-width:0}
+.media-gallery-item{display:block;width:100%;flex:0 0 auto;height:auto;margin:0;overflow:visible}
+.media-gallery-item .post-media{display:block;width:100%;height:auto;overflow:visible}
+.media-gallery-item .post-media img,.media-gallery-item .post-media video{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
+.preview-media-gallery .media-gallery-grid{display:flex;max-height:none}
