@@ -88,7 +88,7 @@ export function MediaSet({attachments,files,dataSaver=false,preview=false}:{atta
   return <div className={`media-set media-carousel ${preview?'media-carousel-preview':''}`} role="region" aria-label={`${items.length} attached ${items.length===1?'media item':'media items'}. Swipe horizontally to view all.`}>
     <div className="media-carousel-track">
       {items.map((item,index)=><div className="media-set-item media-carousel-item" key={item.attachment?.id||`${item.file?.name}-${index}`}>
-        <PostMedia dataSaver={dataSaver} attachment={item.attachment} file={item.file} blob={item.attachment?blobs[item.attachment.id]:undefined} ready={!item.attachment||mediaReady} preview/>
+        <div className="media-carousel-frame"><PostMedia dataSaver={dataSaver} attachment={item.attachment} file={item.file} blob={item.attachment?blobs[item.attachment.id]:undefined} ready={!item.attachment||mediaReady} preview/></div>
       </div>)}
     </div>
   </div>;
