@@ -2,7 +2,7 @@ import test from 'node:test';
 import { buildSearchIndex, surpriseCandidates } from './search';
 import { routeHref, readRoute } from './navigation';
 import assert from 'node:assert/strict';
-import { migrateReposts, feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
+import { attachmentsOf, migrateReposts, feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
 
 test('search finds words anywhere in conversation bodies',()=>{
   assert.ok(searchPosts(seed,'Is university worth the money?').some(p=>p.author==='alex'));
@@ -279,4 +279,20 @@ test('selected reply opens its own exchange while a leaf only shows matching dir
   assert.deepEqual(focus('enjoy','team'),['cafe','enjoy','team']);
   assert.deepEqual(replyPairConversation(replies.filter(r=>!['enjoy','team'].includes(r.id)),'root','root',['maya','sam'],'cafe').map(r=>r.id),['cafe','papers']);
   assert.deepEqual(replyPairConversation(replies,'root','root',['maya','sam'],'team'),[]);
+});
+
+
+test('gallery attachments persist while legacy single attachments remain available',()=>{
+  const legacy={id:'legacy',name:'legacy.jpg',kind:'image' as const};
+  assert.deepEqual(attachmentsOf({attachment:legacy}),[legacy]);
+  const d=structuredClone(seed);const gallery=[legacy,{id:'clip',name:'walk.mp4',kind:'video' as const}];
+  d.posts[0]={...d.posts[0],attachments:gallery};
+  let stored=JSON.stringify(d);
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>stored}});
+  const restored=loadData().data.posts[0];
+  assert.deepEqual(attachmentsOf(restored),gallery);
+  stored=JSON.stringify({...d,posts:[{...d.posts[0],attachments:[]}]});
+  assert.ok(loadData().warning);
+  stored=JSON.stringify({...d,posts:[{...d.posts[0],attachments:[{id:'bad',name:'bad.bin',kind:'file'}]}]});
+  assert.ok(loadData().warning);
 });
