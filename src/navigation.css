@@ -279,3 +279,14 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .media-carousel-dots button{width:8px;height:8px;min-width:8px;padding:0;border:0;border-radius:50%;background:#626a73;opacity:.78;cursor:pointer;transition:transform .18s ease,background .18s ease,opacity .18s ease}
 .media-carousel-dots button:hover{opacity:1}
 .media-carousel-dots button.active{background:#668cff;opacity:1;transform:scale(1.22)}
+
+
+/* Compact white progress dots with direct press-and-drag scrubbing. */
+.media-carousel-dots{touch-action:none;user-select:none;cursor:grab}
+.media-carousel-dots:active{cursor:grabbing}
+.media-carousel-dots button{background:#fff!important;opacity:.42!important;box-shadow:none}
+.media-carousel-dots button.active{background:#fff!important;opacity:1!important;transform:scale(1.15)}
+.media-carousel-dots button.dot-size-1,.media-carousel-dots button.dot-size-2,.media-carousel-dots button.dot-size-3{width:8px;height:8px;min-width:8px}
+.media-carousel-dots button.dot-size-4{width:6px;height:6px;min-width:6px}
+.media-carousel-dots button.dot-size-5{width:4px;height:4px;min-width:4px}
+.media-carousel-dots button.dot-size-6{width:3px;height:3px;min-width:3px}

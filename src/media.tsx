@@ -96,8 +96,18 @@ export function MediaSet({attachments,files,dataSaver=false,preview=false}:{atta
         <div className="media-carousel-frame"><PostMedia dataSaver={dataSaver} attachment={item.attachment} file={item.file} blob={item.attachment?blobs[item.attachment.id]:undefined} ready={!item.attachment||mediaReady} preview/></div>
       </div>)}
     </div>
-    {items.length>1&&<div className="media-carousel-dots" aria-label={`Media ${activeIndex+1} of ${items.length}`}>
-      {items.map((_,index)=><button key={index} type="button" className={index===activeIndex?'active':''} aria-label={`Show media ${index+1} of ${items.length}`} aria-current={index===activeIndex?'true':undefined} onClick={()=>trackRef.current?.scrollTo({left:index*trackRef.current.clientWidth,behavior:'smooth'})}/>) }
+    {items.length>1&&<div className="media-carousel-dots" aria-label={`Media ${activeIndex+1} of ${items.length}`} onPointerDown={event=>{
+      event.currentTarget.setPointerCapture(event.pointerId);
+      const rect=event.currentTarget.getBoundingClientRect();
+      const index=Math.max(0,Math.min(items.length-1,Math.round(((event.clientX-rect.left)/Math.max(1,rect.width))*(items.length-1))));
+      trackRef.current?.scrollTo({left:index*trackRef.current.clientWidth,behavior:'auto'});
+    }} onPointerMove={event=>{
+      if(!event.currentTarget.hasPointerCapture(event.pointerId))return;
+      const rect=event.currentTarget.getBoundingClientRect();
+      const index=Math.max(0,Math.min(items.length-1,Math.round(((event.clientX-rect.left)/Math.max(1,rect.width))*(items.length-1))));
+      trackRef.current?.scrollTo({left:index*trackRef.current.clientWidth,behavior:'auto'});
+    }}>
+      {items.map((_,index)=><button key={index} type="button" className={`${index===activeIndex?'active ':''}dot-size-${Math.min(index+1,6)}`} aria-label={`Show media ${index+1} of ${items.length}`} aria-current={index===activeIndex?'true':undefined} onClick={()=>trackRef.current?.scrollTo({left:index*trackRef.current.clientWidth,behavior:'smooth'})}/>) }
     </div>}
   </div>;
 }
