@@ -189,3 +189,21 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
   .composer-media-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .gallery-stage{min-height:210px}
 }
+
+/* Calm spacing keeps the compact header and media cards balanced at every width. */
+.header-actions{gap:12px}
+.header-create-button{margin-left:2px}
+.results-main{min-width:0}
+.result{padding:28px 0 26px}
+.result:first-child{padding-top:22px}
+.media-gallery{margin:16px 0 18px}
+.media-gallery-caption{padding:0 2px}
+@media(max-width:760px){
+  .header-actions{gap:8px}
+  .result{padding:24px 0 22px}
+  .result:first-child{padding-top:18px}
+}
+@media(max-width:440px){
+  .header-actions{gap:5px}
+  .header-create-button{margin-left:0}
+}
