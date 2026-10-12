@@ -1,10 +1,12 @@
 import {useEffect,useState} from 'react';
 
 export type Attachment={id:string;name:string;kind:'image'|'video'};
+type MediaItem={attachment?:Attachment;file?:File};
+
 function database():Promise<IDBDatabase>{
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open('rebur.media',1);
-    request.onupgradeneeded=()=>request.result.createObjectStore('files');
+    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('files'))request.result.createObjectStore('files');};
     request.onsuccess=()=>resolve(request.result);
     request.onerror=()=>reject(request.error);
   });
@@ -33,36 +35,36 @@ export async function removeMedia(id?:string):Promise<void>{
   });}finally{db.close();}
 }
 
-const mediaReads=new Map<string,Promise<Blob|undefined>>();
-async function readMedia(id:string):Promise<Blob|undefined>{
-  const cached=mediaReads.get(id);
-  if(cached)return cached;
-  const pending=(async()=>{
-    const db=await database();
-    try{return await new Promise<Blob|undefined>((resolve,reject)=>{
-      const request=db.transaction('files').objectStore('files').get(id);
-      request.onsuccess=()=>resolve(request.result as Blob|undefined);
+async function readMediaMany(ids:string[]):Promise<Record<string,Blob|undefined>>{
+  if(!ids.length)return {};
+  const db=await database();
+  try{
+    const store=db.transaction('files','readonly').objectStore('files');
+    const entries=await Promise.all(ids.map(id=>new Promise<[string,Blob|undefined]>((resolve,reject)=>{
+      const request=store.get(id);
+      request.onsuccess=()=>resolve([id,request.result as Blob|undefined]);
       request.onerror=()=>reject(request.error);
-    });}finally{db.close();}
-  })();
-  mediaReads.set(id,pending);
-  return pending;
+    })));
+    return Object.fromEntries(entries);
+  }finally{db.close();}
 }
-export function PostMedia({attachment,file,preview=false,dataSaver=false}:{dataSaver?:boolean;attachment?:Attachment;file?:File;preview?:boolean}){
+
+export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSaver=false}:{dataSaver?:boolean;attachment?:Attachment;file?:File;blob?:Blob;ready?:boolean;preview?:boolean}){
   const [url,setUrl]=useState(''),[unavailable,setUnavailable]=useState(false);
   useEffect(()=>{
-    let cancelled=false,objectUrl='';setUrl('');setUnavailable(false);
+    let cancelled=false,objectUrl='';
+    setUrl('');setUnavailable(false);
     const load=async()=>{
       try{
-        const blob=file||(attachment&&await readMedia(attachment.id));
+        const source=file||blob;
+        if(!source){if(attachment&&!ready)return;if(!attachment||ready)setUnavailable(true);return;}
         if(cancelled)return;
-        if(!blob){setUnavailable(true);return;}
-        objectUrl=URL.createObjectURL(blob);setUrl(objectUrl);
+        objectUrl=URL.createObjectURL(source);setUrl(objectUrl);
       }catch{if(!cancelled)setUnavailable(true);}
     };
     void load();
     return ()=>{cancelled=true;if(objectUrl)URL.revokeObjectURL(objectUrl);};
-  },[file,attachment?.id]);
+  },[file,blob,ready,attachment?.id]);
   const kind=attachment?.kind||(file?.type.startsWith('video/')?'video':'image');
   if(unavailable)return <span className="media-unavailable">Attachment unavailable in this browser.</span>;
   if(!url)return <span className="media-loading" aria-hidden="true"/>;
@@ -70,7 +72,24 @@ export function PostMedia({attachment,file,preview=false,dataSaver=false}:{dataS
 }
 
 export function MediaSet({attachments,files,dataSaver=false,preview=false}:{attachments?:Attachment[];files?:File[];dataSaver?:boolean;preview?:boolean}){
-  const items=attachments?.map(attachment=>({attachment,file:undefined as File|undefined}))||files?.map(file=>({attachment:undefined as Attachment|undefined,file}))||[];
+  const items:MediaItem[]=attachments?.map(attachment=>({attachment}))||files?.map(file=>({file}))||[];
+  const attachmentKey=attachments?.map(item=>item.id).join(',')||'';
+  const [blobs,setBlobs]=useState<Record<string,Blob|undefined>>({});
+  const [mediaReady,setMediaReady]=useState(!attachments?.length);
+  useEffect(()=>{
+    let cancelled=false;
+    const ids=attachments?.map(item=>item.id)||[];
+    if(!ids.length){setBlobs({});setMediaReady(true);return;}
+    setMediaReady(false);
+    void readMediaMany(ids).then(next=>{if(!cancelled){setBlobs(next);setMediaReady(true);}}).catch(()=>{if(!cancelled){setBlobs({});setMediaReady(true);}});
+    return ()=>{cancelled=true;};
+  },[attachmentKey]);
   if(!items.length)return null;
-  return <div className={`media-set media-carousel ${preview?'media-carousel-preview':''}`} role="region" aria-label={`${items.length} attached ${items.length===1?'media item':'media items'}. Swipe horizontally to view all.`}><div className="media-carousel-track">{items.map((item,index)=><div className="media-set-item media-carousel-item" key={item.attachment?.id||`${item.file?.name}-${index}`}><PostMedia dataSaver={dataSaver} attachment={item.attachment} file={item.file} preview/></div>)}</div></div>;
+  return <div className={`media-set media-carousel ${preview?'media-carousel-preview':''}`} role="region" aria-label={`${items.length} attached ${items.length===1?'media item':'media items'}. Swipe horizontally to view all.`}>
+    <div className="media-carousel-track">
+      {items.map((item,index)=><div className="media-set-item media-carousel-item" key={item.attachment?.id||`${item.file?.name}-${index}`}>
+        <PostMedia dataSaver={dataSaver} attachment={item.attachment} file={item.file} blob={item.attachment?blobs[item.attachment.id]:undefined} ready={!item.attachment||mediaReady} preview/>
+      </div>)}
+    </div>
+  </div>;
 }

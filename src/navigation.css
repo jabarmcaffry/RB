@@ -257,64 +257,11 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .media-gallery-item{background:transparent}
 
 
-/* Independent media only: no gallery chrome, overlay, shared frame, or modal behavior. */
-.media-set{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;width:100%;margin:16px 0 18px}
-.media-set-item{display:block;flex:1 1 calc(50% - 6px);min-width:0;align-self:flex-start}
-.media-set-count-1 .media-set-item{flex-basis:100%}
-.media-set-count-3 .media-set-item{flex-basis:calc(33.333% - 8px)}
-.media-set-count-4 .media-set-item{flex-basis:calc(50% - 6px)}
-.media-set-item .post-media{display:block;width:100%;height:auto;margin:0;background:transparent}
-.media-set-item .post-media img,.media-set-item .post-media video{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
-@media(max-width:600px){.media-set{gap:8px}.media-set-count-3 .media-set-item{flex-basis:calc(50% - 4px)}}
-
-
-.result{cursor:pointer}
-.media-set-item{position:relative}
-.media-set-more{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0009;color:#fff;font-size:14px;font-weight:600}
-
-/* Bento packing: independent media flows upward instead of sharing flex rows. */
-.media-set{display:block;column-count:2;column-gap:12px;column-fill:balance}
-.media-set-count-1{column-count:1}
-.media-set-count-3{column-count:3}
-.media-set-count-4{column-count:2}
-.media-set-item{display:block;width:100%;break-inside:avoid;vertical-align:top;margin:0 0 12px}
-@media(max-width:600px){.media-set{column-gap:8px}.media-set-count-3{column-count:2}}
-
-/* Explicit count layouts: 1, 2, and 3 share one row; 4+ uses packed two-column rows. */
-.media-set-count-1,.media-set-count-2,.media-set-count-3{display:flex;column-count:unset;column-gap:12px;align-items:flex-start}
-.media-set-count-1 .media-set-item{flex:1 1 100%;width:auto;margin-bottom:0}
-.media-set-count-2 .media-set-item{flex:1 1 calc(50% - 6px);width:auto;margin-bottom:0}
-.media-set-count-3 .media-set-item{flex:1 1 calc(33.333% - 8px);width:auto;margin-bottom:0}
-.media-set-count-4{display:block;column-count:2;column-gap:12px;column-fill:balance}
-@media(max-width:600px){.media-set-count-1,.media-set-count-2,.media-set-count-3{column-gap:8px}.media-set-count-3 .media-set-item{flex-basis:calc(33.333% - 5.33px)}.media-set-count-4{column-gap:8px}}
-
-
-/* Horizontal media carousel: every attachment remains an independent single-media item. */
-.media-carousel{display:block;width:100%;margin:16px 0 18px;overflow:hidden}
-.media-carousel-track{display:flex;align-items:flex-start;gap:12px;width:max-content;min-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:thin;padding:0 1px 8px}
-.media-carousel-item{display:block;flex:0 0 min(78vw,420px);width:min(78vw,420px);align-self:flex-start;scroll-snap-align:start;margin:0}
-.media-carousel-item .post-media{display:block;width:100%;height:auto;margin:0;background:transparent}
-.media-carousel-item .post-media img,.media-carousel-item .post-media video{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
-.media-carousel-preview .media-carousel-item{flex-basis:min(72vw,360px);width:min(72vw,360px)}
-.media-carousel-preview .media-carousel-item .post-media img,.media-carousel-preview .media-carousel-item .post-media video{max-height:300px}
-@media(max-width:600px){.media-carousel-track{gap:8px}.media-carousel-item{flex-basis:calc(100vw - 64px);width:calc(100vw - 64px)}.media-carousel-preview .media-carousel-item{flex-basis:calc(100vw - 82px);width:calc(100vw - 82px)}}
-
-/* Carousel correction: retain the original single-media card styling and make the track genuinely scrollable. */
-.media-carousel{overflow:visible}
-.media-carousel-track{display:flex;width:100%;max-width:100%;min-width:0;overflow-x:scroll;overflow-y:hidden;flex-wrap:nowrap;touch-action:pan-x;cursor:grab;-webkit-overflow-scrolling:touch}
-.media-carousel-track:active{cursor:grabbing}
-.media-carousel-item{display:block;flex:0 0 min(82%,480px);width:auto;max-width:none;overflow:visible;scroll-snap-align:start;margin:0}
-.media-carousel-item .post-media{display:block;width:100%;height:auto;margin:14px 0;border-radius:10px;background:var(--soft,#f8f8f8);overflow:hidden}
-.media-carousel-item .post-media img,.media-carousel-item .post-media video{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
-.media-carousel-preview .media-carousel-item{flex-basis:min(78%,420px)}
-.media-carousel-preview .media-carousel-item .post-media img,.media-carousel-preview .media-carousel-item .post-media video{max-height:480px}
-@media(max-width:600px){.media-carousel-track{gap:8px}.media-carousel-item{flex-basis:calc(100% - 32px);width:auto}.media-carousel-preview .media-carousel-item{flex-basis:calc(100% - 40px)}}
-
-
-/* Clean carousel viewport: one original single-media card per horizontal slide. */
+/* Clean horizontal carousel: one original single-media card per slide. */
 .media-carousel{display:block;width:100%;margin:16px 0 18px;overflow:visible}
 .media-carousel-track{display:flex;flex-wrap:nowrap;align-items:flex-start;gap:0;width:100%;max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:thin;touch-action:pan-x;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .media-carousel-item{display:block;flex:0 0 100%;width:100%;min-width:100%;max-width:100%;margin:0;overflow:visible;scroll-snap-align:start}
 .media-carousel-item .post-media{display:block;width:100%;height:auto;margin:14px 0;border-radius:10px;background:var(--soft,#f8f8f8);overflow:hidden}
 .media-carousel-item .post-media img,.media-carousel-item .post-media video{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
-.media-carousel-preview .media-carousel-item .post-media img,.media-carousel-preview .media-carousel-item .post-media video{max-height:480px}
+.media-loading{display:block;width:100%;height:160px;min-height:84px;background:linear-gradient(110deg,#f2f2f2 20%,#fafafa 40%,#f2f2f2 60%)}
+@media(max-width:600px){.media-carousel-track{scroll-snap-type:x mandatory}.media-carousel-item{flex-basis:100%;width:100%;min-width:100%}}
