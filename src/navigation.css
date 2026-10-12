@@ -241,3 +241,13 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .media-gallery-item .post-media{display:block;width:100%;height:auto;overflow:visible}
 .media-gallery-item .post-media img,.media-gallery-item .post-media video{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
 .preview-media-gallery .media-gallery-grid{display:flex;max-height:none}
+
+
+/* Masonry flow: each tile is independent and never shares a row height. */
+.media-gallery-grid{display:block;column-count:2;column-gap:3px;column-fill:balance;overflow:hidden}
+.media-gallery.media-count-1 .media-gallery-grid{column-count:1}
+.media-gallery.media-count-3 .media-gallery-grid{column-count:3}
+.media-gallery-item{display:block;width:100%;break-inside:avoid;overflow:visible;margin:0 0 3px}
+.media-gallery-item .post-media{display:block;width:100%;height:auto;overflow:visible}
+.media-gallery-item .post-media img,.media-gallery-item .post-media video{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
+.preview-media-gallery .media-gallery-grid{display:block;max-height:none}
