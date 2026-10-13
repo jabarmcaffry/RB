@@ -47,31 +47,31 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
   const viewRef=useRef<HTMLDivElement>(null);
   const historyRef=useRef<HTMLDivElement>(null);
   const historyPull=useRef(0);
-  const requiredPull=useRef(56);
-  const lastPullAt=useRef<number|null>(null);
   const revealDistance=useRef(0);
   const touchY=useRef<number|null>(null);
   const touchStartedBelowBoundary=useRef(false);
   const wheelStartedBelowBoundary=useRef(false);
   const wheelTimer=useRef<number|undefined>(undefined);
+  const pullTimer=useRef<number|undefined>(undefined);
   const historyTimer=useRef<number|undefined>(undefined);
   const historyFree=useRef(false);
   const wasInHistory=useRef(false);
   const [historyRevealed,setHistoryRevealed]=useState(false);
   useEffect(()=>{
     historyPull.current=0;
-    requiredPull.current=56;
-    lastPullAt.current=null;
     touchY.current=null;
     touchStartedBelowBoundary.current=false;
     wheelStartedBelowBoundary.current=false;
     historyFree.current=false;
     wasInHistory.current=false;
     if(wheelTimer.current!==undefined)window.clearTimeout(wheelTimer.current);
+    if(pullTimer.current!==undefined)window.clearTimeout(pullTimer.current);
+    pullTimer.current=undefined;
     if(historyTimer.current!==undefined)window.clearTimeout(historyTimer.current);
     setHistoryRevealed(false);
     return()=>{
       if(wheelTimer.current!==undefined)window.clearTimeout(wheelTimer.current);
+      if(pullTimer.current!==undefined)window.clearTimeout(pullTimer.current);
       if(historyTimer.current!==undefined)window.clearTimeout(historyTimer.current);
     };
   },[parentId]);
@@ -111,17 +111,19 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
     return historyRect.bottom>headerBottom;
   };
   const clearHistoryTimer=()=>{if(historyTimer.current!==undefined)window.clearTimeout(historyTimer.current);historyTimer.current=undefined;};
-  const addIntentionalPull=(distance:number,now:number)=>{
-    const interval=lastPullAt.current===null?100:Math.max(0,now-lastPullAt.current);
-    const required=56+Math.max(0,distance-8)*2+Math.max(0,80-interval)*2;
-    requiredPull.current=Math.max(requiredPull.current,Math.min(480,required));
-    lastPullAt.current=now;
+  const addIntentionalPull=(distance:number)=>{
     historyPull.current+=distance;
-    return historyPull.current>=requiredPull.current;
+    return historyPull.current>=56;
   };
   const startHistoryTimer=()=>{
     clearHistoryTimer();
-    historyTimer.current=window.setTimeout(()=>{historyFree.current=false;historyTimer.current=undefined;},5000);
+    historyTimer.current=window.setTimeout(()=>{
+      historyFree.current=false;
+      historyTimer.current=undefined;
+      historyPull.current=0;
+      const panel=getPanel();
+      if(panel&&panel.getAttribute('aria-hidden')!=='true')panel.scrollTop=Math.max(panel.scrollTop,getBoundary());
+    },5000);
   };
   const revealHistory=(panel:Element|null)=>{
     if(!historyRevealed){revealDistance.current=historyPull.current;historyFree.current=true;wasInHistory.current=true;setHistoryRevealed(true);}
@@ -132,14 +134,16 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
       if(panel instanceof HTMLElement)panel.scrollTop=Math.max(0,getBoundary()-historyPull.current);
     }
     historyPull.current=0;
-    requiredPull.current=56;
-    lastPullAt.current=null;
     touchY.current=null;
   };
   const handleHistoryScroll=()=>{
     if(!historyRevealed||!ancestors.length)return;
     const panel=getPanel();
     if(!(panel instanceof HTMLElement)||panel.getAttribute('aria-hidden')==='true')return;
+    if(!historyFree.current&&panel.scrollTop<getBoundary()){
+      panel.scrollTop=getBoundary();
+      return;
+    }
     const inHistory=isHistoryInView(panel);
     if(inHistory){
       wasInHistory.current=true;
@@ -172,8 +176,8 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
     const panel=getPanel();
     if(!ancestors.length||!(panel instanceof HTMLElement)||event.deltaY>=0){
       historyPull.current=0;
-      requiredPull.current=56;
-      lastPullAt.current=null;
+      if(pullTimer.current!==undefined)window.clearTimeout(pullTimer.current);
+      pullTimer.current=undefined;
       return;
     }
     const boundary=getBoundary();
@@ -183,8 +187,9 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
     const continuingWheel=wheelTimer.current!==undefined;
     if(continuingWheel)window.clearTimeout(wheelTimer.current);
     else wheelStartedBelowBoundary.current=panel.scrollTop>boundary+1;
-    wheelTimer.current=window.setTimeout(()=>{wheelStartedBelowBoundary.current=false;wheelTimer.current=undefined;historyPull.current=0;requiredPull.current=56;lastPullAt.current=null;},140);
+    wheelTimer.current=window.setTimeout(()=>{wheelStartedBelowBoundary.current=false;wheelTimer.current=undefined;},300);
     if(wheelStartedBelowBoundary.current&&!historyFree.current){
+      historyPull.current=0;
       if(panel.scrollTop>boundary&&panel.scrollTop+scrollDelta<=boundary){
         event.preventDefault();
         panel.scrollTop=boundary;
@@ -197,17 +202,19 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
     if(!atBoundary&&(!historyFree.current||panel.scrollTop>boundary))return;
     if(historyRevealed&&historyFree.current)return;
     event.preventDefault();
-    if(addIntentionalPull(Math.abs(event.deltaY),performance.now()))revealHistory(panel);
+    if(pullTimer.current!==undefined)window.clearTimeout(pullTimer.current);
+    pullTimer.current=window.setTimeout(()=>{historyPull.current=0;pullTimer.current=undefined;},900);
+    if(addIntentionalPull(Math.min(Math.abs(scrollDelta),32)))revealHistory(panel);
   };
   const onTouchStart=(event:TouchEvent)=>{
     historyPull.current=0;
-    requiredPull.current=56;
-    lastPullAt.current=performance.now();
+    if(pullTimer.current!==undefined)window.clearTimeout(pullTimer.current);
+    pullTimer.current=undefined;
     touchY.current=event.touches[0]?.clientY??null;
     const panel=getPanel();
     touchStartedBelowBoundary.current=panel instanceof HTMLElement&&panel.scrollTop>getBoundary()+1;
   };
-  const onTouchEnd=()=>{touchY.current=null;touchStartedBelowBoundary.current=false;historyPull.current=0;requiredPull.current=56;lastPullAt.current=null;};
+  const onTouchEnd=()=>{touchY.current=null;touchStartedBelowBoundary.current=false;historyPull.current=0;};
   const onTouchMove=(event:TouchEvent)=>{
     if(!ancestors.length||touchY.current===null)return;
     const y=event.touches[0]?.clientY;
@@ -232,7 +239,7 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
     if(!atBoundary&&!historyFree.current)return;
     if(historyRevealed&&historyFree.current)return;
     event.preventDefault();
-    if(addIntentionalPull(delta,performance.now()))revealHistory(panel);
+    if(addIntentionalPull(delta))revealHistory(panel);
   };
   if(!parentId)return roots.length?<div className="reply-list">{roots.map(root=><ReplyEntry key={root.id} reply={root} {...v}/>)}</div>:<div className="reply-empty">No replies yet.</div>;
   if(!parent)return <div className="reply-empty">This reply is no longer available.</div>;
