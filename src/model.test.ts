@@ -2,7 +2,7 @@ import test from 'node:test';
 import { buildSearchIndex, surpriseCandidates } from './search';
 import { routeHref, readRoute } from './navigation';
 import assert from 'node:assert/strict';
-import { attachmentsOf, migrateReposts, feedEntries, replyPairConversation, sideRepliesView, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
+import { attachmentsOf, migrateReposts, feedEntries, directReplies, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
 
 test('search finds words anywhere in conversation bodies',()=>{
   assert.ok(searchPosts(seed,'Is university worth the money?').some(p=>p.author==='alex'));
@@ -42,26 +42,6 @@ test('reply threads resolve to their root so replies never nest deeper than one 
   assert.equal(replyThreadRoot(replies,'grandchild'),'root');
   assert.equal(replyThreadRoot(replies,'other-post-reply'),'other-post-reply');
   assert.equal(replyThreadRoot(replies,'missing'),undefined);
-});
-test('reply-pair focus finds exchanges at any reply depth without crossing top-level threads',()=>{
-  const replies=[
-    {id:'root',post:'post',author:'alex',text:'Root',created:1},
-    {id:'first',post:'post',author:'jordan',text:'First',created:2,parent:'root'},
-    {id:'other-first',post:'post',author:'sam',text:'Other reply',created:3,parent:'root'},
-    {id:'second',post:'post',author:'alex',text:'Second',created:4,parent:'first'},
-    {id:'third',post:'post',author:'jordan',text:'Third',created:5,parent:'second'},
-    {id:'fourth',post:'post',author:'sam',text:'Aside',created:6,parent:'third'},
-    {id:'fifth',post:'post',author:'alex',text:'Back again',created:7,parent:'fourth'},
-    {id:'sixth',post:'post',author:'maya',text:'Another aside',created:8,parent:'fifth'},
-    {id:'seventh',post:'post',author:'jordan',text:'Another reply',created:9,parent:'sixth'},
-    {id:'outsider-branch',post:'post',author:'sam',text:'Interruption',created:10,parent:'root'},
-    {id:'return-to-pair',post:'post',author:'alex',text:'Return to pair',created:11,parent:'outsider-branch'},
-    {id:'other-root',post:'post',author:'alex',text:'Separate comment',created:7},
-    {id:'other-child',post:'post',author:'jordan',text:'Separate reply',created:8,parent:'other-root'}
-  ];
-  assert.deepEqual(replyPairConversation(replies,'root','root',['alex','jordan'],'first').map(reply=>reply.id),['first','second']);
-  assert.deepEqual(replyPairConversation(replies,'root','first',['alex','jordan'],'second').map(reply=>reply.id),['first','second','third']);
-  assert.deepEqual(replyPairConversation(replies,'root','fourth',['alex','sam'],'fifth').map(reply=>reply.id),['first','second','third','fourth','fifth','sixth']);
 });
 test('deleting a post removes replies, likes, saves and notifications',()=>{
   const d=structuredClone(seed);const college=d.posts.find(p=>p.author==='alex')!.id;const slower=d.posts.find(p=>p.topic==='Everyday life'&&p.author==='maya')!.id;
@@ -246,42 +226,6 @@ test('daily views distinguish viewers and guests and reset on the next UTC day',
   assert.ok(loadData().warning);
 });
 
-test('focused conversation excludes a matching author replying in an unrelated context',()=>{
-  const replies=[
-    {id:'jordan-root',post:'post',author:'jordan',text:'College experience',created:1},
-    {id:'yooo',post:'post',author:'john',text:'Yooo',parent:'jordan-root',created:2},
-    {id:'how-are-you',post:'post',author:'jabar',text:'How are you?',parent:'yooo',created:3},
-    {id:'im-alr',post:'post',author:'john',text:'I’m alr, thanks for asking.',parent:'how-are-you',created:4},
-    {id:'aint-gonna-lie',post:'post',author:'john',text:'Ain’t gonna lie…',parent:'jordan-root',created:5},
-    {id:'jordan-response',post:'post',author:'jordan',text:'Agreed',parent:'aint-gonna-lie',created:6},
-    {id:'other-post',post:'elsewhere',author:'john',text:'Elsewhere',parent:'jordan-root',created:7}
-  ];
-  assert.deepEqual(replyPairConversation(replies,'jordan-root','jordan-root',['john','jordan'],'yooo').map(r=>r.id),['yooo','how-are-you']);
-  assert.deepEqual(replyPairConversation(replies,'jordan-root','yooo',['jabar','john'],'how-are-you').map(r=>r.id),['yooo','how-are-you','im-alr']);
-  assert.deepEqual(replyPairConversation(replies,'jordan-root','how-are-you',['john','jabar'],'im-alr').map(r=>r.id),['yooo','how-are-you','im-alr']);
-  assert.deepEqual(replyPairConversation(replies,'jordan-root','missing',['john','jordan'],'missing'),[]);
-});
-
-test('a reply opens all its direct children one level while a leaf only shows matching direct siblings',()=>{
-  const replies=[
-    {id:'root',post:'post',author:'maya',text:'First job?',created:1},
-    {id:'cafe',post:'post',author:'sam',text:'Café',parent:'root',created:2},
-    {id:'enjoy',post:'post',author:'maya',text:'Enjoy it?',parent:'cafe',created:3},
-    {id:'team',post:'post',author:'sam',text:'Great team',parent:'enjoy',created:4},
-    {id:'papers',post:'post',author:'sam',text:'Newspapers',parent:'root',created:5},
-    {id:'aside',post:'post',author:'john',text:'How are you?',parent:'cafe',created:6},
-    {id:'aside-answer',post:'post',author:'sam',text:'Fine',parent:'aside',created:7}
-  ];
-  const focus=(parent:string,selected:string)=>replyPairConversation(replies,'root',parent,['maya','sam'],selected).map(r=>r.id);
-  assert.deepEqual(focus('root','cafe'),['cafe','enjoy','aside']);
-  assert.deepEqual(focus('root','papers'),['cafe','papers']);
-  assert.deepEqual(focus('cafe','enjoy'),['cafe','enjoy','team']);
-  assert.deepEqual(focus('enjoy','team'),['cafe','enjoy','team']);
-  assert.deepEqual(replyPairConversation(replies.filter(r=>!['enjoy','team'].includes(r.id)),'root','root',['maya','sam'],'cafe').map(r=>r.id),['cafe','aside']);
-  assert.deepEqual(replyPairConversation(replies,'root','root',['maya','sam'],'team'),[]);
-});
-
-
 test('gallery attachments persist while legacy single attachments remain available',()=>{
   const legacy={id:'legacy',name:'legacy.jpg',kind:'image' as const};
   assert.deepEqual(attachmentsOf({attachment:legacy}),[legacy]);
@@ -296,57 +240,16 @@ test('gallery attachments persist while legacy single attachments remain availab
   stored=JSON.stringify({...d,posts:[{...d.posts[0],attachments:[{id:'bad',name:'bad.bin',kind:'file'}]}]});
   assert.ok(loadData().warning);
 });
-
-test('a reply with children opens its children; a leaf shows its siblings',()=>{
+test('direct replies list only the children of one reply, oldest first, on the same post',()=>{
   const replies=[
     {id:'root',post:'post',author:'jordan',text:'Worth it?',created:1},
-    {id:'yooo',post:'post',author:'john',text:'Yooo',parent:'root',created:2},
-    {id:'wsp',post:'post',author:'jabar',text:'Wsp gang',parent:'yooo',created:3},
-    {id:'cool',post:'post',author:'jabar',text:'Lowkey that’s cool',parent:'root',created:4},
-    {id:'alr',post:'post',author:'john',text:'I’m alr',parent:'wsp',created:5},
-    {id:'agl',post:'post',author:'john',text:'Ain’t gonna lie',parent:'root',created:6}
+    {id:'late',post:'post',author:'kim',text:'Late',parent:'root',created:9},
+    {id:'early',post:'post',author:'john',text:'Early',parent:'root',created:2},
+    {id:'deep',post:'post',author:'jabar',text:'Deeper',parent:'early',created:3},
+    {id:'elsewhere',post:'other',author:'kim',text:'Other post',parent:'root',created:4}
   ];
-  const focus=(rs:typeof replies,parent:string,selected:string,authors:[string,string])=>replyPairConversation(rs,'root',parent,authors,selected).map(r=>r.id);
-  assert.deepEqual(focus(replies,'root','yooo',['john','jordan']),['yooo','wsp']);
-  assert.deepEqual(focus(replies,'root','agl',['john','jordan']),['yooo','agl']);
-  assert.deepEqual(focus(replies,'root','cool',['jabar','jordan']),['cool']);
-  assert.deepEqual(focus(replies,'yooo','wsp',['jabar','john']),['yooo','wsp','alr']);
-  // When yooo loses its children it becomes a leaf and shows its sibling instead.
-  assert.deepEqual(focus(replies.filter(r=>!['wsp','alr'].includes(r.id)),'root','yooo',['john','jordan']),['yooo','agl']);
-});
-
-test('focus shows every direct child of a reply, and each child opens its own children',()=>{
-  const replies=[
-    {id:'root',post:'post',author:'jordan',text:'Worth it?',created:1},
-    {id:'yooo',post:'post',author:'john',text:'Yooo',parent:'root',created:2},
-    {id:'wsp',post:'post',author:'jabar',text:'Wsp',parent:'yooo',created:3},
-    {id:'hey',post:'post',author:'kim',text:'Hey',parent:'yooo',created:4},
-    {id:'alr',post:'post',author:'john',text:'Alr',parent:'wsp',created:5},
-    {id:'lol',post:'post',author:'jordan',text:'Lol',parent:'hey',created:6},
-    {id:'ok',post:'post',author:'kim',text:'Ok',parent:'hey',created:7}
-  ];
-  assert.deepEqual(replyPairConversation(replies,'root','root',['john','jordan'],'yooo').map(r=>r.id),['yooo','wsp','hey']);
-  assert.deepEqual(replyPairConversation(replies,'root','yooo',['kim','john'],'hey').map(r=>r.id),['yooo','hey','lol','ok']);
-  assert.deepEqual(replyPairConversation(replies,'root','yooo',['jabar','john'],'wsp').map(r=>r.id),['yooo','wsp','alr']);
-});
-
-test('side replies keep everything above the reply and swap in its children below',()=>{
-  const replies=[
-    {id:'root',post:'post',author:'jordan',text:'Worth it?',created:1},
-    {id:'yooo',post:'post',author:'john',text:'Yooo',parent:'root',created:2},
-    {id:'wsp',post:'post',author:'jabar',text:'Wsp',parent:'yooo',created:3},
-    {id:'hey',post:'post',author:'kim',text:'Hey',parent:'yooo',created:4},
-    {id:'alr',post:'post',author:'john',text:'Alr',parent:'wsp',created:5},
-    {id:'lol',post:'post',author:'jordan',text:'Lol',parent:'hey',created:6},
-    {id:'ok',post:'post',author:'kim',text:'Ok',parent:'hey',created:7}
-  ];
-  const shown=['yooo','wsp','hey'];
-  // Wsp gang is above Hey!, so it stays
-  assert.deepEqual(sideRepliesView(shown,'hey',replies),{ids:['yooo','wsp','hey','lol','ok'],count:2});
-  // Hey! is below Wsp gang, so it goes
-  assert.deepEqual(sideRepliesView(shown,'wsp',replies),{ids:['yooo','wsp','alr'],count:1});
-  // Repeating from inside a side view keeps the same rule
-  assert.deepEqual(sideRepliesView(['yooo','wsp','hey','lol','ok'],'lol',replies),null);
-  assert.equal(sideRepliesView(shown,'yooo',replies)?.count,2);
-  assert.equal(sideRepliesView(shown,'missing',replies),null);
+  assert.deepEqual(directReplies(replies,'root').map(r=>r.id),['early','late']);
+  assert.deepEqual(directReplies(replies,'early').map(r=>r.id),['deep']);
+  assert.deepEqual(directReplies(replies,'deep'),[]);
+  assert.deepEqual(directReplies(replies,'missing'),[]);
 });

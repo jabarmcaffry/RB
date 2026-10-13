@@ -101,46 +101,11 @@ export function replyThreadRoot(replies: Reply[], replyId: string): string | und
   }
   return current.id;
 }
-export function replyPairConversation(replies: Reply[], rootId: string, parentId: string, authors: [string,string], selectedId: string): Reply[] {
-  if(replyThreadRoot(replies,parentId)!==rootId)return [];
-  const byParent=new Map<string,Reply[]>();
-  const byId=new Map(replies.map(reply=>[reply.id,reply]));
-  for(const reply of replies){
-    if(!reply.parent)continue;
-    byParent.set(reply.parent,[...(byParent.get(reply.parent)||[]),reply]);
-  }
-  const participants=new Set(authors);
-  const selected=byId.get(selectedId);
-  if(!selected||selected.parent!==parentId||selected.post!==byId.get(parentId)?.post)return [];
-  const children=(id:string)=>(byParent.get(id)||[]).filter(reply=>reply.post===selected.post&&participants.has(reply.author));
-  // A reply with replies opens all of its direct children (any author), one level only; focus a
-  // child to go deeper. A leaf shows its matching direct siblings instead.
-  const directChildren=(byParent.get(selectedId)||[]).filter(reply=>reply.post===selected.post);
-  const hasConversation=directChildren.length>0;
-  const anchorId=hasConversation?selectedId:parentId;
-  const conversation:Reply[]=[];
-  const pathIds=new Set<string>();
-  const path:Reply[]=[];
-  let current=byId.get(anchorId);
-  while(current&&current.id!==rootId&&!pathIds.has(current.id)){
-    pathIds.add(current.id);
-    path.unshift(current);
-    current=current.parent?byId.get(current.parent):undefined;
-  }
-  conversation.push(...path);
-  conversation.push(...(hasConversation?directChildren:children(parentId)));
-  return conversation;
-}
-// Side replies: whatever is shown from the top down to the chosen reply stays; everything below it is
-// replaced by that reply's direct children (the same children regular focus shows). Null if it has none.
-export function sideRepliesView(shownIds: string[], replyId: string, replies: Reply[]): {ids:string[];count:number}|null {
-  const index=shownIds.indexOf(replyId);
-  const target=replies.find(reply=>reply.id===replyId);
-  if(index<0||!target)return null;
-  const children=replies.filter(reply=>reply.parent===replyId&&reply.post===target.post).map(reply=>reply.id);
-  if(!children.length)return null;
-  const prefix=shownIds.slice(0,index+1);
-  return {ids:[...prefix,...children.filter(id=>!prefix.includes(id))],count:children.length};
+// Direct replies to one reply (same post), oldest first. Deeper replies are reached by opening a child.
+export function directReplies(replies: Reply[], parentId: string): Reply[] {
+  const parent=replies.find(reply=>reply.id===parentId);
+  if(!parent)return [];
+  return replies.filter(reply=>reply.parent===parentId&&reply.post===parent.post&&reply.id!==parentId).sort((x,y)=>x.created-y.created);
 }
 // Upgrade old repost records to independent posts without changing original engagement.
 export function migrateReposts(data: Data): Data {
