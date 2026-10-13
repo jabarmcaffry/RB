@@ -101,8 +101,8 @@
 .post-action-row .post-action.active{color:var(--ink)}
 .action-count{font-size:11px;font-variant-numeric:tabular-nums;line-height:1}
 .detail-footer{margin-top:24px;padding-bottom:0;margin-bottom:8px;border-bottom:0}
-.detail-footer .post-votes{gap:8px;height:auto;border:0;background:transparent}
-.detail-footer .post-votes .vote-button{border:0;background:transparent}
+.detail-footer .post-votes{display:contents}
+.detail-footer .post-votes .vote-button{appearance:none;border:0;background:none;box-shadow:none}
 .detail-footer .post-votes .vote-button:before{display:none}
 .detail-footer .post-votes .vote-button:hover{background:var(--soft)}
 @media(max-width:600px){
