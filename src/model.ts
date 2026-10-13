@@ -107,6 +107,28 @@ export function directReplies(replies: Reply[], parentId: string): Reply[] {
   if(!parent)return [];
   return replies.filter(reply=>reply.parent===parentId&&reply.post===parent.post&&reply.id!==parentId).sort((x,y)=>x.created-y.created);
 }
+export function replyDescendantCount(replies: Reply[], parentId: string): number {
+  const parent=replies.find(reply=>reply.id===parentId);
+  if(!parent)return 0;
+  const childrenByParent=new Map<string,Reply[]>();
+  for(const reply of replies){
+    if(!reply.parent||reply.post!==parent.post||reply.id===reply.parent)continue;
+    const children=childrenByParent.get(reply.parent)||[];
+    children.push(reply);
+    childrenByParent.set(reply.parent,children);
+  }
+  const seen=new Set([parentId]);
+  const pending=[...(childrenByParent.get(parentId)||[])];
+  let count=0;
+  while(pending.length){
+    const reply=pending.pop()!;
+    if(seen.has(reply.id))continue;
+    seen.add(reply.id);
+    count++;
+    pending.push(...(childrenByParent.get(reply.id)||[]));
+  }
+  return count;
+}
 // Upgrade old repost records to independent posts without changing original engagement.
 export function migrateReposts(data: Data): Data {
   const posts=[...data.posts];

@@ -2,7 +2,7 @@ import test from 'node:test';
 import { buildSearchIndex, surpriseCandidates } from './search';
 import { routeHref, readRoute } from './navigation';
 import assert from 'node:assert/strict';
-import { attachmentsOf, migrateReposts, feedEntries, directReplies, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
+import { attachmentsOf, migrateReposts, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
 
 test('search finds words anywhere in conversation bodies',()=>{
   assert.ok(searchPosts(seed,'Is university worth the money?').some(p=>p.author==='alex'));
@@ -42,6 +42,21 @@ test('reply threads resolve to their root so replies never nest deeper than one 
   assert.equal(replyThreadRoot(replies,'grandchild'),'root');
   assert.equal(replyThreadRoot(replies,'other-post-reply'),'other-post-reply');
   assert.equal(replyThreadRoot(replies,'missing'),undefined);
+});
+test('reply descendant counts include every nested level without crossing posts or looping',()=>{
+  const replies=[
+    {id:'root',post:'post',author:'alex',text:'Root',created:1},
+    {id:'child',post:'post',author:'maya',text:'Child',created:2,parent:'root'},
+    {id:'grandchild',post:'post',author:'sam',text:'Grandchild',created:3,parent:'child'},
+    {id:'great-grandchild',post:'post',author:'eli',text:'Great-grandchild',created:4,parent:'grandchild'},
+    {id:'other-child',post:'other',author:'eli',text:'Other post',created:5,parent:'root'},
+    {id:'loop-a',post:'post',author:'maya',text:'Cycle A',created:6,parent:'loop-b'},
+    {id:'loop-b',post:'post',author:'alex',text:'Cycle B',created:7,parent:'loop-a'}
+  ];
+  assert.equal(replyDescendantCount(replies,'root'),3);
+  assert.equal(replyDescendantCount(replies,'child'),2);
+  assert.equal(replyDescendantCount(replies,'loop-a'),1);
+  assert.equal(replyDescendantCount(replies,'missing'),0);
 });
 test('deleting a post removes replies, likes, saves and notifications',()=>{
   const d=structuredClone(seed);const college=d.posts.find(p=>p.author==='alex')!.id;const slower=d.posts.find(p=>p.topic==='Everyday life'&&p.author==='maya')!.id;

@@ -9,7 +9,7 @@ import {MediaSet,PostMedia,saveMedia,removeMedia,type Attachment} from './media'
 import { useLocation, useNavigate } from 'react-router';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Bell, BarChart3, TrendingUp, Bookmark, Check, ChevronDown, ChevronRight, Compass, Eye, ImagePlus, Flag, Heart, ThumbsUp, ThumbsDown, Share2, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, SlidersHorizontal, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
-import { attachmentsOf, excerptOf, feedEntries, directReplies, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, guestViewerId, searchPosts, seed, STORAGE_KEY, toggle, uid, type Data, type Person, type Post, type Reply } from './model';
+import { attachmentsOf, excerptOf, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, guestViewerId, searchPosts, seed, STORAGE_KEY, toggle, uid, type Data, type Person, type Post, type Reply } from './model';
 
 import { buildSearchIndex, surpriseCandidates } from './search';
 import { routeHref as resolveRoute, readRoute as parseRoute, defaultTab, type Route } from './navigation';
@@ -245,7 +245,7 @@ export default function App() {
     const roots=replyThreads(p.id).map(thread=>thread.root);
     const view:ReplyViewProps={replies,person,postMenu,onLike:like,onReply:replyId=>{setReplyParent(replyId);replyRef.current?.focus();},onOpen:openReply,isLiked,likeCount:replyId=>(data.likes[replyId]||[]).length};
     const panels:(string|undefined)[]=[undefined,...replyNav.stack];
-    const activeReplyCount=replyNav.depth?directReplies(replies,replyNav.stack[replyNav.depth-1]).length:visibleReplies(p.id).length;
+    const activeReplyCount=replyNav.depth?replyDescendantCount(replies,replyNav.stack[replyNav.depth-1]):visibleReplies(p.id).length;
     return <div className="replies-sheet-layer"><div className="replies-sheet-backdrop" onClick={closeReplies}/><section className="replies-sheet" role="dialog" aria-modal="true" aria-label="Replies"><div className="replies-sheet-handle" aria-hidden="true"/>
       <div className="replies-sheet-header"><div className="replies-sheet-title">{replyNav.depth>0&&<button type="button" className="icon-button" aria-label="Back" onClick={backReply}><ArrowLeft size={22}/></button>}<h2>Replies <span>{compactNumber(activeReplyCount)}</span></h2></div><div className="replies-sheet-header-actions">{replyNav.depth===0&&<button type="button" className="icon-button" aria-hidden="true" tabIndex={-1}><SlidersHorizontal size={19}/></button>}<button type="button" className="icon-button" aria-label="Close replies" onClick={closeReplies}><X size={22}/></button></div></div>
       <div className="replies-sheet-body">{panels.map((parentId,index)=><div key={`${index}:${parentId||'root'}`} className={`replies-panel ${index===0?'base':''} ${index>replyNav.depth?'leaving':index<replyNav.depth?'covered':''}`} aria-hidden={index!==replyNav.depth}><ReplyPanel parentId={parentId} roots={roots} {...view}/></div>)}</div>
