@@ -398,3 +398,6 @@ dialog:has(.create-post-composer) .plain-dialog-close{left:10px;right:auto;top:1
 /* Focus mode: quiet hint that a reply has side conversations outside this view. */
 .reply-side-hint{display:inline-block;margin:2px 0 0;padding:2px 0;border:0;background:none;color:var(--muted);font-size:10px;opacity:.75}
 .reply-side-hint:hover{opacity:1;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.reply-focus-actions{display:flex;align-items:center;gap:14px;flex-shrink:0}
+.reply-focus-level{font-style:normal;color:var(--ink);font-weight:600}
+.replies-sheet-body .reply-focus{position:sticky;top:-14px;z-index:2;background:var(--paper);margin-top:-14px;padding-top:14px;box-shadow:0 1px 0 var(--border)}
