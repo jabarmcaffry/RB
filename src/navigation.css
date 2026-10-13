@@ -370,8 +370,7 @@ dialog:has(.create-post-composer){width:min(560px,calc(100% - 32px));max-width:5
 .replies-sheet-header-actions{display:flex;align-items:center;gap:4px}
 .replies-sheet-body{flex:1;min-height:0;overflow-y:auto;padding:0 16px 8px;overscroll-behavior:contain}
 /* Comment rows styled like the reference screenshot: avatar, name/handle/time, text, icon row, replies expander — background untouched. */
-.replies-sheet-body .reply-thread{display:flex;flex-direction:column;padding:14px 0;border-bottom:1px solid var(--border)}
-.replies-sheet-body .reply-thread:last-child{border-bottom:0}
+.replies-sheet-body .reply-thread{display:flex;flex-direction:column;padding:12px 0;border-bottom:0}
 .replies-sheet-body .reply{display:flex;align-items:flex-start;gap:12px;padding:0}
 .replies-sheet-body .reply .avatar{flex-shrink:0;width:34px;height:34px;margin:2px 0 0}
 .replies-sheet-body .reply-main{flex:1;min-width:0}
@@ -428,3 +427,16 @@ dialog:has(.create-post-composer) .plain-dialog-close{left:10px;right:auto;top:1
 .replies-sheet-body .reply-focus{position:sticky;top:-14px;z-index:2;background:var(--paper);margin-top:-14px;padding-top:14px;box-shadow:0 1px 0 var(--border)}
 /* Focus mode: quietly highlight the "Replying to" banner of the reply the current view was opened from. */
 html .reply .reply-context[aria-pressed=true]{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+
+/* Sheet rows, exact reference geometry: no row borders, avatar-centred connector that drops from
+   under the avatar and curves into the "N replies" label, which lines up with the comment text. */
+.replies-sheet-body .reply,.replies-sheet-body .reply:has(.reply-context){border:0;padding:0;margin:0}
+.replies-sheet-body .reply .avatar{border-radius:50%}
+.replies-sheet-body .reply-header{justify-content:flex-start}
+.replies-sheet-body .reply-header time::before{content:"\2022";margin-right:8px}
+.replies-sheet-body .reply-thread>.reply:first-child{position:relative}
+.replies-sheet-body .reply-thread:has(.reply-thread-children)>.reply:first-child::after{content:"";position:absolute;left:17px;top:40px;bottom:-22px;width:26px;border-left:1px solid var(--muted);border-bottom:1px solid var(--muted);border-bottom-left-radius:14px;opacity:.55;pointer-events:none}
+.replies-sheet-body .reply-thread-children{margin:12px 0 0;padding-left:46px}
+.replies-sheet-body .reply-thread-children::before{content:none}
+.replies-sheet-body .reply-thread-children>.reply-thread-toggle{height:20px;line-height:20px;margin:0 0 4px}
+.replies-sheet-body .reply-thread-children .reply{margin-top:16px}
