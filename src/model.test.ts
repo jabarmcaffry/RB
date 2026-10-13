@@ -315,7 +315,7 @@ test('a reply with children opens its children; a leaf shows its siblings',()=>{
   assert.deepEqual(focus(replies.filter(r=>!['wsp','alr'].includes(r.id)),'root','yooo',['john','jordan']),['yooo','agl']);
 });
 
-test('side focus keeps everything above and then behaves exactly like regular focus',()=>{
+test('side focus is regular focus on that reply with everything above kept',()=>{
   const replies=[
     {id:'root',post:'post',author:'jordan',text:'Worth it?',created:1},
     {id:'yooo',post:'post',author:'john',text:'Yooo',parent:'root',created:2},
@@ -323,20 +323,20 @@ test('side focus keeps everything above and then behaves exactly like regular fo
     {id:'hey',post:'post',author:'kim',text:'Hey',parent:'yooo',created:4},
     {id:'alr',post:'post',author:'john',text:'Alr',parent:'wsp',created:5},
     {id:'lol',post:'post',author:'jordan',text:'Lol',parent:'hey',created:6},
-    {id:'ok',post:'post',author:'kim',text:'Ok',parent:'hey',created:7}
+    {id:'ok',post:'post',author:'kim',text:'Ok',parent:'hey',created:7},
+    {id:'agl',post:'post',author:'john',text:'Agl',parent:'root',created:8}
   ];
-  const ids=(shown:string[],id:string)=>sideFocus(shown,id,replies)?.ids;
-  // Regular focus on Yooo: Jordan's reply to Kim is a separate exchange
-  assert.deepEqual(replyPairConversation(replies,'root','root',['john','jordan'],'yooo').map(r=>r.id),['yooo','wsp','alr','hey','ok']);
-  // From a view that shows only Yooo's first exchange, side focus on Yooo opens the rest the regular way
-  assert.deepEqual(ids(['yooo','wsp','alr'],'yooo'),['yooo','wsp','alr','hey','ok']);
-  // Inside that view, Hey's own regular focus adds nothing, so the hidden side conversation (Lol) opens, again the regular way
-  assert.deepEqual(ids(['yooo','wsp','alr','hey','ok'],'hey'),['yooo','wsp','alr','hey','lol','ok']);
-  // The count is everything the regular focus shows below that reply, including replies already on screen
-  assert.equal(sideFocus(['yooo','wsp','alr'],'yooo',replies)?.count,4);
-  assert.equal(sideFocus(['yooo','wsp','alr','hey','ok'],'hey',replies)?.count,2);
-  // Nothing new to open
-  assert.equal(sideFocus(['yooo','wsp','alr'],'wsp',replies),null);
+  const regular=replyPairConversation(replies,'root','root',['john','jordan'],'yooo').map(r=>r.id);
+  assert.deepEqual(regular,['yooo','wsp','alr','hey','ok']);
+  // From the sibling view of a leaf (Ain't gonna lie), side focus on Yooo gives exactly regular focus on Yooo
+  const side=sideFocus(['yooo','agl'],'yooo',replies)!;
+  assert.deepEqual(side.ids,regular);
+  assert.equal(side.count,4);
+  assert.equal(side.parent.id,'root');
+  // Same rules every time: Hey's own focus is the same view, so no hint is offered there
+  assert.equal(sideFocus(regular,'hey',replies),null);
+  // A leaf, or a view that would not change, offers nothing
+  assert.equal(sideFocus(['yooo','agl'],'agl',replies),null);
   assert.equal(sideFocus(['yooo','wsp','alr'],'alr',replies),null);
   assert.equal(sideFocus(['yooo','wsp','alr'],'missing',replies),null);
 });
