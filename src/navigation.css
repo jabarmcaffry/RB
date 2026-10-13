@@ -425,14 +425,12 @@ dialog:has(.create-post-composer) .plain-dialog-close{left:10px;right:auto;top:1
 .reply-entry.has-replies>.reply::after{content:"";position:absolute;left:calc(var(--av)/2);top:calc(var(--av) + 6px);bottom:-22px;width:calc(var(--av)/2 + var(--gap) - 3px);border-left:1px solid var(--muted);border-bottom:1px solid var(--muted);border-bottom-left-radius:14px;opacity:.55;pointer-events:none}
 .reply-open{display:inline-flex;align-items:center;gap:6px;height:20px;line-height:20px;margin:12px 0 0 calc(var(--av) + var(--gap));padding:0;background:none;border:0;color:var(--ink);font-size:14px;font-weight:600}
 .reply-open svg{color:var(--muted)}
-/* Opened reply: highlighted parent on top, a rail down from its avatar, direct replies branching off it. */
+/* Opened reply: highlighted parent connects directly to the first unindented reply. */
 .replies-pinned{margin:0 -16px;padding:12px 16px 14px;background:var(--soft)}
-.replies-pinned .reply{position:relative}
-.replies-pinned .reply::after{content:"";position:absolute;left:17px;top:40px;bottom:-14px;border-left:1px solid var(--muted);opacity:.55;pointer-events:none}
-.reply-entry.small{--av:24px;--gap:10px;padding:0 0 16px 46px}
+.replies-pinned.has-children .reply{position:relative}
+.replies-pinned.has-children .reply::after{content:"";position:absolute;left:17px;top:40px;bottom:-18px;border-left:1px solid var(--muted);opacity:.55;pointer-events:none}
+.reply-entry.small{--av:24px;--gap:10px;padding:0 0 16px}
 .reply-entry.small .reply{gap:10px}
 .reply-entry.small .reply .avatar{width:24px;height:24px;font-size:9px}
 .reply-entry.small .reply-open{font-size:13px}
-.reply-entry.small::before{content:"";position:absolute;left:17px;top:0;width:26px;height:14px;border-left:1px solid var(--muted);border-bottom:1px solid var(--muted);border-bottom-left-radius:12px;opacity:.55;pointer-events:none}
-.reply-entry.small:not(:last-child)::after{content:"";position:absolute;left:17px;top:14px;bottom:0;border-left:1px solid var(--muted);opacity:.55;pointer-events:none}
 .replies-children{padding-top:2px}
