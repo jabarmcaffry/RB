@@ -159,7 +159,7 @@ export function replyPairConversation(replies: Reply[], rootId: string, parentId
 // exactly what regular focus would show, so it can repeat. It first tries regular focus on the
 // reply itself. If that adds nothing new, it falls back to regular focus on the oldest direct
 // child that isn't visible yet (a side conversation). Returns null when there is nothing to open.
-export function sideFocus(shownIds: string[], replyId: string, replies: Reply[]): {ids:string[];child:Reply}|null {
+export function sideFocus(shownIds: string[], replyId: string, replies: Reply[]): {ids:string[];child:Reply;count:number}|null {
   const index=shownIds.indexOf(replyId);
   if(index<0)return null;
   const prefix=shownIds.slice(0,index+1);
@@ -173,11 +173,11 @@ export function sideFocus(shownIds: string[], replyId: string, replies: Reply[])
   if(!direct.length)return null;
   const build=(focus:Reply[])=>[...prefix,...focus.map(r=>r.id).filter(id=>!prefix.includes(id))];
   const viaReply=build(replyPairConversation(replies,rootId,parent.id,[target.author,parent.author],replyId));
-  if(viaReply.some(id=>!shown.has(id)))return {ids:viaReply,child:direct[0]};
+  if(viaReply.some(id=>!shown.has(id)))return {ids:viaReply,child:direct[0],count:viaReply.length-prefix.length};
   const hidden=direct.find(r=>!shown.has(r.id));
   if(!hidden)return null;
   const viaChild=build(replyPairConversation(replies,rootId,replyId,[hidden.author,target.author],hidden.id));
-  return viaChild.some(id=>!shown.has(id))?{ids:viaChild,child:hidden}:null;
+  return viaChild.some(id=>!shown.has(id))?{ids:viaChild,child:hidden,count:viaChild.length-prefix.length}:null;
 }
 // Upgrade old repost records to independent posts without changing original engagement.
 export function migrateReposts(data: Data): Data {

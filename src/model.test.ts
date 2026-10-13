@@ -332,6 +332,9 @@ test('side focus keeps everything above and then behaves exactly like regular fo
   assert.deepEqual(ids(['yooo','wsp','alr'],'yooo'),['yooo','wsp','alr','hey','ok']);
   // Inside that view, Hey's own regular focus adds nothing, so the hidden side conversation (Lol) opens, again the regular way
   assert.deepEqual(ids(['yooo','wsp','alr','hey','ok'],'hey'),['yooo','wsp','alr','hey','lol','ok']);
+  // The count is everything the regular focus shows below that reply, including replies already on screen
+  assert.equal(sideFocus(['yooo','wsp','alr'],'yooo',replies)?.count,4);
+  assert.equal(sideFocus(['yooo','wsp','alr','hey','ok'],'hey',replies)?.count,2);
   // Nothing new to open
   assert.equal(sideFocus(['yooo','wsp','alr'],'wsp',replies),null);
   assert.equal(sideFocus(['yooo','wsp','alr'],'alr',replies),null);
