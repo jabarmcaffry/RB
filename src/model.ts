@@ -131,6 +131,17 @@ export function replyPairConversation(replies: Reply[], rootId: string, parentId
   conversation.push(...(hasConversation?directChildren:children(parentId)));
   return conversation;
 }
+// Side replies: whatever is shown from the top down to the chosen reply stays; everything below it is
+// replaced by that reply's direct children (the same children regular focus shows). Null if it has none.
+export function sideRepliesView(shownIds: string[], replyId: string, replies: Reply[]): {ids:string[];count:number}|null {
+  const index=shownIds.indexOf(replyId);
+  const target=replies.find(reply=>reply.id===replyId);
+  if(index<0||!target)return null;
+  const children=replies.filter(reply=>reply.parent===replyId&&reply.post===target.post).map(reply=>reply.id);
+  if(!children.length)return null;
+  const prefix=shownIds.slice(0,index+1);
+  return {ids:[...prefix,...children.filter(id=>!prefix.includes(id))],count:children.length};
+}
 // Upgrade old repost records to independent posts without changing original engagement.
 export function migrateReposts(data: Data): Data {
   const posts=[...data.posts];

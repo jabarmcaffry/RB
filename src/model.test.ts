@@ -2,7 +2,7 @@ import test from 'node:test';
 import { buildSearchIndex, surpriseCandidates } from './search';
 import { routeHref, readRoute } from './navigation';
 import assert from 'node:assert/strict';
-import { attachmentsOf, migrateReposts, feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
+import { attachmentsOf, migrateReposts, feedEntries, replyPairConversation, sideRepliesView, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
 
 test('search finds words anywhere in conversation bodies',()=>{
   assert.ok(searchPosts(seed,'Is university worth the money?').some(p=>p.author==='alex'));
@@ -328,4 +328,25 @@ test('focus shows every direct child of a reply, and each child opens its own ch
   assert.deepEqual(replyPairConversation(replies,'root','root',['john','jordan'],'yooo').map(r=>r.id),['yooo','wsp','hey']);
   assert.deepEqual(replyPairConversation(replies,'root','yooo',['kim','john'],'hey').map(r=>r.id),['yooo','hey','lol','ok']);
   assert.deepEqual(replyPairConversation(replies,'root','yooo',['jabar','john'],'wsp').map(r=>r.id),['yooo','wsp','alr']);
+});
+
+test('side replies keep everything above the reply and swap in its children below',()=>{
+  const replies=[
+    {id:'root',post:'post',author:'jordan',text:'Worth it?',created:1},
+    {id:'yooo',post:'post',author:'john',text:'Yooo',parent:'root',created:2},
+    {id:'wsp',post:'post',author:'jabar',text:'Wsp',parent:'yooo',created:3},
+    {id:'hey',post:'post',author:'kim',text:'Hey',parent:'yooo',created:4},
+    {id:'alr',post:'post',author:'john',text:'Alr',parent:'wsp',created:5},
+    {id:'lol',post:'post',author:'jordan',text:'Lol',parent:'hey',created:6},
+    {id:'ok',post:'post',author:'kim',text:'Ok',parent:'hey',created:7}
+  ];
+  const shown=['yooo','wsp','hey'];
+  // Wsp gang is above Hey!, so it stays
+  assert.deepEqual(sideRepliesView(shown,'hey',replies),{ids:['yooo','wsp','hey','lol','ok'],count:2});
+  // Hey! is below Wsp gang, so it goes
+  assert.deepEqual(sideRepliesView(shown,'wsp',replies),{ids:['yooo','wsp','alr'],count:1});
+  // Repeating from inside a side view keeps the same rule
+  assert.deepEqual(sideRepliesView(['yooo','wsp','hey','lol','ok'],'lol',replies),null);
+  assert.equal(sideRepliesView(shown,'yooo',replies)?.count,2);
+  assert.equal(sideRepliesView(shown,'missing',replies),null);
 });
