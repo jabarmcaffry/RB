@@ -414,7 +414,7 @@ dialog:has(.create-post-composer) .plain-dialog-close{left:10px;right:auto;top:1
 /* Replies sheet: stacked panels slide in as you open "N replies"; connectors mirror the reference. */
 .replies-sheet-title{display:flex;align-items:center;gap:14px}
 .replies-sheet-title .icon-button{margin-left:-6px}
-.replies-panel{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:0 16px 8px;background:var(--paper)}
+.replies-panel{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;padding:0 16px 8px;background:var(--paper)}
 .replies-panel:not(.base){animation:panel-in .28s cubic-bezier(.2,.8,.2,1)}
 .replies-panel.leaving{animation:panel-out .26s ease-in forwards}
 .replies-panel.covered{visibility:hidden;transition:visibility 0s .3s}

@@ -57,6 +57,9 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
   const historyFree=useRef(false);
   const wasInHistory=useRef(false);
   const [historyRevealed,setHistoryRevealed]=useState(false);
+  const [historyLocked,setHistoryLocked]=useState(false);
+  const lockedScrollTop=useRef(0);
+  const lockedHistoryHeight=useRef(0);
   useEffect(()=>{
     historyPull.current=0;
     touchY.current=null;
@@ -64,6 +67,7 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
     wheelStartedBelowBoundary.current=false;
     historyFree.current=false;
     wasInHistory.current=false;
+    setHistoryLocked(false);
     if(wheelTimer.current!==undefined)window.clearTimeout(wheelTimer.current);
     if(pullTimer.current!==undefined)window.clearTimeout(pullTimer.current);
     pullTimer.current=undefined;
@@ -76,12 +80,17 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
     };
   },[parentId]);
   useLayoutEffect(()=>{
-    if(!parentId||!historyRevealed||!historyRef.current)return;
-    const panel=historyRef.current.closest('.replies-panel');
-    if(panel instanceof HTMLElement)panel.scrollTop=Math.max(0,historyRef.current.offsetHeight-revealDistance.current);
+    if(!parentId||!historyRevealed)return;
+    const panel=getPanel();
+    if(!(panel instanceof HTMLElement))return;
+    if(historyLocked){
+      panel.scrollTop=Math.max(0,lockedScrollTop.current-lockedHistoryHeight.current);
+    }else if(historyRef.current){
+      panel.scrollTop=Math.max(0,historyRef.current.offsetHeight-revealDistance.current);
+    }
     revealDistance.current=0;
     historyPull.current=0;
-  },[parentId,historyRevealed]);
+  },[parentId,historyRevealed,historyLocked]);
   const parent=parentId?v.replies.find(reply=>reply.id===parentId):undefined;
   const ancestors:Reply[]=[];
   if(parent){
@@ -101,7 +110,7 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
     const panel=viewRef.current?.closest('.replies-panel');
     return panel instanceof HTMLDivElement?panel:null;
   };
-  const getBoundary=()=>historyRevealed?historyRef.current?.offsetHeight||0:0;
+  const getBoundary=()=>historyRevealed&&!historyLocked?historyRef.current?.offsetHeight||0:0;
   const isHistoryInView=(panel:HTMLElement)=>{
     const history=historyRef.current;
     if(!history)return false;
@@ -122,11 +131,22 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
       historyTimer.current=undefined;
       historyPull.current=0;
       const panel=getPanel();
-      if(panel&&panel.getAttribute('aria-hidden')!=='true')panel.scrollTop=Math.max(panel.scrollTop,getBoundary());
+      if(panel&&panel.getAttribute('aria-hidden')!=='true'){
+        lockedScrollTop.current=panel.scrollTop;
+        lockedHistoryHeight.current=historyRef.current?.offsetHeight||0;
+        setHistoryLocked(true);
+      }
     },5000);
   };
   const revealHistory=(panel:Element|null)=>{
     if(!historyRevealed){revealDistance.current=historyPull.current;historyFree.current=true;wasInHistory.current=true;setHistoryRevealed(true);}
+    else if(historyLocked){
+      revealDistance.current=historyPull.current;
+      historyFree.current=true;
+      wasInHistory.current=true;
+      clearHistoryTimer();
+      setHistoryLocked(false);
+    }
     else{
       historyFree.current=true;
       wasInHistory.current=true;
@@ -167,7 +187,7 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
       panel.removeEventListener('touchend',onTouchEnd);
       panel.removeEventListener('touchcancel',onTouchEnd);
     };
-  },[parentId,historyRevealed]);
+  },[parentId,historyRevealed,historyLocked]);
   const onWheel=(event:WheelEvent)=>{
     const panel=getPanel();
     if(!ancestors.length||!(panel instanceof HTMLElement)||event.deltaY>=0){
@@ -239,7 +259,7 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
   };
   if(!parentId)return roots.length?<div className="reply-list">{roots.map(root=><ReplyEntry key={root.id} reply={root} {...v}/>)}</div>:<div className="reply-empty">No replies yet.</div>;
   if(!parent)return <div className="reply-empty">This reply is no longer available.</div>;
-  return <div ref={viewRef} className="replies-view">{historyRevealed&&ancestors.length>0&&<div className="replies-history" ref={historyRef}>{ancestors.map(ancestor=><div className="replies-history-entry" key={ancestor.id}><ReplyArticle reply={ancestor} {...v}/></div>)}</div>}<div className={`replies-pinned ${children.length?'has-children':''}`}><ReplyArticle reply={parent} {...v}/></div>{children.length?<div className="replies-children">{children.map(child=><ReplyEntry key={child.id} reply={child} small {...v}/>)}</div>:<div className="reply-empty">No replies yet.</div>}</div>;
+  return <div ref={viewRef} className="replies-view">{historyRevealed&&!historyLocked&&ancestors.length>0&&<div className="replies-history" ref={historyRef}>{ancestors.map(ancestor=><div className="replies-history-entry" key={ancestor.id}><ReplyArticle reply={ancestor} {...v}/></div>)}</div>}<div className={`replies-pinned ${children.length?'has-children':''}`}><ReplyArticle reply={parent} {...v}/></div>{children.length?<div className="replies-children">{children.map(child=><ReplyEntry key={child.id} reply={child} small {...v}/>)}</div>:<div className="reply-empty">No replies yet.</div>}</div>;
 }
 function useDraft(key:string,initialValue='') {
   const read=()=>{try{return localStorage.getItem(key)??initialValue;}catch{return initialValue;}};
