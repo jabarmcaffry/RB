@@ -101,6 +101,10 @@
 .post-action-row .post-action.active{color:var(--ink)}
 .action-count{font-size:11px;font-variant-numeric:tabular-nums;line-height:1}
 .detail-footer{margin-top:24px;padding-bottom:0;margin-bottom:8px;border-bottom:0}
+.detail-footer .post-votes{gap:8px;height:auto;border:0;background:transparent}
+.detail-footer .post-votes .vote-button{border:1px solid #e5e5e5;background:#f5f5f5}
+.detail-footer .post-votes .vote-button:before{display:none}
+.detail-footer .post-votes .vote-button:hover{background:#ebebeb}
 @media(max-width:600px){
   .post-action-row{gap:3px}
   .post-action-row .action-label{display:none}
@@ -415,6 +419,8 @@ dialog:has(.create-post-composer) .plain-dialog-close{left:10px;right:auto;top:1
 .replies-panel.leaving{animation:panel-out .26s ease-in forwards}
 .replies-panel.covered{visibility:hidden;transition:visibility 0s .3s}
 .replies-panel .reply-empty{padding:28px 0;text-align:center;color:var(--muted)}
+.replies-history-entry{position:relative;padding-bottom:12px}
+.replies-history-entry::after{content:"";position:absolute;left:17px;top:40px;bottom:2px;border-left:1px solid var(--muted);opacity:.55;pointer-events:none}
 @keyframes panel-in{from{transform:translateX(100%)}to{transform:none}}
 @keyframes panel-out{from{transform:none}to{transform:translateX(100%)}}
 @media(prefers-reduced-motion:reduce){.replies-panel:not(.base),.replies-panel.leaving{animation-duration:.01s}}

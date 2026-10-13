@@ -7,7 +7,7 @@ import {useEngagement,type EntryContext} from './useEngagement';
 import {SearchPreview} from './SearchPreview';
 import {MediaSet,PostMedia,saveMedia,removeMedia,type Attachment} from './media';
 import { useLocation, useNavigate } from 'react-router';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Bell, BarChart3, TrendingUp, Bookmark, Check, ChevronDown, ChevronRight, Compass, Eye, ImagePlus, Flag, Heart, ThumbsUp, ThumbsDown, Share2, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, SlidersHorizontal, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { attachmentsOf, excerptOf, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, guestViewerId, searchPosts, seed, STORAGE_KEY, toggle, uid, type Data, type Person, type Post, type Reply } from './model';
 
@@ -44,11 +44,28 @@ function ReplyEntry({reply,small=false,...v}:ReplyViewProps&{reply:Reply;small?:
   </div>;
 }
 function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots:Reply[]}) {
+  const historyRef=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if(!parentId||!historyRef.current)return;
+    const panel=historyRef.current.closest('.replies-panel');
+    if(panel instanceof HTMLElement)panel.scrollTop=historyRef.current.offsetHeight;
+  },[parentId]);
   if(!parentId)return roots.length?<div className="reply-list">{roots.map(root=><ReplyEntry key={root.id} reply={root} {...v}/>)}</div>:<div className="reply-empty">No replies yet.</div>;
   const parent=v.replies.find(reply=>reply.id===parentId);
   if(!parent)return <div className="reply-empty">This reply is no longer available.</div>;
+  const ancestors:Reply[]=[];
+  const seen=new Set([parent.id]);
+  let ancestorId=parent.parent;
+  while(ancestorId&&!seen.has(ancestorId)){
+    seen.add(ancestorId);
+    const ancestor=v.replies.find(reply=>reply.id===ancestorId&&reply.post===parent.post);
+    if(!ancestor)break;
+    ancestors.push(ancestor);
+    ancestorId=ancestor.parent;
+  }
+  ancestors.reverse();
   const children=directReplies(v.replies,parentId);
-  return <div className="replies-view"><div className={`replies-pinned ${children.length?'has-children':''}`}><ReplyArticle reply={parent} {...v}/></div>{children.length?<div className="replies-children">{children.map(child=><ReplyEntry key={child.id} reply={child} small {...v}/>)}</div>:<div className="reply-empty">No replies yet.</div>}</div>;
+  return <div className="replies-view">{ancestors.length>0&&<div className="replies-history" ref={historyRef}>{ancestors.map(ancestor=><div className="replies-history-entry" key={ancestor.id}><ReplyArticle reply={ancestor} {...v}/></div>)}</div>}<div className={`replies-pinned ${children.length?'has-children':''}`}><ReplyArticle reply={parent} {...v}/></div>{children.length?<div className="replies-children">{children.map(child=><ReplyEntry key={child.id} reply={child} small {...v}/>)}</div>:<div className="reply-empty">No replies yet.</div>}</div>;
 }
 function useDraft(key:string,initialValue='') {
   const read=()=>{try{return localStorage.getItem(key)??initialValue;}catch{return initialValue;}};
