@@ -95,6 +95,16 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
   const children=parent?directReplies(v.replies,parent.id):[];
   const getPanel=()=>viewRef.current?.closest('.replies-panel');
   const getBoundary=()=>historyRevealed?historyRef.current?.offsetHeight||0:0;
+  const isHistoryInView=(panel:HTMLElement)=>{
+    const history=historyRef.current;
+    if(!history)return false;
+    const historyRect=history.getBoundingClientRect();
+    const panelRect=panel.getBoundingClientRect();
+    const header=panel.closest('.replies-sheet')?.querySelector('.replies-sheet-header');
+    const headerBottom=header?.getBoundingClientRect().bottom??panelRect.top;
+    const visibleTop=Math.max(panelRect.top,headerBottom);
+    return historyRect.bottom>visibleTop&&historyRect.top<panelRect.bottom;
+  };
   const clearHistoryTimer=()=>{if(historyTimer.current!==undefined)window.clearTimeout(historyTimer.current);historyTimer.current=undefined;};
   const startHistoryTimer=()=>{
     clearHistoryTimer();
@@ -115,7 +125,7 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
     if(!historyRevealed||!ancestors.length)return;
     const panel=getPanel();
     if(!(panel instanceof HTMLElement)||panel.getAttribute('aria-hidden')==='true')return;
-    const inHistory=panel.scrollTop<getBoundary();
+    const inHistory=isHistoryInView(panel);
     if(inHistory){
       wasInHistory.current=true;
       if(historyFree.current)clearHistoryTimer();
@@ -159,7 +169,10 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
       if(panel.scrollTop>boundary&&panel.scrollTop+event.deltaY<=boundary){
         event.preventDefault();
         panel.scrollTop=boundary;
-      }else if(atBoundary)event.preventDefault();
+      }else if(atBoundary){
+        event.preventDefault();
+        if(panel.scrollTop<boundary)panel.scrollTop=boundary;
+      }
       return;
     }
     if(!atBoundary&&(!historyFree.current||panel.scrollTop>boundary))return;
@@ -190,7 +203,10 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
       if(panel.scrollTop>boundary&&panel.scrollTop-delta<=boundary){
         event.preventDefault();
         panel.scrollTop=boundary;
-      }else if(atBoundary)event.preventDefault();
+      }else if(atBoundary){
+        event.preventDefault();
+        if(panel.scrollTop<boundary)panel.scrollTop=boundary;
+      }
       return;
     }
     if(!atBoundary&&!historyFree.current)return;
