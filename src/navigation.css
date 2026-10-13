@@ -318,3 +318,12 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .reply-empty{padding:14px 0 22px;color:var(--muted);font-size:12px}
 .replies-section .section-heading{margin-bottom:14px}
 .replies-section .section-heading h2{cursor:pointer}
+
+
+/* Twitter-like create field and YouTube-like compact comment entry. */
+.create-composer-row{display:flex;align-items:flex-start;gap:12px}
+.create-composer-row .avatar{width:38px;height:38px;font-size:11px;margin-top:8px}
+.create-composer-row textarea{flex:1;min-width:0}
+.reply-input-row{display:flex;align-items:flex-start;gap:10px}
+.reply-input-row .avatar{margin-top:10px}
+.reply-input-row textarea{flex:1;min-width:0;min-height:46px!important;padding:12px 0 10px!important}
