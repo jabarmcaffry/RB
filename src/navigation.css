@@ -394,3 +394,7 @@ dialog:has(.create-post-composer) .plain-dialog-close{left:10px;right:auto;top:1
 .edit-composer{display:flex;flex-direction:column;gap:12px;padding:0}
 .edit-composer textarea{min-height:160px;padding:4px 0 12px;border:0;border-bottom:1px solid var(--border);font-size:16px;line-height:1.5;resize:none}
 .edit-composer .button{align-self:flex-end;border-radius:999px;padding:8px 20px}
+
+/* Focus mode: quiet hint that a reply has side conversations outside this view. */
+.reply-side-hint{display:inline-block;margin:2px 0 0;padding:2px 0;border:0;background:none;color:var(--muted);font-size:10px;opacity:.75}
+.reply-side-hint:hover{opacity:1;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
