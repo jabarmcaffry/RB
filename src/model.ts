@@ -155,26 +155,6 @@ export function replyPairConversation(replies: Reply[], rootId: string, parentId
   else conversation.push(...children(parentId));
   return conversation;
 }
-// Side focus on a reply is regular focus on that same reply (same rules, same banner pair), keeping
-// everything above it as is. Returns null when it has no children or would change nothing.
-export function sideFocus(shownIds: string[], replyId: string, replies: Reply[]): {ids:string[];parent:Reply;count:number}|null {
-  const index=shownIds.indexOf(replyId);
-  if(index<0)return null;
-  const prefix=shownIds.slice(0,index+1);
-  const byId=new Map(replies.map(reply=>[reply.id,reply]));
-  const target=byId.get(replyId);
-  const parent=target?.parent?byId.get(target.parent):undefined;
-  const rootId=replyThreadRoot(replies,replyId);
-  if(!target||!parent||!rootId)return null;
-  const focus=replyPairConversation(replies,rootId,parent.id,[target.author,parent.author],replyId).map(r=>r.id);
-  const at=focus.indexOf(replyId);
-  if(at<0)return null;
-  const below=focus.slice(at+1).filter(id=>!prefix.includes(id));
-  if(!below.length)return null;
-  const ids=[...prefix,...below];
-  if(ids.length===shownIds.length&&ids.every((id,i)=>id===shownIds[i]))return null;
-  return {ids,parent,count:below.length};
-}
 // Upgrade old repost records to independent posts without changing original engagement.
 export function migrateReposts(data: Data): Data {
   const posts=[...data.posts];

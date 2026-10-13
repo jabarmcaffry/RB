@@ -2,7 +2,7 @@ import test from 'node:test';
 import { buildSearchIndex, surpriseCandidates } from './search';
 import { routeHref, readRoute } from './navigation';
 import assert from 'node:assert/strict';
-import { attachmentsOf, migrateReposts, feedEntries, replyPairConversation, sideFocus, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
+import { attachmentsOf, migrateReposts, feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
 
 test('search finds words anywhere in conversation bodies',()=>{
   assert.ok(searchPosts(seed,'Is university worth the money?').some(p=>p.author==='alex'));
@@ -313,30 +313,4 @@ test('a reply with children opens its children; a leaf shows its siblings',()=>{
   assert.deepEqual(focus(replies,'yooo','wsp',['jabar','john']),['yooo','wsp','alr']);
   // When yooo loses its children it becomes a leaf and shows its sibling instead.
   assert.deepEqual(focus(replies.filter(r=>!['wsp','alr'].includes(r.id)),'root','yooo',['john','jordan']),['yooo','agl']);
-});
-
-test('side focus is regular focus on that reply with everything above kept',()=>{
-  const replies=[
-    {id:'root',post:'post',author:'jordan',text:'Worth it?',created:1},
-    {id:'yooo',post:'post',author:'john',text:'Yooo',parent:'root',created:2},
-    {id:'wsp',post:'post',author:'jabar',text:'Wsp',parent:'yooo',created:3},
-    {id:'hey',post:'post',author:'kim',text:'Hey',parent:'yooo',created:4},
-    {id:'alr',post:'post',author:'john',text:'Alr',parent:'wsp',created:5},
-    {id:'lol',post:'post',author:'jordan',text:'Lol',parent:'hey',created:6},
-    {id:'ok',post:'post',author:'kim',text:'Ok',parent:'hey',created:7},
-    {id:'agl',post:'post',author:'john',text:'Agl',parent:'root',created:8}
-  ];
-  const regular=replyPairConversation(replies,'root','root',['john','jordan'],'yooo').map(r=>r.id);
-  assert.deepEqual(regular,['yooo','wsp','alr','hey','ok']);
-  // From the sibling view of a leaf (Ain't gonna lie), side focus on Yooo gives exactly regular focus on Yooo
-  const side=sideFocus(['yooo','agl'],'yooo',replies)!;
-  assert.deepEqual(side.ids,regular);
-  assert.equal(side.count,4);
-  assert.equal(side.parent.id,'root');
-  // Same rules every time: Hey's own focus is the same view, so no hint is offered there
-  assert.equal(sideFocus(regular,'hey',replies),null);
-  // A leaf, or a view that would not change, offers nothing
-  assert.equal(sideFocus(['yooo','agl'],'agl',replies),null);
-  assert.equal(sideFocus(['yooo','wsp','alr'],'alr',replies),null);
-  assert.equal(sideFocus(['yooo','wsp','alr'],'missing',replies),null);
 });
