@@ -113,19 +113,10 @@ export function replyPairConversation(replies: Reply[], rootId: string, parentId
   const selected=byId.get(selectedId);
   if(!selected||selected.parent!==parentId||selected.post!==byId.get(parentId)?.post)return [];
   const children=(id:string)=>(byParent.get(id)||[]).filter(reply=>reply.post===selected.post&&participants.has(reply.author));
-  // Only the selected reply can open a deeper context. A leaf shows its
-  // matching siblings, without opening the conversations under those siblings.
-  // A reply with direct children opens them even when those children come from
-  // someone outside the clicked pair (the exchange then becomes the selected
-  // author plus the people who answered it). Only a true leaf shows siblings.
-  const pairChildren=children(selectedId).length>0;
+  // A reply with replies opens all of its direct children (any author), one level only; focus a
+  // child to go deeper. A leaf shows its matching direct siblings instead.
   const directChildren=(byParent.get(selectedId)||[]).filter(reply=>reply.post===selected.post);
-  const hasConversation=pairChildren||directChildren.length>0;
-  if(!pairChildren&&directChildren.length>0){
-    participants.clear();
-    participants.add(selected.author);
-    directChildren.forEach(reply=>participants.add(reply.author));
-  }
+  const hasConversation=directChildren.length>0;
   const anchorId=hasConversation?selectedId:parentId;
   const conversation:Reply[]=[];
   const pathIds=new Set<string>();
@@ -137,22 +128,7 @@ export function replyPairConversation(replies: Reply[], rootId: string, parentId
     current=current.parent?byId.get(current.parent):undefined;
   }
   conversation.push(...path);
-  const visited=new Set<string>();
-  const visit=(anchorId:string)=>{
-    if(visited.has(anchorId))return;
-    visited.add(anchorId);
-    const parent=byId.get(anchorId);
-    if(!parent)return;
-    for(const reply of byParent.get(anchorId)||[]){
-      // An outside participant starts another context: do not skip them and
-      // pull matching authors back out of that unrelated branch.
-      if(reply.post!==parent.post||!participants.has(reply.author))continue;
-      conversation.push(reply);
-      visit(reply.id);
-    }
-  };
-  if(hasConversation)visit(selectedId);
-  else conversation.push(...children(parentId));
+  conversation.push(...(hasConversation?directChildren:children(parentId)));
   return conversation;
 }
 // Upgrade old repost records to independent posts without changing original engagement.

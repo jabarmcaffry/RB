@@ -59,7 +59,7 @@ test('reply-pair focus finds exchanges at any reply depth without crossing top-l
     {id:'other-root',post:'post',author:'alex',text:'Separate comment',created:7},
     {id:'other-child',post:'post',author:'jordan',text:'Separate reply',created:8,parent:'other-root'}
   ];
-  assert.deepEqual(replyPairConversation(replies,'root','root',['alex','jordan'],'first').map(reply=>reply.id),['first','second','third']);
+  assert.deepEqual(replyPairConversation(replies,'root','root',['alex','jordan'],'first').map(reply=>reply.id),['first','second']);
   assert.deepEqual(replyPairConversation(replies,'root','first',['alex','jordan'],'second').map(reply=>reply.id),['first','second','third']);
   assert.deepEqual(replyPairConversation(replies,'root','fourth',['alex','sam'],'fifth').map(reply=>reply.id),['first','second','third','fourth','fifth','sixth']);
 });
@@ -256,13 +256,13 @@ test('focused conversation excludes a matching author replying in an unrelated c
     {id:'jordan-response',post:'post',author:'jordan',text:'Agreed',parent:'aint-gonna-lie',created:6},
     {id:'other-post',post:'elsewhere',author:'john',text:'Elsewhere',parent:'jordan-root',created:7}
   ];
-  assert.deepEqual(replyPairConversation(replies,'jordan-root','jordan-root',['john','jordan'],'yooo').map(r=>r.id),['yooo','how-are-you','im-alr']);
+  assert.deepEqual(replyPairConversation(replies,'jordan-root','jordan-root',['john','jordan'],'yooo').map(r=>r.id),['yooo','how-are-you']);
   assert.deepEqual(replyPairConversation(replies,'jordan-root','yooo',['jabar','john'],'how-are-you').map(r=>r.id),['yooo','how-are-you','im-alr']);
   assert.deepEqual(replyPairConversation(replies,'jordan-root','how-are-you',['john','jabar'],'im-alr').map(r=>r.id),['yooo','how-are-you','im-alr']);
   assert.deepEqual(replyPairConversation(replies,'jordan-root','missing',['john','jordan'],'missing'),[]);
 });
 
-test('selected reply opens its own exchange while a leaf only shows matching direct siblings',()=>{
+test('a reply opens all its direct children one level while a leaf only shows matching direct siblings',()=>{
   const replies=[
     {id:'root',post:'post',author:'maya',text:'First job?',created:1},
     {id:'cafe',post:'post',author:'sam',text:'Café',parent:'root',created:2},
@@ -273,11 +273,11 @@ test('selected reply opens its own exchange while a leaf only shows matching dir
     {id:'aside-answer',post:'post',author:'sam',text:'Fine',parent:'aside',created:7}
   ];
   const focus=(parent:string,selected:string)=>replyPairConversation(replies,'root',parent,['maya','sam'],selected).map(r=>r.id);
-  assert.deepEqual(focus('root','cafe'),['cafe','enjoy','team']);
+  assert.deepEqual(focus('root','cafe'),['cafe','enjoy','aside']);
   assert.deepEqual(focus('root','papers'),['cafe','papers']);
   assert.deepEqual(focus('cafe','enjoy'),['cafe','enjoy','team']);
   assert.deepEqual(focus('enjoy','team'),['cafe','enjoy','team']);
-  assert.deepEqual(replyPairConversation(replies.filter(r=>!['enjoy','team'].includes(r.id)),'root','root',['maya','sam'],'cafe').map(r=>r.id),['cafe','aside','aside-answer']);
+  assert.deepEqual(replyPairConversation(replies.filter(r=>!['enjoy','team'].includes(r.id)),'root','root',['maya','sam'],'cafe').map(r=>r.id),['cafe','aside']);
   assert.deepEqual(replyPairConversation(replies,'root','root',['maya','sam'],'team'),[]);
 });
 
@@ -307,10 +307,25 @@ test('a reply with children opens its children; a leaf shows its siblings',()=>{
     {id:'agl',post:'post',author:'john',text:'Ain’t gonna lie',parent:'root',created:6}
   ];
   const focus=(rs:typeof replies,parent:string,selected:string,authors:[string,string])=>replyPairConversation(rs,'root',parent,authors,selected).map(r=>r.id);
-  assert.deepEqual(focus(replies,'root','yooo',['john','jordan']),['yooo','wsp','alr']);
+  assert.deepEqual(focus(replies,'root','yooo',['john','jordan']),['yooo','wsp']);
   assert.deepEqual(focus(replies,'root','agl',['john','jordan']),['yooo','agl']);
   assert.deepEqual(focus(replies,'root','cool',['jabar','jordan']),['cool']);
   assert.deepEqual(focus(replies,'yooo','wsp',['jabar','john']),['yooo','wsp','alr']);
   // When yooo loses its children it becomes a leaf and shows its sibling instead.
   assert.deepEqual(focus(replies.filter(r=>!['wsp','alr'].includes(r.id)),'root','yooo',['john','jordan']),['yooo','agl']);
+});
+
+test('focus shows every direct child of a reply, and each child opens its own children',()=>{
+  const replies=[
+    {id:'root',post:'post',author:'jordan',text:'Worth it?',created:1},
+    {id:'yooo',post:'post',author:'john',text:'Yooo',parent:'root',created:2},
+    {id:'wsp',post:'post',author:'jabar',text:'Wsp',parent:'yooo',created:3},
+    {id:'hey',post:'post',author:'kim',text:'Hey',parent:'yooo',created:4},
+    {id:'alr',post:'post',author:'john',text:'Alr',parent:'wsp',created:5},
+    {id:'lol',post:'post',author:'jordan',text:'Lol',parent:'hey',created:6},
+    {id:'ok',post:'post',author:'kim',text:'Ok',parent:'hey',created:7}
+  ];
+  assert.deepEqual(replyPairConversation(replies,'root','root',['john','jordan'],'yooo').map(r=>r.id),['yooo','wsp','hey']);
+  assert.deepEqual(replyPairConversation(replies,'root','yooo',['kim','john'],'hey').map(r=>r.id),['yooo','hey','lol','ok']);
+  assert.deepEqual(replyPairConversation(replies,'root','yooo',['jabar','john'],'wsp').map(r=>r.id),['yooo','wsp','alr']);
 });
