@@ -149,20 +149,20 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
   useEffect(()=>{
     const view=viewRef.current;
     const panel=getPanel();
-    if(!view)return;
+    if(!view||!panel)return;
     panel?.addEventListener('scroll',handleHistoryScroll,{passive:true});
-    view.addEventListener('wheel',onWheel,{passive:false});
-    view.addEventListener('touchstart',onTouchStart,{passive:true});
-    view.addEventListener('touchmove',onTouchMove,{passive:false});
-    view.addEventListener('touchend',onTouchEnd,{passive:true});
-    view.addEventListener('touchcancel',onTouchEnd,{passive:true});
+    panel.addEventListener('wheel',onWheel,{passive:false});
+    panel.addEventListener('touchstart',onTouchStart,{passive:true});
+    panel.addEventListener('touchmove',onTouchMove,{passive:false});
+    panel.addEventListener('touchend',onTouchEnd,{passive:true});
+    panel.addEventListener('touchcancel',onTouchEnd,{passive:true});
     return()=>{
       panel?.removeEventListener('scroll',handleHistoryScroll);
-      view.removeEventListener('wheel',onWheel);
-      view.removeEventListener('touchstart',onTouchStart);
-      view.removeEventListener('touchmove',onTouchMove);
-      view.removeEventListener('touchend',onTouchEnd);
-      view.removeEventListener('touchcancel',onTouchEnd);
+      panel.removeEventListener('wheel',onWheel);
+      panel.removeEventListener('touchstart',onTouchStart);
+      panel.removeEventListener('touchmove',onTouchMove);
+      panel.removeEventListener('touchend',onTouchEnd);
+      panel.removeEventListener('touchcancel',onTouchEnd);
     };
   },[parentId,historyRevealed]);
   const onWheel=(event:WheelEvent)=>{
@@ -175,12 +175,14 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
     }
     const boundary=getBoundary();
     const atBoundary=panel.scrollTop<=boundary+1;
+    const lineHeight=Number.parseFloat(getComputedStyle(panel).lineHeight)||16;
+    const scrollDelta=event.deltaY*(event.deltaMode===1?lineHeight:event.deltaMode===2?panel.clientHeight:1);
     const continuingWheel=wheelTimer.current!==undefined;
     if(continuingWheel)window.clearTimeout(wheelTimer.current);
     else wheelStartedBelowBoundary.current=panel.scrollTop>boundary+1;
     wheelTimer.current=window.setTimeout(()=>{wheelStartedBelowBoundary.current=false;wheelTimer.current=undefined;historyPull.current=0;requiredPull.current=56;lastPullAt.current=null;},140);
     if(wheelStartedBelowBoundary.current&&!historyFree.current){
-      if(panel.scrollTop>boundary&&panel.scrollTop+event.deltaY<=boundary){
+      if(panel.scrollTop>boundary&&panel.scrollTop+scrollDelta<=boundary){
         event.preventDefault();
         panel.scrollTop=boundary;
       }else if(atBoundary){
