@@ -401,3 +401,5 @@ dialog:has(.create-post-composer) .plain-dialog-close{left:10px;right:auto;top:1
 .reply-focus-actions{display:flex;align-items:center;gap:14px;flex-shrink:0}
 .reply-focus-level{font-style:normal;color:var(--ink);font-weight:600}
 .replies-sheet-body .reply-focus{position:sticky;top:-14px;z-index:2;background:var(--paper);margin-top:-14px;padding-top:14px;box-shadow:0 1px 0 var(--border)}
+/* Focus mode: quietly outline the reply the current view was opened from. */
+.reply.reply-focus-origin{outline:1px solid var(--muted);outline-offset:6px;border-radius:6px}
