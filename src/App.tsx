@@ -97,7 +97,10 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
     ancestors.reverse();
   }
   const children=parent?directReplies(v.replies,parent.id):[];
-  const getPanel=()=>viewRef.current?.closest('.replies-panel');
+  const getPanel=():HTMLDivElement|null=>{
+    const panel=viewRef.current?.closest('.replies-panel');
+    return panel instanceof HTMLDivElement?panel:null;
+  };
   const getBoundary=()=>historyRevealed?historyRef.current?.offsetHeight||0:0;
   const isHistoryInView=(panel:HTMLElement)=>{
     const history=historyRef.current;
