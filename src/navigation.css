@@ -338,13 +338,13 @@ dialog:has(.create-post-composer){width:min(560px,calc(100% - 32px));max-width:5
 @media(max-width:600px){.create-post-composer{padding:14px 16px 14px!important}.create-composer-row textarea{height:118px;min-height:118px!important}.create-post-composer .composer-options{flex-wrap:wrap;row-gap:10px}}
 
 /* Replies: YouTube-style bottom sheet (visual only). */
-.replies-section{margin-top:8px}
-.replies-bar{display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px 14px;margin:0 0 8px;border:1px solid var(--border);border-radius:12px;background:var(--soft);color:var(--ink);text-align:left}
+.replies-section{margin-top:8px;border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.replies-bar{display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px 14px;margin:0;border:0;border-radius:0;background:transparent;color:var(--ink);text-align:left}
 .replies-bar h2{margin:0;font-size:14px;font-weight:600}
 .replies-bar h2 span{margin-left:6px;color:var(--muted);font-weight:500}
 .replies-bar svg{color:var(--muted)}
-.replies-bar:hover{border-color:#bbb}
-.replies-section .reply-preview{margin:0;padding:6px 2px 12px;border-bottom:0}
+.replies-bar:hover{background:var(--soft)}
+.replies-section .reply-preview{margin:0;padding:12px 14px 14px;border-top:1px solid var(--border);border-bottom:0}
 .replies-sheet-layer{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center}
 .replies-sheet-backdrop{position:absolute;inset:0;background:#0006;animation:sheet-fade .2s ease-out}
 .replies-sheet{position:relative;display:flex;flex-direction:column;width:min(640px,100%);height:min(78vh,720px);background:var(--paper);color:var(--ink);border-radius:16px 16px 0 0;box-shadow:0 -8px 30px #0003;animation:sheet-up .26s cubic-bezier(.2,.8,.2,1)}
@@ -427,7 +427,6 @@ dialog:has(.create-post-composer) .plain-dialog-close{left:10px;right:auto;top:1
 .reply-open{display:inline-flex;align-items:center;gap:6px;height:20px;line-height:20px;margin:12px 0 0 calc(var(--av) + var(--gap));padding:0;background:none;border:0;color:var(--ink);font-size:14px;font-weight:600}
 .reply-open svg{color:var(--muted)}
 /* Opened reply: the parent connects directly to the first unindented reply. */
-.replies-thread{padding:12px 12px 0;border:1px solid var(--border);border-radius:12px}
 .replies-pinned{margin:0;padding:0 0 14px;background:transparent}
 .replies-pinned.has-children .reply{position:relative}
 .replies-pinned.has-children .reply::after{content:"";position:absolute;left:17px;top:40px;bottom:-14px;border-left:1px solid var(--muted);opacity:.55;pointer-events:none}

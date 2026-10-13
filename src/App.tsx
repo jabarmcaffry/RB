@@ -48,7 +48,7 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
   const parent=v.replies.find(reply=>reply.id===parentId);
   if(!parent)return <div className="reply-empty">This reply is no longer available.</div>;
   const children=directReplies(v.replies,parentId);
-  return <div className="replies-view"><div className="replies-thread"><div className={`replies-pinned ${children.length?'has-children':''}`}><ReplyArticle reply={parent} {...v}/></div>{children.length?<div className="replies-children">{children.map(child=><ReplyEntry key={child.id} reply={child} small {...v}/>)}</div>:<div className="reply-empty">No replies yet.</div>}</div></div>;
+  return <div className="replies-view"><div className={`replies-pinned ${children.length?'has-children':''}`}><ReplyArticle reply={parent} {...v}/></div>{children.length?<div className="replies-children">{children.map(child=><ReplyEntry key={child.id} reply={child} small {...v}/>)}</div>:<div className="reply-empty">No replies yet.</div>}</div>;
 }
 function useDraft(key:string,initialValue='') {
   const read=()=>{try{return localStorage.getItem(key)??initialValue;}catch{return initialValue;}};
