@@ -338,8 +338,8 @@ dialog:has(.create-post-composer){width:min(560px,calc(100% - 32px));max-width:5
 /* Replies: YouTube-style bottom sheet (visual only). */
 .replies-section{margin-top:8px;border:1px solid var(--border);border-radius:12px;overflow:hidden}
 .replies-bar{display:flex;align-items:center;width:100%;padding:8px 14px;margin:0;border:0;border-radius:0;background:transparent;color:var(--ink);text-align:left}
-.replies-bar h2{margin:0;font-size:14px;font-weight:600}
-.replies-bar h2 span{margin-left:6px;color:var(--muted);font-weight:500}
+.replies-bar h2{display:flex;align-items:center;gap:4px;margin:0;font-size:14px;font-weight:600}
+.replies-bar h2 span{margin-left:0;color:var(--muted);font-weight:500}
 .replies-bar:hover{background:var(--soft)}
 .replies-section .reply-preview{margin:0;padding:0 14px 10px;border-top:0;border-bottom:0}
 .replies-sheet-layer{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center}
@@ -347,8 +347,8 @@ dialog:has(.create-post-composer){width:min(560px,calc(100% - 32px));max-width:5
 .replies-sheet{position:relative;display:flex;flex-direction:column;width:min(640px,100%);height:min(78vh,720px);background:var(--paper);color:var(--ink);border-radius:16px 16px 0 0;box-shadow:0 -8px 30px #0003;animation:sheet-up .26s cubic-bezier(.2,.8,.2,1)}
 .replies-sheet-handle{width:40px;height:4px;margin:10px auto 0;border-radius:2px;background:var(--border);flex-shrink:0}
 .replies-sheet-header{display:flex;align-items:center;justify-content:space-between;padding:14px 10px 16px 20px;flex-shrink:0}
-.replies-sheet-header h2{margin:0;font-size:22px;font-weight:700}
-.replies-sheet-header h2 span{margin-left:8px;font-size:17px;color:var(--muted);font-weight:400}
+.replies-sheet-header h2{display:flex;align-items:center;gap:5px;margin:0;font-size:22px;font-weight:700}
+.replies-sheet-header h2 span{margin-left:0;font-size:17px;color:var(--muted);font-weight:400}
 .replies-sheet-header-actions{display:flex;align-items:center;gap:4px}
 .replies-sheet-body{position:relative;flex:1;min-height:0;overflow:hidden;padding:0}
 /* Comment rows styled like the reference screenshot: avatar, name/handle/time, text, icon row, replies expander — background untouched. */
