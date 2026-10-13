@@ -300,13 +300,11 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 
 
 /* Comment-style replies: show one quiet preview before expanding the full thread list. */
-.reply-preview{margin:0 0 22px;padding:14px 0;border-bottom:1px solid var(--border);cursor:pointer}
+.reply-preview{display:flex;align-items:flex-start;gap:10px;margin:0 0 22px;padding:14px 0;border-bottom:1px solid var(--border);cursor:pointer}
 .reply-preview:hover{background:linear-gradient(90deg,var(--soft),transparent 75%)}
 .reply-preview:focus-visible{outline:2px solid #999;outline-offset:4px}
-.reply-preview-author{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:10px}
-.reply-preview-author strong{color:var(--ink);font-size:11px;font-weight:600}
-.reply-preview-author span{color:var(--muted)}
-.reply-preview p{margin:9px 0 0 35px;color:#666;font-size:12px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.reply-preview>.avatar{flex-shrink:0;margin-top:2px}
+.reply-preview p{flex:1;min-width:0;margin:0;color:#666;font-size:12px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
 .reply-empty{padding:14px 0 22px;color:var(--muted);font-size:12px}
 .replies-section .section-heading{margin-bottom:14px}
 .replies-section .section-heading h2{cursor:pointer}
@@ -339,12 +337,11 @@ dialog:has(.create-post-composer){width:min(560px,calc(100% - 32px));max-width:5
 
 /* Replies: YouTube-style bottom sheet (visual only). */
 .replies-section{margin-top:8px;border:1px solid var(--border);border-radius:12px;overflow:hidden}
-.replies-bar{display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px 14px;margin:0;border:0;border-radius:0;background:transparent;color:var(--ink);text-align:left}
+.replies-bar{display:flex;align-items:center;width:100%;padding:12px 14px;margin:0;border:0;border-radius:0;background:transparent;color:var(--ink);text-align:left}
 .replies-bar h2{margin:0;font-size:14px;font-weight:600}
 .replies-bar h2 span{margin-left:6px;color:var(--muted);font-weight:500}
-.replies-bar svg{color:var(--muted)}
 .replies-bar:hover{background:var(--soft)}
-.replies-section .reply-preview{margin:0;padding:12px 14px 14px;border-top:1px solid var(--border);border-bottom:0}
+.replies-section .reply-preview{margin:0;padding:4px 14px 14px;border-top:0;border-bottom:0}
 .replies-sheet-layer{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center}
 .replies-sheet-backdrop{position:absolute;inset:0;background:#0006;animation:sheet-fade .2s ease-out}
 .replies-sheet{position:relative;display:flex;flex-direction:column;width:min(640px,100%);height:min(78vh,720px);background:var(--paper);color:var(--ink);border-radius:16px 16px 0 0;box-shadow:0 -8px 30px #0003;animation:sheet-up .26s cubic-bezier(.2,.8,.2,1)}
