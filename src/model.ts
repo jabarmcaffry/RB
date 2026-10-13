@@ -155,6 +155,27 @@ export function replyPairConversation(replies: Reply[], rootId: string, parentId
   else conversation.push(...children(parentId));
   return conversation;
 }
+// Every reply under `id` (any author, any depth) on the same post, depth-first in time order.
+export function replyDescendants(replies: Reply[], id: string): Reply[] {
+  const byId=new Map(replies.map(reply=>[reply.id,reply]));
+  const byParent=new Map<string,Reply[]>();
+  for(const reply of replies){if(reply.parent)byParent.set(reply.parent,[...(byParent.get(reply.parent)||[]),reply]);}
+  const start=byId.get(id);if(!start)return [];
+  const out:Reply[]=[];const seen=new Set<string>([id]);
+  const visit=(parent:string)=>{
+    for(const child of (byParent.get(parent)||[]).filter(r=>r.post===start.post).sort((a,b)=>a.created-b.created)){
+      if(seen.has(child.id))continue;seen.add(child.id);out.push(child);visit(child.id);
+    }
+  };
+  visit(id);
+  return out;
+}
+// Side focus: everything up to and including the chosen reply stays, everything under it is replaced by its full subtree.
+export function sideFocusIds(shownIds: string[], replyId: string, replies: Reply[]): string[] {
+  const index=shownIds.indexOf(replyId);
+  if(index<0)return shownIds;
+  return [...shownIds.slice(0,index+1),...replyDescendants(replies,replyId).map(r=>r.id)];
+}
 // Upgrade old repost records to independent posts without changing original engagement.
 export function migrateReposts(data: Data): Data {
   const posts=[...data.posts];

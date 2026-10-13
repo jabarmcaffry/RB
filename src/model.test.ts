@@ -2,7 +2,7 @@ import test from 'node:test';
 import { buildSearchIndex, surpriseCandidates } from './search';
 import { routeHref, readRoute } from './navigation';
 import assert from 'node:assert/strict';
-import { attachmentsOf, migrateReposts, feedEntries, replyPairConversation, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
+import { attachmentsOf, migrateReposts, feedEntries, replyPairConversation, replyDescendants, sideFocusIds, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
 
 test('search finds words anywhere in conversation bodies',()=>{
   assert.ok(searchPosts(seed,'Is university worth the money?').some(p=>p.author==='alex'));
@@ -313,4 +313,21 @@ test('a reply with children opens its children; a leaf shows its siblings',()=>{
   assert.deepEqual(focus(replies,'yooo','wsp',['jabar','john']),['yooo','wsp','alr']);
   // When yooo loses its children it becomes a leaf and shows its sibling instead.
   assert.deepEqual(focus(replies.filter(r=>!['wsp','alr'].includes(r.id)),'root','yooo',['john','jordan']),['yooo','agl']);
+});
+
+test('side focus keeps everything above and swaps in the full subtree below',()=>{
+  const replies=[
+    {id:'root',post:'post',author:'jordan',text:'Worth it?',created:1},
+    {id:'yooo',post:'post',author:'john',text:'Yooo',parent:'root',created:2},
+    {id:'wsp',post:'post',author:'jabar',text:'Wsp',parent:'yooo',created:3},
+    {id:'hey',post:'post',author:'kim',text:'Hey',parent:'yooo',created:4},
+    {id:'alr',post:'post',author:'john',text:'Alr',parent:'wsp',created:5},
+    {id:'lol',post:'post',author:'jordan',text:'Lol',parent:'hey',created:6},
+    {id:'elsewhere',post:'other',author:'kim',text:'x',parent:'yooo',created:7}
+  ];
+  assert.deepEqual(replyDescendants(replies,'yooo').map(r=>r.id),['wsp','alr','hey','lol']);
+  assert.deepEqual(replyDescendants(replies,'alr'),[]);
+  assert.deepEqual(sideFocusIds(['yooo','wsp','alr'],'yooo',replies),['yooo','wsp','alr','hey','lol']);
+  assert.deepEqual(sideFocusIds(['yooo','wsp','alr'],'wsp',replies),['yooo','wsp','alr']);
+  assert.deepEqual(sideFocusIds(['yooo','wsp','alr'],'missing',replies),['yooo','wsp','alr']);
 });
