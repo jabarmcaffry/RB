@@ -9,8 +9,8 @@ export function links() {
 
 export function meta() {
   return [
-    { title: 'Rebur — Discover what people think.' },
-    { name: 'description', content: 'Rebur. Discover what people think. A simple place to search, share, and explore human perspectives.' },
+    { title: 'Rebur' },
+    { name: 'description', content: 'Rebur. A simple place to search, share, and explore human perspectives.' },
   ];
 }
 
