@@ -155,26 +155,29 @@ export function replyPairConversation(replies: Reply[], rootId: string, parentId
   else conversation.push(...children(parentId));
   return conversation;
 }
-// Every reply under `id` (any author, any depth) on the same post, depth-first in time order.
-export function replyDescendants(replies: Reply[], id: string): Reply[] {
-  const byId=new Map(replies.map(reply=>[reply.id,reply]));
-  const byParent=new Map<string,Reply[]>();
-  for(const reply of replies){if(reply.parent)byParent.set(reply.parent,[...(byParent.get(reply.parent)||[]),reply]);}
-  const start=byId.get(id);if(!start)return [];
-  const out:Reply[]=[];const seen=new Set<string>([id]);
-  const visit=(parent:string)=>{
-    for(const child of (byParent.get(parent)||[]).filter(r=>r.post===start.post).sort((a,b)=>a.created-b.created)){
-      if(seen.has(child.id))continue;seen.add(child.id);out.push(child);visit(child.id);
-    }
-  };
-  visit(id);
-  return out;
-}
-// Side focus: everything up to and including the chosen reply stays, everything under it is replaced by its full subtree.
-export function sideFocusIds(shownIds: string[], replyId: string, replies: Reply[]): string[] {
+// Side focus: everything up to and including the chosen reply stays; below it, the view is
+// exactly what regular focus would show, so it can repeat. It first tries regular focus on the
+// reply itself. If that adds nothing new, it falls back to regular focus on the oldest direct
+// child that isn't visible yet (a side conversation). Returns null when there is nothing to open.
+export function sideFocus(shownIds: string[], replyId: string, replies: Reply[]): {ids:string[];child:Reply}|null {
   const index=shownIds.indexOf(replyId);
-  if(index<0)return shownIds;
-  return [...shownIds.slice(0,index+1),...replyDescendants(replies,replyId).map(r=>r.id)];
+  if(index<0)return null;
+  const prefix=shownIds.slice(0,index+1);
+  const shown=new Set(shownIds);
+  const byId=new Map(replies.map(reply=>[reply.id,reply]));
+  const target=byId.get(replyId);
+  const parent=target?.parent?byId.get(target.parent):undefined;
+  const rootId=replyThreadRoot(replies,replyId);
+  if(!target||!parent||!rootId)return null;
+  const direct=replies.filter(r=>r.parent===replyId&&r.post===target.post).sort((a,b)=>a.created-b.created);
+  if(!direct.length)return null;
+  const build=(focus:Reply[])=>[...prefix,...focus.map(r=>r.id).filter(id=>!prefix.includes(id))];
+  const viaReply=build(replyPairConversation(replies,rootId,parent.id,[target.author,parent.author],replyId));
+  if(viaReply.some(id=>!shown.has(id)))return {ids:viaReply,child:direct[0]};
+  const hidden=direct.find(r=>!shown.has(r.id));
+  if(!hidden)return null;
+  const viaChild=build(replyPairConversation(replies,rootId,replyId,[hidden.author,target.author],hidden.id));
+  return viaChild.some(id=>!shown.has(id))?{ids:viaChild,child:hidden}:null;
 }
 // Upgrade old repost records to independent posts without changing original engagement.
 export function migrateReposts(data: Data): Data {

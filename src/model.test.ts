@@ -2,7 +2,7 @@ import test from 'node:test';
 import { buildSearchIndex, surpriseCandidates } from './search';
 import { routeHref, readRoute } from './navigation';
 import assert from 'node:assert/strict';
-import { attachmentsOf, migrateReposts, feedEntries, replyPairConversation, replyDescendants, sideFocusIds, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
+import { attachmentsOf, migrateReposts, feedEntries, replyPairConversation, sideFocus, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
 
 test('search finds words anywhere in conversation bodies',()=>{
   assert.ok(searchPosts(seed,'Is university worth the money?').some(p=>p.author==='alex'));
@@ -315,7 +315,7 @@ test('a reply with children opens its children; a leaf shows its siblings',()=>{
   assert.deepEqual(focus(replies.filter(r=>!['wsp','alr'].includes(r.id)),'root','yooo',['john','jordan']),['yooo','agl']);
 });
 
-test('side focus keeps everything above and swaps in the full subtree below',()=>{
+test('side focus keeps everything above and then behaves exactly like regular focus',()=>{
   const replies=[
     {id:'root',post:'post',author:'jordan',text:'Worth it?',created:1},
     {id:'yooo',post:'post',author:'john',text:'Yooo',parent:'root',created:2},
@@ -323,11 +323,17 @@ test('side focus keeps everything above and swaps in the full subtree below',()=
     {id:'hey',post:'post',author:'kim',text:'Hey',parent:'yooo',created:4},
     {id:'alr',post:'post',author:'john',text:'Alr',parent:'wsp',created:5},
     {id:'lol',post:'post',author:'jordan',text:'Lol',parent:'hey',created:6},
-    {id:'elsewhere',post:'other',author:'kim',text:'x',parent:'yooo',created:7}
+    {id:'ok',post:'post',author:'kim',text:'Ok',parent:'hey',created:7}
   ];
-  assert.deepEqual(replyDescendants(replies,'yooo').map(r=>r.id),['wsp','alr','hey','lol']);
-  assert.deepEqual(replyDescendants(replies,'alr'),[]);
-  assert.deepEqual(sideFocusIds(['yooo','wsp','alr'],'yooo',replies),['yooo','wsp','alr','hey','lol']);
-  assert.deepEqual(sideFocusIds(['yooo','wsp','alr'],'wsp',replies),['yooo','wsp','alr']);
-  assert.deepEqual(sideFocusIds(['yooo','wsp','alr'],'missing',replies),['yooo','wsp','alr']);
+  const ids=(shown:string[],id:string)=>sideFocus(shown,id,replies)?.ids;
+  // Regular focus on Yooo: Jordan's reply to Kim is a separate exchange
+  assert.deepEqual(replyPairConversation(replies,'root','root',['john','jordan'],'yooo').map(r=>r.id),['yooo','wsp','alr','hey','ok']);
+  // From a view that shows only Yooo's first exchange, side focus on Yooo opens the rest the regular way
+  assert.deepEqual(ids(['yooo','wsp','alr'],'yooo'),['yooo','wsp','alr','hey','ok']);
+  // Inside that view, Hey's own regular focus adds nothing, so the hidden side conversation (Lol) opens, again the regular way
+  assert.deepEqual(ids(['yooo','wsp','alr','hey','ok'],'hey'),['yooo','wsp','alr','hey','lol','ok']);
+  // Nothing new to open
+  assert.equal(sideFocus(['yooo','wsp','alr'],'wsp',replies),null);
+  assert.equal(sideFocus(['yooo','wsp','alr'],'alr',replies),null);
+  assert.equal(sideFocus(['yooo','wsp','alr'],'missing',replies),null);
 });
