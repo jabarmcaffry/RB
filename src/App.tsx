@@ -33,7 +33,7 @@ function ReplyThreadList({threads,allReplies,expanded,focused,person,authorLine,
       const expandedThread=!!expanded[thread.root.id];
       const threadFocused=focused?.root===thread.root.id;
       const threadReplies=threadFocused?(focused.ids?focused.ids.map(rid=>[thread.root,...thread.replies].find(r=>r.id===rid)).filter((r):r is Reply=>!!r):replyPairConversation([thread.root,...thread.replies],thread.root.id,focused.parent,focused.authors,focused.reply)):thread.replies;
-      const renderReply=(reply:Reply,root:boolean)=><article className={`reply ${!root?'reply-nested':''} ${threadFocused&&focused?.reply===reply.id?'reply-focus-origin':''}`} key={reply.id} aria-current={threadFocused&&focused?.reply===reply.id?'true':undefined}>
+      const renderReply=(reply:Reply,root:boolean)=><article className={`reply ${!root?'reply-nested':''}`} key={reply.id}>
         <div className="reply-header">{authorLine(reply.author,reply.created,reply.edited)}{postMenu(reply.id,reply.author,'reply')}</div>
         {reply.parent&&byId.has(reply.parent)&&<button className="reply-context" aria-pressed={focused?.reply===reply.id} onClick={()=>{const parent=byId.get(reply.parent!)!;onFocus(thread.root.id,reply.id,parent.id,[reply.author,parent.author]);}} aria-label={`${focused?.reply===reply.id?'Show all replies':'Show replies'} between ${person(reply.author)?.name||'author'} and ${person(byId.get(reply.parent)!.author)?.name||'author'}`}>↳ Replying to {person(byId.get(reply.parent)!.author)?.name||'a deleted profile'}</button>}
         <p>{reply.text}</p>
