@@ -115,7 +115,17 @@ export function replyPairConversation(replies: Reply[], rootId: string, parentId
   const children=(id:string)=>(byParent.get(id)||[]).filter(reply=>reply.post===selected.post&&participants.has(reply.author));
   // Only the selected reply can open a deeper context. A leaf shows its
   // matching siblings, without opening the conversations under those siblings.
-  const hasConversation=children(selectedId).length>0;
+  // A reply with direct children opens them even when those children come from
+  // someone outside the clicked pair (the exchange then becomes the selected
+  // author plus the people who answered it). Only a true leaf shows siblings.
+  const pairChildren=children(selectedId).length>0;
+  const directChildren=(byParent.get(selectedId)||[]).filter(reply=>reply.post===selected.post);
+  const hasConversation=pairChildren||directChildren.length>0;
+  if(!pairChildren&&directChildren.length>0){
+    participants.clear();
+    participants.add(selected.author);
+    directChildren.forEach(reply=>participants.add(reply.author));
+  }
   const anchorId=hasConversation?selectedId:parentId;
   const conversation:Reply[]=[];
   const pathIds=new Set<string>();
