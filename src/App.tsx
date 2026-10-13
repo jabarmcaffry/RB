@@ -42,8 +42,8 @@ function ReplyThreadList({threads,allReplies,expanded,focused,person,authorLine,
       </article>;
       return [<div className="reply-thread" key={thread.root.id}>
         {renderReply(thread.root,true)}
-        {threadReplies.length>0&&<button className="reply-thread-toggle" aria-expanded={expandedThread} onClick={()=>onToggle(thread.root.id)}>{expandedThread?'Hide replies':`Show ${threadReplies.length} ${threadReplies.length===1?'reply':'replies'}`}<ChevronDown size={14}/></button>}
-        {expandedThread&&threadReplies.map(reply=>renderReply(reply,false))}
+        {threadReplies.length>0&&<div className="reply-thread-children"><button className="reply-thread-toggle" aria-expanded={expandedThread} onClick={()=>onToggle(thread.root.id)}>{expandedThread?'Hide replies':`${threadReplies.length} ${threadReplies.length===1?'reply':'replies'}`}<ChevronDown size={14}/></button>
+        {expandedThread&&threadReplies.map(reply=>renderReply(reply,false))}</div>}
       </div>];
     })}
   </div>;
