@@ -140,10 +140,6 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
     if(!historyRevealed||!ancestors.length)return;
     const panel=getPanel();
     if(!(panel instanceof HTMLElement)||panel.getAttribute('aria-hidden')==='true')return;
-    if(!historyFree.current&&panel.scrollTop<getBoundary()){
-      panel.scrollTop=getBoundary();
-      return;
-    }
     const inHistory=isHistoryInView(panel);
     if(inHistory){
       wasInHistory.current=true;
