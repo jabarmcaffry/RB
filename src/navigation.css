@@ -316,11 +316,9 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 
 
 /* Twitter-like create field and YouTube-like compact comment entry. */
-.create-composer-row{display:flex;align-items:flex-start;gap:10px}
-.create-composer-row .avatar{width:36px;height:36px;font-size:11px;flex-shrink:0}
-.create-composer-content{flex:1;min-width:0}
-.create-composer-identity{display:flex;align-items:center;min-height:36px}
-.create-composer-row textarea{width:100%;min-width:0}
+.create-post-composer>.result-meta{margin:0}
+.create-post-composer .create-post-body{display:block;width:100%;height:142px;min-height:142px!important;margin-top:16px;padding:0!important;border:0!important;border-radius:0;background:transparent;box-shadow:none;color:#222;font-size:14px;font-weight:400;line-height:1.8;resize:none;outline:none}
+.create-post-composer .create-post-body:focus{border:0!important}
 .reply-input-row{display:flex;align-items:flex-start;gap:10px}
 .reply-input-row .avatar{margin-top:10px}
 .reply-input-row textarea{flex:1;min-width:0;min-height:46px!important;padding:12px 0 10px!important}
@@ -329,10 +327,6 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 /* Final visual correction only: compact social composer, original copy preserved. */
 dialog:has(.create-post-composer){width:min(560px,calc(100% - 32px));max-width:560px}
 .create-post-composer{padding:18px 22px 16px!important;margin:0!important}
-.create-composer-row{gap:10px;align-items:flex-start}
-.create-post-composer .create-composer-content textarea{height:142px;min-height:142px!important;resize:none;padding:8px 0 12px!important;line-height:1.65}
-.create-composer-identity .repost-person strong{font-size:13px}
-.create-composer-identity .repost-person>span{font-size:11px}
 .create-post-composer .composer-media{margin-top:14px}
 .create-post-composer .composer-options{display:flex;flex-direction:row;align-items:center;margin-top:12px}
 .create-post-composer .composer-bottom{margin-top:12px}
@@ -341,7 +335,7 @@ dialog:has(.create-post-composer){width:min(560px,calc(100% - 32px));max-width:5
 .reply-composer.notes-composer{padding-top:0}
 .reply-preview{background:transparent!important;border-bottom:1px solid var(--border);padding:12px 0 16px}
 .reply-preview:hover{background:transparent!important}
-@media(max-width:600px){.create-post-composer{padding:14px 16px 14px!important}.create-post-composer .create-composer-content textarea{height:118px;min-height:118px!important}.create-post-composer .composer-options{flex-wrap:wrap;row-gap:10px}}
+@media(max-width:600px){.create-post-composer{padding:14px 16px 14px!important}.create-post-composer .create-post-body{height:118px;min-height:118px!important}.create-post-composer .composer-options{flex-wrap:wrap;row-gap:10px}}
 
 /* Replies: YouTube-style bottom sheet (visual only). */
 .replies-section{margin-top:4px;border:1px solid var(--border);border-radius:12px;overflow:hidden}
@@ -392,9 +386,8 @@ dialog:has(.create-post-composer){width:min(560px,calc(100% - 32px));max-width:5
 dialog:has(.create-post-composer){width:min(640px,calc(100% - 24px));max-width:640px;margin:6vh auto auto;border-radius:16px;overflow:hidden}
 dialog:has(.create-post-composer) .plain-dialog-close{left:10px;right:auto;top:10px}
 .create-post-composer{padding:56px 18px 12px!important}
-.create-post-composer .create-composer-row{gap:12px;align-items:flex-start}
-.create-post-composer .create-composer-row .avatar{width:40px;height:40px;margin-top:8px;border-radius:50%;flex-shrink:0}
-.create-post-composer .create-composer-content textarea{height:142px;min-height:142px!important;padding:8px 0 12px!important;border:0!important;font-size:16px;line-height:1.5;resize:none;background:transparent}
+.create-post-composer .result-meta .repost-profile .avatar{width:36px;height:36px;margin:0;border-radius:50%;flex-shrink:0}
+.create-post-composer .create-post-body{font-size:14px;line-height:1.8}
 .create-post-composer .composer-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
 .create-post-composer .composer-options{margin:0;flex:1 1 auto;justify-content:flex-start;gap:6px 14px}
 .create-post-composer .composer-options .button{border:0;background:transparent;color:var(--ink);padding:6px 10px;border-radius:999px;font-weight:500;min-height:34px}
@@ -402,7 +395,7 @@ dialog:has(.create-post-composer) .plain-dialog-close{left:10px;right:auto;top:1
 .create-post-composer .composer-bottom{margin:0;display:flex;align-items:center;gap:12px;flex:0 0 auto}
 .create-post-composer .composer-bottom .button{border-radius:999px;min-height:36px;padding:8px 18px}
 .create-post-composer .composer-media-item{border-radius:14px}
-@media(max-width:600px){.create-post-composer{padding:52px 14px 10px!important}.create-post-composer .create-composer-content textarea{height:118px;min-height:118px!important}.create-post-composer .composer-toolbar{flex-direction:column;align-items:stretch}.create-post-composer .composer-bottom{justify-content:space-between}}
+@media(max-width:600px){.create-post-composer{padding:52px 14px 10px!important}.create-post-composer .composer-toolbar{flex-direction:column;align-items:stretch}.create-post-composer .composer-bottom{justify-content:space-between}}
 
 /* Edit post/reply: simple and clean (visual only). */
 .edit-composer{display:flex;flex-direction:column;gap:12px;padding:0}
