@@ -2,6 +2,15 @@ import {useEffect,useRef,useState} from 'react';
 
 export type Attachment={id:string;name:string;kind:'image'|'video'};
 type MediaItem={attachment?:Attachment;file?:File};
+const VIDEO_FILE_EXTENSIONS=/\.(avi|m4v|mkv|mov|mp4|mpeg|mpg|ogv|webm|wmv)$/i;
+
+export function isVideoFile(file:Pick<File,'name'|'type'>):boolean{
+  return file.type.startsWith('video/')||VIDEO_FILE_EXTENSIONS.test(file.name);
+}
+
+export function isSupportedMediaFile(file:Pick<File,'name'|'type'>):boolean{
+  return file.type.startsWith('image/')||isVideoFile(file);
+}
 
 function database():Promise<IDBDatabase>{
   return new Promise((resolve,reject)=>{
@@ -21,7 +30,7 @@ export async function saveMedia(file:File):Promise<Attachment>{
     transaction.onerror=()=>reject(transaction.error);
     transaction.onabort=()=>reject(transaction.error);
   });}finally{db.close();}
-  return {id,name:file.name,kind:file.type.startsWith('video/')?'video':'image'};
+  return {id,name:file.name,kind:isVideoFile(file)?'video':'image'};
 }
 
 export async function removeMedia(id?:string):Promise<void>{
@@ -65,7 +74,7 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
     void load();
     return ()=>{cancelled=true;if(objectUrl)URL.revokeObjectURL(objectUrl);};
   },[file,blob,ready,attachment?.id]);
-  const kind=attachment?.kind||(file?.type.startsWith('video/')?'video':'image');
+  const kind=attachment?.kind||(file&&isVideoFile(file)?'video':'image');
   if(unavailable)return <span className="media-unavailable">Attachment unavailable in this browser.</span>;
   if(!url)return <span className="media-loading" aria-hidden="true"/>;
   return <span className="post-media">{kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'} loading="eager" decoding="async"/>:<video src={url} controls={!preview} preload={dataSaver?'none':'metadata'} playsInline aria-label={attachment?.name||file?.name||'Attached video'}/>}</span>;

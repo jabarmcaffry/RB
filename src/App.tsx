@@ -5,7 +5,7 @@ import {getSettings,updateSettings,removeProfile} from './settings';
 import {personalizedFeed,recordEngagement,votePost,searchContext,readingThresholdMs} from './ranking';
 import {useEngagement,type EntryContext} from './useEngagement';
 import {SearchPreview} from './SearchPreview';
-import {MediaSet,PostMedia,saveMedia,removeMedia,type Attachment} from './media';
+import {MediaSet,PostMedia,saveMedia,removeMedia,isSupportedMediaFile,type Attachment} from './media';
 import { useLocation, useNavigate } from 'react-router';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Bell, BarChart3, TrendingUp, Bookmark, Check, ChevronDown, ChevronRight, Compass, Eye, ImagePlus, Flag, Heart, ThumbsUp, ThumbsDown, Share2, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, SlidersHorizontal, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
@@ -411,7 +411,7 @@ export default function App() {
     const attachments:Attachment[]=[];
     try{for(const file of mediaFiles)attachments.push(await saveMedia(file));}catch{
       await Promise.allSettled(attachments.map(item=>removeMedia(item.id)));
-      setPublishing(false);setToast('Could not save these attachments. Try smaller files or free browser storage.');return;
+      setPublishing(false);setToast('Could not save these attachments in this browser. Check available storage and try again.');return;
     }
     const id=uid();const created=Date.now();
     const text=postBody.trim();
@@ -521,7 +521,7 @@ export default function App() {
   const composer=<form className="composer notes-composer create-post-composer" onSubmit={publish}>
     <div className="create-composer-row"><Avatar person={me} /><textarea autoFocus aria-label="Post text" name="body" placeholder="Share a question, thought, or experience…" value={postBody} onChange={e=>setPostBody(e.target.value)} maxLength={5000} rows={6} required={!mediaFiles.length}/></div>
     {mediaFiles.length>0&&<div className="composer-media"><div className="composer-media-grid">{mediaFiles.map((file,index)=><div className="composer-media-item" key={`${file.name}-${file.lastModified}-${index}`}><PostMedia dataSaver={preferences.dataSaver} file={file} preview/><button type="button" className="icon-button remove-media-button" aria-label={`Remove ${file.name}`} disabled={publishing} onClick={()=>setMediaFiles(current=>current.filter((_,candidate)=>candidate!==index))}><X size={15}/></button><span>{file.name}</span></div>)}</div></div>}
-    <div className="composer-toolbar"><div className="composer-options"><input ref={mediaInput} type="file" accept="image/*,video/*" multiple hidden onChange={e=>{const selected=Array.from(e.target.files||[]);e.target.value='';if(!selected.length)return;const accepted=selected.filter(file=>file.type.startsWith('image/')||file.type.startsWith('video/')).filter(file=>file.size<=100*1024*1024);if(accepted.length!==selected.length)setToast('Choose photos or videos under 100 MB each.');setMediaFiles(current=>{const next=[...current,...accepted].slice(0,8);if(current.length+accepted.length>8)setToast('A post can include up to eight photos or videos.');return next;});}}/><button type="button" className="button secondary small-button" disabled={publishing||mediaFiles.length>=8} onClick={()=>mediaInput.current?.click()}><ImagePlus size={17}/>{mediaFiles.length?`Add media (${mediaFiles.length}/8)`:'Add photos/videos'}</button><label className="checkbox-label"><input type="checkbox" checked={ai} onChange={e=>setAi(e.target.checked)}/>AI-assisted content</label></div>
+    <div className="composer-toolbar"><div className="composer-options"><input ref={mediaInput} type="file" accept="image/*,video/*" multiple hidden onChange={e=>{const selected=Array.from(e.target.files||[]);e.target.value='';if(!selected.length)return;const supported=selected.filter(isSupportedMediaFile);const accepted=supported.filter(file=>file.size<=100*1024*1024);const messages:string[]=[];if(supported.length!==selected.length)messages.push('Choose image or video files.');if(accepted.length!==supported.length)messages.push('Each file must be under 100 MB.');if(messages.length)setToast(messages.join(' '));setMediaFiles(current=>{const next=[...current,...accepted].slice(0,8);if(current.length+accepted.length>8)setToast('A post can include up to eight photos or videos.');return next;});}}/><button type="button" className="button secondary small-button" disabled={publishing||mediaFiles.length>=8} onClick={()=>mediaInput.current?.click()}><ImagePlus size={17}/>{mediaFiles.length?`Add media (${mediaFiles.length}/8)`:'Add photos/videos'}</button><label className="checkbox-label"><input type="checkbox" checked={ai} onChange={e=>setAi(e.target.checked)}/>AI-assisted content</label></div>
     <div className="composer-bottom"><small>{postBody.length.toLocaleString()} / 5,000</small><button className="button primary" disabled={publishing||(!postBody.trim()&&!mediaFiles.length)}>{publishing?'Saving…':'Publish post'}<ArrowRight size={15}/></button></div></div>
   </form>;
   return <div className={`app ${route.page==='home'?'home-app':''} ${route.page==='for-you'||route.page==='following'?'feed-app':''}`}>
