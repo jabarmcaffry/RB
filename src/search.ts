@@ -66,7 +66,7 @@ export function surpriseCandidates(data: Data, currentQuery = '') {
 export type SearchExcerptPart = {text:string;match:boolean};
 // Use the same word normalization as ranking, preserving the author's spelling.
 export function searchExcerpt(body:string,query:string,maxWords=32):SearchExcerptPart[]{
-  const text=body.replace(/\s+/gu,' ').trim();
+  const text=body.replace(/\r\n?/gu,'\n').replace(/[^\S\n]+/gu,' ').trim();
   const wanted=new Set(terms(query));
   const tokens=[...text.matchAll(/[\p{L}\p{N}\p{M}]+/gu)].map(match=>({
     start:match.index,end:match.index+match[0].length,word:words(match[0]).join(''),
