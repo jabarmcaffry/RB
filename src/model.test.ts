@@ -2,7 +2,7 @@ import test from 'node:test';
 import { buildSearchIndex, surpriseCandidates } from './search';
 import { routeHref, readRoute } from './navigation';
 import assert from 'node:assert/strict';
-import { attachmentsOf, migrateReposts, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
+import { normalizeDraft, postGroups, previewGroups, blocksSummary, attachmentsOf, migrateReposts, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
 
 test('search finds words anywhere in conversation bodies',()=>{
   assert.ok(searchPosts(seed,'Is university worth the money?').some(p=>p.author==='alex'));
@@ -267,4 +267,50 @@ test('direct replies list only the children of one reply, oldest first, on the s
   assert.deepEqual(directReplies(replies,'early').map(r=>r.id),['deep']);
   assert.deepEqual(directReplies(replies,'deep'),[]);
   assert.deepEqual(directReplies(replies,'missing'),[]);
+});
+
+test('post previews follow the text and image group rules',()=>{
+  const img=(id:string)=>({type:'media' as const,attachment:{id,name:id,kind:'image' as const}});
+  const txt=(text:string)=>({type:'text' as const,text});
+  const shape=(blocks:any[])=>previewGroups(postGroups({text:'',blocks})).map(g=>g.type==='text'?'T':'I'+(g as any).attachments.length).join('>');
+  assert.equal(shape([txt('a'),img('1'),txt('b')]),'T>I1>T');
+  assert.equal(shape([img('1'),txt('a')]),'I1>T');
+  assert.equal(shape([txt('a'),img('1')]),'T>I1');
+  assert.equal(shape([img('1'),txt('a'),img('2')]),'I1>T');
+  assert.equal(shape([txt('a'),img('1'),txt('b'),img('2'),txt('c')]),'T>I1>T');
+  // consecutive images are one group and never trigger the cutoff by themselves
+  assert.equal(shape([img('1'),img('2'),img('3'),txt('a')]),'I3>T');
+  assert.equal(shape([txt('a'),img('1'),img('2'),img('3')]),'T>I3');
+  assert.equal(shape([img('1'),img('2'),txt('a'),img('3')]),'I2>T');
+  // adjacent text merges, empty text is dropped, a text-only post stays one group
+  assert.equal(shape([txt('a'),txt('b'),txt('  ')]),'T');
+  assert.deepEqual(postGroups({text:'a\nb',blocks:[txt('a'),txt('b')]}),[{type:'text',text:'a\nb'}]);
+});
+test('posts without stored blocks are text then media, and block summaries stay in sync',()=>{
+  const attachments=[{id:'1',name:'1',kind:'image' as const},{id:'2',name:'2',kind:'video' as const}];
+  assert.deepEqual(postGroups({text:'Hello',attachments}),[{type:'text',text:'Hello'},{type:'media',attachments}]);
+  assert.deepEqual(postGroups({text:'',attachments}),[{type:'media',attachments}]);
+  const blocks=[{type:'text' as const,text:' one '},{type:'media' as const,attachment:attachments[0]},{type:'text' as const,text:'two'}];
+  assert.deepEqual(blocksSummary(blocks),{text:'one\ntwo',attachments:[attachments[0]]});
+});
+
+test('composer blocks stay tidy: merged text, no stray empty boxes, always a place to type last',()=>{
+  const text=(id:string,value:string,keep?:boolean)=>({id,type:'text' as const,text:value,keep});
+  const media=(id:string)=>({id,type:'media' as const,file:new File(['x'],id+'.png',{type:'image/png'})});
+  const shape=(blocks:any[])=>normalizeDraft(blocks).map(b=>b.type==='text'?(b.text?'T:'+b.text:'T'):'M').join(',');
+  assert.equal(shape([]),'T');
+  assert.equal(shape([text('a','')]),'T');
+  assert.equal(shape([media('1')]),'M,T');
+  // splitting a text box around the caret leaves text, media, text
+  assert.equal(shape([text('a','he'),media('1'),text('b','llo')]),'T:he,M,T:llo');
+  // an empty box above the media is dropped, an empty box below stays as the place to type
+  assert.equal(shape([text('a',''),media('1'),text('b','')]),'M,T');
+  // removing the media between two text boxes merges them
+  assert.equal(shape([text('a','one'),text('b','two')]),'T:one\ntwo');
+  // moving media past the trailing empty box keeps a trailing box
+  assert.equal(shape([text('a','hi'),text('b',''),media('1')]),'T:hi,M,T');
+  // an explicitly added text box between two images stays even when empty
+  assert.equal(shape([media('1'),text('k','',true),media('2')]),'M,T,M,T');
+  // consecutive media stay as separate rows (they render as one group later)
+  assert.equal(shape([media('1'),media('2'),text('a','x')]),'M,M,T:x');
 });

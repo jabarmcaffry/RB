@@ -3,8 +3,54 @@ import {validSettings,type UserSettings} from './settings';
 import type {Attachment} from './media';
 import {validEngagement, type Engagement} from './ranking';
 export type Person = { id: string; name: string; username: string; bio: string; color: string; sample?: boolean };
-export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; quotedPost?: string; views?: number; viewDays?: Record<string,string>; attachment?: Attachment; attachments?: Attachment[] };
+export type PostBlock = { type: 'text'; text: string } | { type: 'media'; attachment: Attachment };
+export type PostGroup = { type: 'text'; text: string } | { type: 'media'; attachments: Attachment[] };
+export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; quotedPost?: string; views?: number; viewDays?: Record<string,string>; attachment?: Attachment; attachments?: Attachment[]; blocks?: PostBlock[] };
 export const attachmentsOf=(post:Pick<Post,'attachment'|'attachments'>):Attachment[]=>post.attachments?.length?post.attachments:post.attachment?[post.attachment]:[];
+export type DraftBlock={id:string;type:'text';text:string;keep?:boolean}|{id:string;type:'media';file:File};
+export const PREVIEW_LINES=5;
+// Ordered content of a post: text paragraphs and media groups, in the order the author placed them.
+// Consecutive media items count as one group; empty text is dropped; posts without stored blocks are text, then media.
+export function postGroups(post: Pick<Post,'text'|'attachment'|'attachments'|'blocks'>): PostGroup[] {
+  const blocks:PostBlock[]=post.blocks?.length?post.blocks:[...(post.text?.trim()?[{type:'text' as const,text:post.text}]:[]),...attachmentsOf(post).map(attachment=>({type:'media' as const,attachment}))];
+  const groups:PostGroup[]=[];
+  for(const block of blocks){
+    const last=groups[groups.length-1];
+    if(block.type==='text'){
+      const text=block.text.trim();
+      if(!text)continue;
+      if(last?.type==='text')last.text+='\n'+text;else groups.push({type:'text',text});
+    }else if(last?.type==='media')last.attachments=[...last.attachments,block.attachment];
+    else groups.push({type:'media',attachments:[block.attachment]});
+  }
+  return groups;
+}
+// Feed preview: everything up to, but not including, the second media group.
+export function previewGroups(groups: PostGroup[]): PostGroup[] {
+  const kept:PostGroup[]=[];
+  let mediaGroups=0;
+  for(const group of groups){
+    if(group.type==='media'&&++mediaGroups>1)break;
+    kept.push(group);
+  }
+  return kept;
+}
+// Keeps the composer tidy: adjacent text merges, stray empty text boxes go, and there is always a box to type below the last item.
+export function normalizeDraft(blocks:DraftBlock[]):DraftBlock[]{
+  const merged:DraftBlock[]=[];
+  for(const block of blocks){
+    const last=merged[merged.length-1];
+    if(block.type==='text'&&last?.type==='text'){merged[merged.length-1]={...last,text:last.text&&block.text?`${last.text}\n${block.text}`:last.text||block.text,keep:undefined};continue;}
+    merged.push(block);
+  }
+  const kept=merged.filter((block,index)=>block.type==='media'||block.text||block.keep||index===merged.length-1);
+  if(!kept.length||kept[kept.length-1].type==='media')kept.push({id:uid(),type:'text',text:''});
+  return kept;
+}
+// Keeps the flat fields (text, attachments) that search, excerpts and media cleanup rely on in step with blocks.
+export function blocksSummary(blocks: PostBlock[]): { text: string; attachments: Attachment[] } {
+  return {text:blocks.flatMap(block=>block.type==='text'&&block.text.trim()?[block.text.trim()]:[]).join('\n'),attachments:blocks.flatMap(block=>block.type==='media'?[block.attachment]:[])};
+}
 export type Reply = { id: string; post: string; author: string; text: string; created: number; parent?: string; edited?: boolean };
 export type Notice = { id: string; user: string; actor: string; post: string; text: string; read: boolean; created: number };
 export type Report = { id: string; user: string; target: string; reason: string; created: number };

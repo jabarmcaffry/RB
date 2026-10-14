@@ -435,3 +435,21 @@ dialog:has(.create-post-composer) .plain-dialog-close{left:10px;right:auto;top:1
 .reply-entry.small .reply .avatar{width:24px;height:24px;font-size:9px}
 .reply-entry.small .reply-open{font-size:13px}
 .replies-children{padding-top:2px}
+
+/* Composer: text boxes and media rows in the order they will appear in the post. */
+.create-post-composer .composer-blocks{display:flex;flex-direction:column;gap:6px}
+.create-post-composer .composer-text-block{position:relative}
+.create-post-composer .composer-blocks .create-post-body{height:auto;min-height:0!important;margin-top:8px;overflow:hidden;resize:none}
+.create-post-composer .composer-blocks .composer-text-block:only-child .create-post-body{min-height:142px!important;margin-top:16px}
+.composer-remove-text{position:absolute;top:6px;right:0;width:26px;min-width:26px;height:26px}
+.composer-media-row{display:flex;align-items:center;gap:10px;padding:6px;border:1px solid var(--border);border-radius:10px;background:var(--soft)}
+.composer-media-thumb{flex-shrink:0;width:52px;height:52px;overflow:hidden;border-radius:8px}
+.composer-media-thumb .post-media{width:52px;height:52px;margin:0;border-radius:0;background:transparent}
+.composer-media-thumb .post-media img,.composer-media-thumb .post-media video{width:100%;height:100%;max-height:none;object-fit:cover}
+.composer-media-name{flex:1;min-width:0;overflow:hidden;color:var(--muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.composer-media-controls{display:flex;align-items:center;gap:2px;flex-shrink:0}
+.composer-media-controls .icon-button{width:34px;min-width:34px;height:34px}
+.composer-media-controls .icon-button:disabled{opacity:.3}
+.composer-add-text{align-self:flex-start;margin:2px 0;padding:4px 10px;border:1px dashed var(--border);border-radius:999px;background:none;color:var(--muted);font-size:12px}
+.composer-add-text:hover{color:var(--ink);border-color:var(--muted)}
+@media(max-width:600px){.create-post-composer .composer-blocks .composer-text-block:only-child .create-post-body{min-height:118px!important}}
