@@ -269,7 +269,7 @@ function AutoTextarea({value,onChange,onCaret,placeholder,label,autoFocus,maxLen
   return <textarea ref={ref} className="create-post-body result-body" autoFocus={autoFocus} aria-label={label} placeholder={placeholder} value={value} rows={rows} maxLength={maxLength} onChange={e=>{onChange(e.target.value);caret();}} onSelect={caret} onFocus={caret}/>;
 }
 // Feed preview: text is limited to PREVIEW_LINES lines in total, and the preview stops before a second image group.
-function PostPreviewBody({groups,href,onOpen,transform,dataSaver,repost,searchQuery}:{groups:PostGroup[];href:string;onOpen:()=>void;transform:(text:string)=>ReactNode;dataSaver:boolean;repost:boolean;searchQuery?:string}) {
+function PostPreviewBody({groups,href,onOpen,transform,dataSaver,repost,searchQuery}:{groups:PostGroup[];href:string;onOpen:()=>void;transform:(text:string,maxLines:number)=>ReactNode;dataSaver:boolean;repost:boolean;searchQuery?:string}) {
   const shown=searchQuery?searchPreviewGroups(groups,searchQuery):previewGroups(groups);
   const searchTarget=searchQuery?searchPreviewTarget(shown,searchQuery):undefined;
   const firstText=useRef<HTMLAnchorElement>(null);
@@ -312,7 +312,7 @@ function PostPreviewBody({groups,href,onOpen,transform,dataSaver,repost,searchQu
     const order=textIndex++;
     const lines=order===0?PREVIEW_LINES:Math.max(0,PREVIEW_LINES-used);
     if(lines===0)return null;
-    return <a key={`text-${index}`} ref={order===0?firstText:order===1?secondText:undefined} className={repost?'result-body repost-comment':'result-body'} style={{WebkitLineClamp:lines,lineClamp:lines}} href={href} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onOpen();}}}>{transform(group.text)}</a>;
+    return <a key={`text-${index}`} ref={order===0?firstText:order===1?secondText:undefined} className={repost?'result-body repost-comment':'result-body'} style={{WebkitLineClamp:lines,lineClamp:lines}} href={href} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onOpen();}}}>{transform(group.text,lines)}</a>;
   })}</>;
 }
 function EditBlocksForm({texts,hasMedia,onSave}:{texts:string[];hasMedia:boolean;onSave:(texts:string[])=>void}) {
@@ -572,7 +572,7 @@ export default function App() {
       if(e.target===e.currentTarget&&e.key==='Enter'){e.preventDefault();e.stopPropagation();go('post',id);}
     }
   });
-  const previewText=(text:string)=>route.page==='search'?<SearchPreview text={text} query={route.value}/>:text;
+  const previewText=(text:string,maxLines=PREVIEW_LINES)=>route.page==='search'?<SearchPreview text={text} query={route.value} maxLines={maxLines}/>:text;
   const quotedPost=(p:Post)=>{
     if(!p.quotedPost)return null;
     const original=data.posts.find(candidate=>candidate.id===p.quotedPost);

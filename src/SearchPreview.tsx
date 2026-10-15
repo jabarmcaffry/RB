@@ -2,12 +2,13 @@ import {useLayoutEffect,useRef,useState} from 'react';
 import {PREVIEW_LINES} from './model';
 import {searchExcerpt,type SearchExcerptPart} from './search';
 
-export function SearchPreview({text,query}:{text:string;query:string}){
+export function SearchPreview({text,query,maxLines=PREVIEW_LINES}:{text:string;query:string;maxLines?:number}){
   const ref=useRef<HTMLSpanElement>(null);
   const [parts,setParts]=useState(()=>searchExcerpt(text,query));
   useLayoutEffect(()=>{
     const element=ref.current,parent=element?.parentElement;
     if(!parent)return;
+    const lineLimit=Math.min(PREVIEW_LINES,Math.max(1,Math.floor(maxLines)));
     let previousWidth=0;
     const fit=()=>{
       const width=parent.getBoundingClientRect().width;
@@ -22,16 +23,16 @@ export function SearchPreview({text,query}:{text:string;query:string}){
           if(!part.match)return document.createTextNode(part.text);
           const strong=document.createElement('strong');strong.style.fontWeight='600';strong.textContent=part.text;return strong;
         }));
-        return probe.getBoundingClientRect().height<=lineHeight*PREVIEW_LINES+0.5;
+        return probe.getBoundingClientRect().height<=lineHeight*lineLimit+0.5;
       };
       try{
         // Preserve the original opening when a whole matching word fits; only
         // seek a passage otherwise.
         const opening=searchExcerpt(text,query,Number.MAX_SAFE_INTEGER);
         measure(opening);
-        const bottom=probe.getBoundingClientRect().top+lineHeight*PREVIEW_LINES+0.5;
+        const bottom=probe.getBoundingClientRect().top+lineHeight*lineLimit+0.5;
         const openingMatches=[...probe.querySelectorAll('strong')];
-        if(probe.getBoundingClientRect().height<=lineHeight*PREVIEW_LINES+0.5&&openingMatches.some(match=>[...match.getClientRects()].every(rect=>rect.bottom<=bottom))){
+        if(probe.getBoundingClientRect().height<=lineHeight*lineLimit+0.5&&openingMatches.some(match=>[...match.getClientRects()].every(rect=>rect.bottom<=bottom))){
           setParts(opening);return;
         }
         let low=1,high=256,best=searchExcerpt(text,query,1);
@@ -46,6 +47,6 @@ export function SearchPreview({text,query}:{text:string;query:string}){
     const observer=new ResizeObserver(()=>{if(Math.abs(parent.getBoundingClientRect().width-previousWidth)>0.5)fit();});
     observer.observe(parent);
     return ()=>observer.disconnect();
-  },[text,query]);
+  },[text,query,maxLines]);
   return <span ref={ref}>{parts.map((part,index)=>part.match?<strong className="search-match" key={index}>{part.text}</strong>:part.text)}</span>;
 }

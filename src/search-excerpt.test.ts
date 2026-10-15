@@ -16,6 +16,14 @@ test('excerpts prefer a passage covering more of the query',()=>{
   assert.deepEqual(hits(parts),['College','debt']);
   assert.ok(!text(parts).includes('was fun'));
 });
+test('tight excerpts stay near a late match instead of showing distant filler',()=>{
+  const body='Bla bla bla bla bla bla bla. '.repeat(6)+'After comparing a few options, solar panels seem like the best next step. '+'Bla bla bla bla bla.';
+  const parts=searchExcerpt(body,'solar panels',6);
+  assert.deepEqual(hits(parts),['solar','panels']);
+  assert.ok(text(parts).startsWith('… '));
+  assert.ok(text(parts).includes('a few options, solar panels'));
+  assert.ok(!text(parts).includes('Bla bla bla bla bla bla bla.'));
+});
 test('highlights match ranking normalization and whole words without interpreting markup',()=>{
   assert.deepEqual(hits(searchExcerpt('Café CAFE cafeteria <script>café</script>','cafe')),['Café','CAFE','café']);
   assert.deepEqual(hits(searchExcerpt('Debt and debt-free choices.','what about DEBT?')),['Debt','debt']);
