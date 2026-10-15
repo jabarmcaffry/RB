@@ -58,6 +58,45 @@ test('saved content influences interests and dislike lowers the particular post'
   d.saves.reader=['first'];assert.ok(personalizedFeed(d,now).findIndex(p=>p.id==='related')<personalizedFeed(d,now).findIndex(p=>p.id==='late'));
   d.saves.reader=[];d.dislikes={first:['reader']};assert.equal(personalizedFeed(d,now)[0].id,'late');
 });
+test('For You gently favors the content length a person likes and engages with',()=>{
+  const d=fixture();d.settings={reader:{personalizeInterests:false}};
+  d.posts=[
+    {id:'source-short',author:'maya',text:'Short post.',topic:'',created:now},
+    {id:'b-short',author:'sam',text:'A compact reflection.',topic:'',created:now},
+    {id:'a-long',author:'eli',text:'A long reflection. '.repeat(90),topic:'',created:now},
+  ];
+  d.likes['source-short']=['reader'];
+  let feed=personalizedFeed(d,now);
+  assert.ok(feed.findIndex(post=>post.id==='b-short')<feed.findIndex(post=>post.id==='a-long'));
+  d.likes={};
+  d.replies=[{id:'long-reply',post:'a-long',author:'reader',text:'Useful perspective.',created:now}];
+  feed=personalizedFeed(d,now);
+  assert.ok(feed.findIndex(post=>post.id==='a-long')<feed.findIndex(post=>post.id==='b-short'));
+  d.replies=[];
+  d.engagement=[
+    {post:'source-short',viewer:'person:reader',context:'feed',kind:'impression',at:now},
+    {post:'source-short',viewer:'person:reader',context:'feed',kind:'click',at:now},
+  ];
+  feed=personalizedFeed(d,now);
+  assert.ok(feed.findIndex(post=>post.id==='b-short')<feed.findIndex(post=>post.id==='a-long'));
+  assert.equal(feed.length,3);
+});
+test('For You learns text and media combinations without removing other formats',()=>{
+  const d=fixture();d.settings={reader:{personalizeInterests:false}};
+  const image={id:'image',name:'photo.jpg',kind:'image' as const};
+  const video={id:'video',name:'clip.mp4',kind:'video' as const};
+  d.posts=[
+    {id:'source',author:'maya',text:'A short post with a photo.',topic:'',created:now,attachment:image},
+    {id:'preferred',author:'sam',text:'Another short post with a photo.',topic:'',created:now,attachment:{...image,id:'photo-2'}},
+    {id:'text',author:'eli',text:'Just a short text post.',topic:'',created:now},
+    {id:'video',author:'jordan',text:'A short video post.',topic:'',created:now,attachment:video},
+  ];
+  d.likes.source=['reader'];
+  const feed=personalizedFeed(d,now);
+  assert.ok(feed.findIndex(post=>post.id==='preferred')<feed.findIndex(post=>post.id==='text'));
+  assert.ok(feed.some(post=>post.id==='text'));
+  assert.ok(feed.some(post=>post.id==='video'));
+});
 test('engagement retention, persistence validation, migration and deletion cleanup',()=>{
   const d=fixture();d.preferences={reader:'following'};d.dislikes={first:['reader']};
   d.engagement=[{post:'first',viewer:'person:reader',context:'feed',kind:'share',at:now-100*86400000}];
@@ -92,6 +131,21 @@ test('feed reading and sharing infer interests and followed endorsements surface
   assert.ok(personalizedFeed(d,now).findIndex(p=>p.id==='late')<before);
   d.follows.reader=[];d.likes={};d.posts.find(p=>p.id==='related')!.text='woodworking workshop repair';d=recordEngagement(d,{post:'first',viewer:'person:reader',context:'share',kind:'share',at:now});
   assert.ok(personalizedFeed(d,now).findIndex(p=>p.id==='related')<personalizedFeed(d,now).findIndex(p=>p.id==='late'));
+});
+test('replies and opening posts also teach For You topic interests',()=>{
+  const d=fixture();d.posts=[
+    {...d.posts[0],text:'woodworking workshop repair'},
+    {...d.posts[1],text:'conference photography'},
+    {id:'related',author:'eli',text:'woodworking workshop repair',topic:'',created:now},
+  ];
+  d.replies=[{id:'reply',post:'first',author:'reader',text:'I have tried this.',created:now}];
+  assert.ok(personalizedFeed(d,now).findIndex(post=>post.id==='related')<personalizedFeed(d,now).findIndex(post=>post.id==='late'));
+  d.replies=[];
+  d.engagement=[
+    {post:'first',viewer:'person:reader',context:'feed',kind:'impression',at:now},
+    {post:'first',viewer:'person:reader',context:'feed',kind:'click',at:now},
+  ];
+  assert.ok(personalizedFeed(d,now).findIndex(post=>post.id==='related')<personalizedFeed(d,now).findIndex(post=>post.id==='late'));
 });
 
 test('reading threshold adapts to length, caps long text and accounts for quoted media',()=>{

@@ -1,4 +1,4 @@
-import {searchMultiplier,searchContext} from './ranking';
+import {personalizedFeed,searchMultiplier,searchContext} from './ranking';
 import type { Data, Post, PostGroup } from './model';
 
 const words = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
@@ -49,17 +49,55 @@ export function searchPosts(data: Data, query: string, index = buildSearchIndex(
   }).sort((a, b) => b.coverage - a.coverage || b.score - a.score || b.post.created - a.post.created || a.post.id.localeCompare(b.post.id)).map(result => result.post);
 }
 
-const discoveryStop = new Set(['that','this','these','those','they','them','their','there','here','have','has','had','been','being','were','will','would','could','should','when','where','which','who','what','some','any','every','other','another','else','just','really','quite','still','more','most','less','much','many','very','also','only','than','then','from','into','over','under','through','while','after','before','because','without','with','about','even','ever','never','always','almost','already','finally','actually','genuinely','something','anything','everything','nothing','someone','anyone','everyone','people','things','thing','think','thought','know','want','wanted','wish','like','good','better','best','made','make','making','take','taking','took','getting','started','starting','going','went','come','comes','sounds','feel','felt','look','looked','tell','told','asked','trying','tried','help','helps','helped','part','kind','last','first','years','year','days','day','time','back']);
+type SurpriseQuestion={text:string;authors:Set<string>;posts:Post[];postIds:Set<string>};
+function surpriseQuestions(data:Data,currentQuery=''):SurpriseQuestion[]{
+  const blocked = data.current ? data.blocks[data.current] || [] : [];
+  const current = words(currentQuery).join(' ');
+  const questions=new Map<string,SurpriseQuestion>();
+  for(const post of data.posts){
+    if(blocked.includes(post.author))continue;
+    for(const raw of post.text.match(/[^?\n]{8,240}\?/gu)||[]){
+      const boundary=Math.max(raw.lastIndexOf('.'),raw.lastIndexOf('!'));
+      const text=raw.slice(boundary+1).trim().replace(/^["'“‘(\s]+|["'”’)\s]+$/gu,'');
+      const key=words(text).join(' ');
+      if(terms(text).length<3||!key||key===current)continue;
+      const candidate=questions.get(key)||{text,authors:new Set<string>(),posts:[],postIds:new Set<string>()};
+      candidate.authors.add(post.author);
+      if(!candidate.postIds.has(post.id)){candidate.posts.push(post);candidate.postIds.add(post.id);}
+      questions.set(key,candidate);
+    }
+  }
+  return [...questions.values()];
+}
 
 export function surpriseCandidates(data: Data, currentQuery = '') {
-  const blocked = data.current ? data.blocks[data.current] || [] : [];
-  const visible = data.posts.filter(post => !blocked.includes(post.author));
-  const candidates = [...new Set(visible.flatMap(post => terms(post.text)))];
-  const descriptive = candidates.filter(term => term.length >= 4 && !discoveryStop.has(term) && /\p{L}/u.test(term));
-  const choices = descriptive.length ? descriptive : candidates;
-  const current = words(currentQuery).join(' ');
-  const alternatives = choices.filter(term => term !== current);
-  return alternatives.length ? alternatives : choices;
+  return surpriseQuestions(data,currentQuery).map(question=>question.text);
+}
+
+export function chooseSurpriseCandidate(data:Data,candidates:string[],random=Math.random,now=Date.now()):string|undefined{
+  if(!candidates.length)return;
+  const questionByKey=new Map(surpriseQuestions(data).map(question=>[words(question.text).join(' '),question]));
+  const ranked=personalizedFeed(data,now);
+  const rankById=new Map(ranked.map((post,index)=>[post.id,index]));
+  const maxRank=Math.max(1,ranked.length-1);
+  const weighted=candidates.map(text=>{
+    const question=questionByKey.get(words(text).join(' '));
+    const sources=question?.posts||[];
+    const authors=question?.authors.size||0;
+    const freshness=Math.max(0,...sources.map(post=>Math.pow(2,-Math.max(0,now-post.created)/(7*86_400_000))));
+    const supporters=new Set<string>();
+    for(const post of sources){
+      for(const user of data.likes[post.id]||[])if(user!==post.author)supporters.add(user);
+      for(const reply of data.replies)if(reply.post===post.id&&reply.author!==post.author)supporters.add(reply.author);
+      for(const repost of data.reposts||[])if(repost.post===post.id&&repost.user!==post.author)supporters.add(repost.user);
+    }
+    const bestRank=Math.min(maxRank,...sources.map(post=>rankById.get(post.id)??maxRank));
+    const personalization=1+.35*(1-bestRank/maxRank);
+    return {text,weight:(1+.15*Math.min(3,Math.max(0,authors-1))+.08*Math.min(1,supporters.size/8)+.06*freshness)*personalization};
+  });
+  const total=weighted.reduce((sum,item)=>sum+item.weight,0);
+  let target=Math.min(1-Number.EPSILON,Math.max(0,random()))*total;
+  return weighted.find(item=>(target-=item.weight)<0)?.text||weighted.at(-1)?.text;
 }
 
 export function searchPreviewTarget(groups:PostGroup[],query:string):PostGroup|undefined{

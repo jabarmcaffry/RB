@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { buildSearchIndex, searchPreviewGroups, searchPreviewTarget, surpriseCandidates } from './search';
+import { buildSearchIndex, chooseSurpriseCandidate, searchPreviewGroups, searchPreviewTarget, surpriseCandidates } from './search';
 import { routeHref, readRoute } from './navigation';
 import assert from 'node:assert/strict';
 import { normalizeDraft, postGroups, previewGroups, blocksSummary, attachmentsOf, migrateReposts, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
@@ -143,13 +143,25 @@ test('ranking prioritizes query coverage and useful relevance over recency and r
   assert.deepEqual(searchPosts(d,'orbital orbital').map(p=>p.id),searchPosts(d,'orbital').map(p=>p.id));
 });
 
-test('surprise searches body words, includes new content and excludes blocked content and the current query',()=>{
+test('surprise candidates are questions from visible posts and deduplicate repeated authors',()=>{
   const d=structuredClone(seed);d.current='local';d.blocks.local=['alex'];
-  d.posts=[{id:'new',author:'sam',text:'Orbital gardening',topic:'Old category',created:2},{id:'blocked',author:'alex',text:'Volcano',topic:'Education',created:1}];
-  assert.deepEqual(surpriseCandidates(d),['orbital','gardening']);
-  assert.deepEqual(surpriseCandidates(d,'ORBITAL'),['gardening']);
-  for(const query of surpriseCandidates(d))assert.ok(searchPosts(d,query).length>0);
+  const question='What small habit made your mornings better?';
+  d.posts=[{id:'new',author:'sam',text:question,topic:'Old category',created:2},{id:'repeat',author:'sam',text:`${question} ${question}`,topic:'',created:2},{id:'other',author:'eli',text:question,topic:'',created:2},{id:'blocked',author:'alex',text:'What is your favorite volcano?',topic:'Education',created:1}];
+  const choices=surpriseCandidates(d);
+  assert.deepEqual(choices,[question]);
+  assert.deepEqual(surpriseCandidates(d,question),[]);
+  assert.equal(searchPosts(d,choices[0]).length,3);
+  assert.equal(chooseSurpriseCandidate(d,choices,()=>.5),question);
   d.posts=[];assert.deepEqual(surpriseCandidates(d),[]);
+});
+test('surprise weighting favors questions shared by distinct authors',()=>{
+  const d=structuredClone(seed);d.posts=[
+    {id:'solo',author:'maya',text:'What should I cook this weekend?',topic:'',created:100},
+    {id:'shared-a',author:'sam',text:'Where can I find a quiet reading spot?',topic:'',created:100},
+    {id:'shared-b',author:'eli',text:'Where can I find a quiet reading spot?',topic:'',created:100},
+  ];
+  const choices=surpriseCandidates(d);
+  assert.equal(chooseSurpriseCandidate(d,choices,()=>.5,100),'Where can I find a quiet reading spot?');
 });
 
 test('new post URLs use the known author before the post state commits',()=>{

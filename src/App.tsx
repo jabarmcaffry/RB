@@ -11,7 +11,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type F
 import { ArrowLeft, ArrowRight, Bell, BarChart3, TrendingUp, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, ImagePlus, Flag, Heart, ThumbsUp, ThumbsDown, Share2, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, SlidersHorizontal, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, guestViewerId, searchPosts, seed, STORAGE_KEY, toggle, uid, type Data, type Person, type Post, type Reply } from './model';
 
-import { buildSearchIndex, searchPreviewGroups, searchPreviewTarget, surpriseCandidates } from './search';
+import { buildSearchIndex, chooseSurpriseCandidate, searchPreviewGroups, searchPreviewTarget, surpriseCandidates } from './search';
 import { routeHref as resolveRoute, readRoute as parseRoute, defaultTab, type Route } from './navigation';
 type Modal = {kind:'account'|'editProfile'|'about'|'privacy'|'guidelines'|'report'|'delete'|'edit'|'reset'|'repost'|'deleteProfile'|'boost'; id?:string; type?:'post'|'reply'} | null;
 const relative=(n:number)=>{const h=Math.max(0,Math.floor((Date.now()-n)/3600000));return h<1?'Just now':h<24?`${h}h ago`:`${Math.floor(h/24)}d ago`;};
@@ -361,7 +361,8 @@ export default function App() {
   const [draftBlocks,setDraftBlocks]=useState<DraftBlock[]>(()=>[{id:uid(),type:'text',text:postBody}]);
   const caretRef=useRef<{id:string;pos:number}|null>(null);
   const [focusBlock,setFocusBlock]=useState<string|null>(null);
-  const [replyDraft,setReplyDraft]=useDraft(`rebur.reply-draft.${route.page==='post'?route.value:'none'}`);
+  const [repliesPostId,setRepliesPostId]=useState<string|null>(null);
+  const [replyDraft,setReplyDraft]=useDraft(`rebur.reply-draft.${route.page==='post'?route.value:repliesPostId||'none'}`);
   const [replyParent,setReplyParent]=useState<string|undefined>();
   const [repliesOpen,setRepliesOpen]=useState(false);
   const [replyNav,setReplyNav]=useState<{stack:string[];depth:number}>({stack:[],depth:0});
@@ -384,6 +385,7 @@ export default function App() {
   const results=useMemo(()=>searchPosts(latestData.current,route.value,searchIndex),[routerLocation.key,data.current,route.value,searchIndex,data.likes,data.dislikes,data.saves,data.blocks,data.reposts,data.replies,data.settings]);
   const profile=data.people.find(p=>p.username===route.value.toLowerCase().replace(/^@/,''));
   const post=data.posts.find(p=>p.id===route.value);
+  const repliesPost=repliesPostId?data.posts.find(p=>p.id===repliesPostId):route.page==='post'?post:undefined;
   const robots=indexingDirective(data,route.page==='profile'?profile?.id:route.page==='post'?post?.author:undefined);
   const [guestViewer]=useState(guestViewerId);
   const viewer=data.current?`person:${data.current}`:guestViewer;
@@ -428,7 +430,7 @@ export default function App() {
     if(current!==canonical)void navigate(canonical,{replace:true,state:routerLocation.state});
   },[routerLocation,data.posts,data.people,navigate]);
   useEffect(()=>{
-    setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setMenu(null);setNotificationsOpen(false);
+    setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);setMenu(null);setNotificationsOpen(false);
     resetReplyNav();setFeedSearchOpen(false);window.scrollTo(0,0);
   },[routerLocation.key]);
   useEffect(()=>{setQuery(route.page==='search'?route.value:'');},[route.page,route.value]);
@@ -448,14 +450,14 @@ export default function App() {
     const target=routeHref({page,value,username});
     const entry=page==='post'&&trackClick?noteClick(value):undefined;
     if(`${routerLocation.pathname}${routerLocation.search}${routerLocation.hash}`!==target)void navigate(target,{state:{reburCanGoBack:true,entry}});
-    setMenu(null);setNotificationsOpen(false);setComposing(false);setReplyParent(undefined);setRepliesOpen(false);
+    setMenu(null);setNotificationsOpen(false);setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);
     resetReplyNav();setFeedSearchOpen(false);window.scrollTo(0,0);
   };
   const back=()=>{if(window.history.state?.idx>0)void navigate(-1);else go(defaultTab(data));};
   const setHomepage=(value:string)=>{if(!me||(value!=='home'&&value!=='for-you'))return;setData(d=>({...d,preferences:{...d.preferences,[me.id]:value}}));};
   const needAccount=()=>{if(me)return true;setModal({kind:'account'});return false;};
   const search=(e?:FormEvent,text=query)=>{e?.preventDefault();if(text.trim())go('search',text.trim());};
-  const surprise=()=>{const choices=surpriseCandidates(data,query);const choice=choices[Math.floor(Math.random()*choices.length)];if(choice)go('search',choice);else setToast('No posts yet. Start one with a search.');};
+  const surprise=()=>{const choices=surpriseCandidates(data,query);const choice=chooseSurpriseCandidate(data,choices);if(choice)go('search',choice);else setToast('No questions to explore yet. Start a post with a question.');};
   const like=(id:string)=>{if(!needAccount())return;setData(d=>({...d,likes:toggle(d.likes,id,me!.id)}));};
   const vote=(id:string,direction:'like'|'dislike')=>{if(!needAccount())return;setData(d=>votePost(d,id,me!.id,direction));};
   const share=async(p:Post)=>{
@@ -505,8 +507,9 @@ export default function App() {
     try{['rebur.post-draft','rebur.post-title','rebur.post-body'].forEach(key=>localStorage.removeItem(key));}catch{/* Current draft is already cleared in memory. */}
     go('post',id,me!.username);setToast('Your post is saved on this browser.');
   };
-  useEffect(()=>{if(!repliesOpen)return;const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape'){setRepliesOpen(false);resetReplyNav();}};const prev=document.body.style.overflow;document.body.style.overflow='hidden';window.addEventListener('keydown',onKey);return()=>{document.body.style.overflow=prev;window.removeEventListener('keydown',onKey);};},[repliesOpen]);
-  const sendReply=(e:FormEvent)=>{e.preventDefault();if(!replyDraft.trim()||!post||!needAccount())return;const targetReply=replyParent?data.replies.find(r=>r.id===replyParent&&r.post===post.id):undefined;const root=targetReply?replyThreadRoot(data.replies.filter(r=>r.post===post.id),targetReply.id):undefined;const target=targetReply?.author||post.author;const created=Date.now();setData(d=>({...d,replies:[...d.replies,{id:uid(),post:post.id,author:me!.id,text:replyDraft.trim(),created,parent:targetReply?.id}],notices:target&&target!==me!.id&&getSettings(d,target).notifyReplies?[...d.notices,{id:uid(),user:target,actor:me!.id,post:post.id,text:`${me!.name} replied to your ${root?'reply':'post'}.`,read:false,created}]:d.notices}));setReplyDraft('');setReplyParent(undefined);setToast('Reply added.');};
+  useEffect(()=>{if(!repliesOpen)return;const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape'){setRepliesOpen(false);setRepliesPostId(null);resetReplyNav();}};const prev=document.body.style.overflow;document.body.style.overflow='hidden';window.addEventListener('keydown',onKey);return()=>{document.body.style.overflow=prev;window.removeEventListener('keydown',onKey);};},[repliesOpen]);
+  useEffect(()=>{if(!composing)return;const previousOverflow=document.body.style.overflow,previousOverscroll=document.body.style.overscrollBehavior;document.body.style.overflow='hidden';document.body.style.overscrollBehavior='none';return()=>{document.body.style.overflow=previousOverflow;document.body.style.overscrollBehavior=previousOverscroll;};},[composing]);
+  const sendReply=(e:FormEvent)=>{e.preventDefault();const targetPost=data.posts.find(item=>item.id===(repliesPostId||post?.id));if(!replyDraft.trim()||!targetPost||!needAccount())return;const targetReply=replyParent?data.replies.find(r=>r.id===replyParent&&r.post===targetPost.id):undefined;const root=targetReply?replyThreadRoot(data.replies.filter(r=>r.post===targetPost.id),targetReply.id):undefined;const target=targetReply?.author||targetPost.author;const created=Date.now();setData(d=>({...d,replies:[...d.replies,{id:uid(),post:targetPost.id,author:me!.id,text:replyDraft.trim(),created,parent:targetReply?.id}],notices:target&&target!==me!.id&&getSettings(d,target).notifyReplies?[...d.notices,{id:uid(),user:target,actor:me!.id,post:targetPost.id,text:`${me!.name} replied to your ${root?'reply':'post'}.`,read:false,created}]:d.notices}));setReplyDraft('');setReplyParent(undefined);setToast('Reply added.');};
   const replyThreads=(id:string)=>{
     const replies=data.replies.filter(r=>r.post===id&&!blocked.includes(r.author));
     const threads=new Map<string,{root:Reply;replies:Reply[]}>();
@@ -531,9 +534,10 @@ export default function App() {
     if(!threads.length)return <div className="reply-empty">No replies yet.</div>;
     const preview=threads[Math.abs([...id].reduce((sum,char)=>sum+char.charCodeAt(0),0))%threads.length].root;
     const previewPerson=person(preview.author);
-    return <div className="reply-preview" role="button" tabIndex={0} onClick={()=>setRepliesOpen(true)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setRepliesOpen(true);}}} aria-label="Show all replies"><Avatar person={previewPerson} small/><p>{preview.text}</p></div>;
+    return <div className="reply-preview" role="button" tabIndex={0} onClick={()=>openReplies(id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openReplies(id);}}} aria-label="Show all replies"><Avatar person={previewPerson} small/><p>{preview.text}</p></div>;
   };
-  const closeReplies=()=>{setRepliesOpen(false);resetReplyNav();};
+  const closeReplies=()=>{setRepliesOpen(false);setRepliesPostId(null);setReplyParent(undefined);resetReplyNav();};
+  const openReplies=(id:string)=>{setRepliesPostId(id);setReplyParent(undefined);resetReplyNav();setRepliesOpen(true);};
   const openReply=(replyId:string)=>setReplyNav(n=>({stack:[...n.stack.slice(0,n.depth),replyId],depth:n.depth+1}));
   const backReply=()=>setReplyNav(n=>({...n,depth:Math.max(0,n.depth-1)}));
   const repliesSheet=(p:Post)=>{
@@ -552,7 +556,7 @@ export default function App() {
   const voteButtons=(p:Post)=><span className="post-votes" role="group" aria-label="Post voting">{(['like','dislike'] as const).map(direction=>{const active=!!me&&(direction==='like'?data.likes[p.id]:data.dislikes?.[p.id])?.includes(me.id);const Icon=direction==='like'?ThumbsUp:ThumbsDown;return <button key={direction} className={`vote-button ${active?'active':''}`} title={direction==='like'?'Like':'Dislike'} aria-label={direction==='like'?'Like post':'Dislike post'} aria-pressed={!!active} onClick={()=>vote(p.id,direction)}><Icon size={17} fill={active?'currentColor':'none'}/>{direction==='like'&&<span className="action-count">{compactCount((data.likes[p.id]||[]).length)}</span>}</button>;})}</span>;
   const shareButton=(p:Post)=><button className="post-action" title="Share post" aria-label="Share post" onClick={()=>void share(p)}><Share2 size={17}/><span className="action-label">Share</span></button>;
   const postStats=(p:Post,detail=false)=><div className="post-stats">{viewCount(p)}{p.author===me?.id&&<span className="creator-post-tools"><button aria-label="View post analytics" onClick={()=>go('analytics',p.id)}><BarChart3 size={14}/>Analytics</button><button aria-label="Boost post" onClick={()=>setModal({kind:'boost',id:p.id})}><TrendingUp size={14}/>Boost</button></span>}{p.ai&&!detail&&<span className="ai-label">AI-assisted</span>}</div>;
-  const postActions=(p:Post,detail=false)=><div className={`post-footer ${detail?'detail-footer':''}`}>{postStats(p,detail)}<div className="post-action-row" role="group" aria-label="Post actions">{!detail&&<button className="post-action" title="Reply" aria-label={`${visibleReplies(p.id).length} ${visibleReplies(p.id).length===1?'reply':'replies'}`} onClick={()=>go('post',p.id)}><MessageCircle size={17}/><span className="action-count">{compactCount(visibleReplies(p.id).length)}</span><span className="action-label">{visibleReplies(p.id).length===1?'reply':'replies'}</span></button>}{voteButtons(p)}{repostButton(p)}{shareButton(p)}<button className={`post-action post-save ${isSaved(p.id)?'active':''}`} title={isSaved(p.id)?'Unsave post':'Save post'} aria-label={isSaved(p.id)?'Unsave post':'Save post'} aria-pressed={isSaved(p.id)} onClick={()=>save(p.id)}><Bookmark size={17} fill={isSaved(p.id)?'currentColor':'none'}/><span className="action-label">{isSaved(p.id)?'Saved':'Save'}</span></button></div></div>;
+  const postActions=(p:Post,detail=false)=><div className={`post-footer ${detail?'detail-footer':''}`}>{postStats(p,detail)}<div className="post-action-row" role="group" aria-label="Post actions">{!detail&&<button className="post-action" title="Reply" aria-label={`${visibleReplies(p.id).length} ${visibleReplies(p.id).length===1?'reply':'replies'}`} onClick={()=>openReplies(p.id)}><MessageCircle size={17}/><span className="action-count">{compactCount(visibleReplies(p.id).length)}</span><span className="action-label">{visibleReplies(p.id).length===1?'reply':'replies'}</span></button>}{voteButtons(p)}{repostButton(p)}{shareButton(p)}<button className={`post-action post-save ${isSaved(p.id)?'active':''}`} title={isSaved(p.id)?'Unsave post':'Save post'} aria-label={isSaved(p.id)?'Unsave post':'Save post'} aria-pressed={isSaved(p.id)} onClick={()=>save(p.id)}><Bookmark size={17} fill={isSaved(p.id)?'currentColor':'none'}/><span className="action-label">{isSaved(p.id)?'Saved':'Save'}</span></button></div></div>;
   const postIdentity=(author:string,created:number,small=false,edited?:boolean)=><div className="repost-identity">
     <button className="repost-profile" onClick={()=>go('profile',person(author)?.username||'')} aria-label={`View ${person(author)?.name||'author'} profile`}>
       <Avatar person={person(author)} small={small}/>
@@ -633,6 +637,7 @@ export default function App() {
       {route.page==='settings'&&<SettingsPage data={data} section={route.value||'account'} storageError={storageError} onSection={value=>void navigate(routeHref({page:'settings',value}),{replace:true,state:routerLocation.state})} onBack={back} onUpdate={patch=>setData(d=>updateSettings(d,patch))} onHomepage={setHomepage} onEdit={()=>setModal({kind:'editProfile'})} onJoin={()=>setModal({kind:'account'})} onSwitchProfile={()=>setModal({kind:'account'})} onSignOut={()=>{setData(d=>({...d,current:null}));go('home');setToast('Signed out of your local profile.');}} onUnblock={id=>{if(me)setData(d=>({...d,blocks:toggle(d.blocks,me.id,id)}));}} onExport={()=>{const raw=initial.warning?localStorage.getItem(STORAGE_KEY)||JSON.stringify(data):JSON.stringify(data,null,2);const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='rebur-local-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setToast('Your backup is ready to download.');}} onReset={()=>setModal({kind:'reset'})} onDeleteProfile={()=>setModal({kind:'deleteProfile'})} onMarkRead={()=>{if(me)setData(d=>({...d,notices:d.notices.map(n=>n.user===me.id?{...n,read:true}:n)}));setToast('Notifications marked as read.');}} onInfo={kind=>setModal({kind})}/>}
       {!['home','search','for-you','following','post','profile','saved','settings','analytics'].includes(route.page)&&<div className="narrow-content">{empty('Let’s find a new perspective.','This page doesn’t exist.')}<button className="button secondary centered" onClick={back}>Back</button></div>}
     </main>
+    {route.page!=='post'&&repliesOpen&&repliesPost&&repliesSheet(repliesPost)}
     <footer className="footer"><span>© {new Date().getFullYear()} Rebur</span><button className="local-badge" onClick={()=>go('settings')}><span/>Local preview <span className="footer-dot">·</span> Sample posts</button><nav aria-label="Footer"><button onClick={()=>setModal({kind:'about'})}>About</button><button onClick={()=>setModal({kind:'privacy'})}>Privacy</button><button onClick={()=>setModal({kind:'guidelines'})}>Guidelines</button></nav></footer>
     {toast&&<div className="toast" role="status"><Check size={16}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={15}/></button></div>}
     {composing&&<Dialog close={()=>setComposing(false)}>{composer}</Dialog>}
