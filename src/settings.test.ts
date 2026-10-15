@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seed,loadData,type Data} from './model';
-import {defaultSettings,getSettings,indexingDirective,updateSettings,clearReadingActivity,removeProfile,validSettings} from './settings';
+import {defaultSettings,getSettings,indexingDirective,updateSettings,clearReadingActivity,clearFeedActivity,removeProfile,validSettings} from './settings';
 import {personalizedFeed} from './ranking';
 function fixture():Data{const d=structuredClone(seed);d.people.push({id:'reader',name:'Reader',username:'reader',bio:'',color:'sage'});d.current='reader';return d;}
 test('settings have backward-compatible defaults and isolated guest/profile preferences',()=>{
@@ -31,6 +31,19 @@ test('reading preferences and activity clearing preserve other viewers and expli
  d.likes={};d.engagement=d.engagement.filter(e=>e.kind==='read'&&e.viewer==='person:reader');
  assert.equal(personalizedFeed(d,now)[0].id,'related');
  assert.notEqual(personalizedFeed(updateSettings(d,{useReadingHistory:false}),now)[0].id,'related');
+});
+test('resetting activity-based feed signals clears only the current profile telemetry',()=>{
+ const d=fixture(),now=Date.now();d.engagement=[
+  {post:'read',viewer:'person:reader',context:'feed',kind:'impression',at:now},
+  {post:'read',viewer:'person:reader',context:'feed',kind:'click',at:now},
+  {post:'read',viewer:'person:reader',context:'feed',kind:'read',at:now},
+  {post:'read',viewer:'person:maya',context:'feed',kind:'share',at:now},
+ ];
+ d.likes.read=['reader'];d.saves.reader=['read'];d.follows.reader=['maya'];
+ const cleared=clearFeedActivity(d);
+ assert.deepEqual(cleared.engagement,[d.engagement[3]]);
+ assert.deepEqual(cleared.likes,d.likes);assert.deepEqual(cleared.saves,d.saves);assert.deepEqual(cleared.follows,d.follows);
+ const signedOut={...d,current:null};assert.equal(clearFeedActivity(signedOut),signedOut);
 });
 test('profile deletion removes owned content and interactions while preserving other profiles and quoted posts',()=>{
  const d=fixture(),original=d.posts[0].id;d.posts[0].viewDays={'person:reader':'2026-10-11','person:sam':'2026-10-11'};d.posts.push({id:'owned',author:'reader',text:'My post',topic:'',created:1},{id:'quote',author:'sam',text:'Another perspective',quotedPost:'owned',topic:'',created:2});

@@ -15,6 +15,10 @@ export function clearReadingActivity(data:Data):Data{
   if(!data.current)return data;
   return {...data,engagement:(data.engagement||[]).filter(e=>e.viewer!==`person:${data.current}`||e.kind!=='read')};
 }
+export function clearFeedActivity(data:Data):Data{
+  if(!data.current)return data;
+  return {...data,engagement:(data.engagement||[]).filter(e=>e.viewer!==`person:${data.current}`)};
+}
 export function removeProfile(data:Data,user:string):Data{
   if(!data.people.some(p=>p.id===user&&!p.sample))return data;
   const owned=new Set(data.posts.filter(p=>p.author===user).map(p=>p.id));

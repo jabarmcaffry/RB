@@ -131,7 +131,7 @@ export function personalizedFeed(data:Data,now=Date.now()):Post[]{
     const norm=Math.sqrt(entries.reduce((sum,[,v])=>sum+v*v,0))||1;
     return [p.id,new Map(entries.map(([t,v])=>[t,v/norm]))] as const;
   }));
-  for(const p of posts){
+  if(user&&preferences.personalizeInterests)for(const p of posts){
     let weight=user&&data.likes[p.id]?.includes(user)?2:0;
     // Disagreement with a post is not an instruction to hide its entire topic.
     if(user&&data.saves[user]?.includes(p.id))weight+=3;
@@ -142,10 +142,11 @@ export function personalizedFeed(data:Data,now=Date.now()):Post[]{
       const latest=(data.engagement||[]).filter(e=>e.post===p.id&&e.viewer===viewer&&e.kind===kind&&e.at<=now).reduce((at,e)=>Math.max(at,e.at),0);
       if(latest)weight+=(kind==='share'?2:kind==='read'?1:.75)*decay(latest,now,30);
     }
+    weight=Math.min(5,weight);
     for(const [token,value] of vectors.get(p.id)!)interests.set(token,(interests.get(token)||0)+weight*value);
   }
   const lengthWeights=new Map<string,number>();
-  if(user){
+  if(user&&preferences.personalizeInterests){
     const candidateIds=new Set(posts.map(post=>post.id));
     const addLengthSignal=(id:string,weight:number)=>{
       if(!candidateIds.has(id))return;

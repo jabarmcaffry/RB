@@ -87,6 +87,10 @@ export function MediaSet({attachments,files,dataSaver=false,preview=false}:{atta
   const [mediaReady,setMediaReady]=useState(!attachments?.length);
   const [activeIndex,setActiveIndex]=useState(0);
   const trackRef=useRef<HTMLDivElement>(null);
+  const pointerStart=useRef<{x:number;y:number}|null>(null);
+  const horizontalSwipe=useRef(false);
+  const swipeResetTimer=useRef<number|undefined>(undefined);
+  const resetSwipe=()=>{if(swipeResetTimer.current!==undefined)window.clearTimeout(swipeResetTimer.current);swipeResetTimer.current=window.setTimeout(()=>{pointerStart.current=null;horizontalSwipe.current=false;swipeResetTimer.current=undefined;},500);};
   useEffect(()=>{
     let cancelled=false;
     const ids=attachments?.map(item=>item.id)||[];
@@ -95,9 +99,23 @@ export function MediaSet({attachments,files,dataSaver=false,preview=false}:{atta
     void readMediaMany(ids).then(next=>{if(!cancelled){setBlobs(next);setMediaReady(true);}}).catch(()=>{if(!cancelled){setBlobs({});setMediaReady(true);}});
     return ()=>{cancelled=true;};
   },[attachmentKey]);
+  useEffect(()=>()=>{if(swipeResetTimer.current!==undefined)window.clearTimeout(swipeResetTimer.current);},[]);
   if(!items.length)return null;
   return <div className={`media-set media-carousel ${preview?'media-carousel-preview':''}`} role="region" aria-label={`${items.length} attached ${items.length===1?'media item':'media items'}. Swipe horizontally to view all.`}>
-    <div className="media-carousel-track" ref={trackRef} onScroll={event=>{
+    <div className="media-carousel-track" ref={trackRef} onPointerDown={event=>{
+      if(swipeResetTimer.current!==undefined)window.clearTimeout(swipeResetTimer.current);
+      pointerStart.current={x:event.clientX,y:event.clientY};
+      horizontalSwipe.current=false;
+    }} onPointerMove={event=>{
+      const start=pointerStart.current;
+      if(start&&Math.abs(event.clientX-start.x)>10&&Math.abs(event.clientX-start.x)>Math.abs(event.clientY-start.y)*1.2)horizontalSwipe.current=true;
+    }} onPointerUp={resetSwipe} onPointerCancel={resetSwipe} onClickCapture={event=>{
+      if(horizontalSwipe.current)event.stopPropagation();
+      pointerStart.current=null;
+      horizontalSwipe.current=false;
+      if(swipeResetTimer.current!==undefined)window.clearTimeout(swipeResetTimer.current);
+      swipeResetTimer.current=undefined;
+    }} onScroll={event=>{
       const track=event.currentTarget;
       setActiveIndex(Math.max(0,Math.min(items.length-1,Math.round(track.scrollLeft/Math.max(1,track.clientWidth)))));
     }}>

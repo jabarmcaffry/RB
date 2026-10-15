@@ -59,7 +59,7 @@ test('saved content influences interests and dislike lowers the particular post'
   d.saves.reader=[];d.dislikes={first:['reader']};assert.equal(personalizedFeed(d,now)[0].id,'late');
 });
 test('For You gently favors the content length a person likes and engages with',()=>{
-  const d=fixture();d.settings={reader:{personalizeInterests:false}};
+  const d=fixture();
   d.posts=[
     {id:'source-short',author:'maya',text:'Short post.',topic:'',created:now},
     {id:'b-short',author:'sam',text:'A compact reflection.',topic:'',created:now},
@@ -82,7 +82,7 @@ test('For You gently favors the content length a person likes and engages with',
   assert.equal(feed.length,3);
 });
 test('For You learns text and media combinations without removing other formats',()=>{
-  const d=fixture();d.settings={reader:{personalizeInterests:false}};
+  const d=fixture();
   const image={id:'image',name:'photo.jpg',kind:'image' as const};
   const video={id:'video',name:'clip.mp4',kind:'video' as const};
   d.posts=[
@@ -96,6 +96,9 @@ test('For You learns text and media combinations without removing other formats'
   assert.ok(feed.findIndex(post=>post.id==='preferred')<feed.findIndex(post=>post.id==='text'));
   assert.ok(feed.some(post=>post.id==='text'));
   assert.ok(feed.some(post=>post.id==='video'));
+  const disabled=personalizedFeed({...d,likes:{},settings:{reader:{personalizeInterests:false}}},now);
+  const neutral=personalizedFeed({...d,likes:{}},now);
+  assert.equal(disabled.findIndex(post=>post.id==='preferred')<disabled.findIndex(post=>post.id==='video'),neutral.findIndex(post=>post.id==='preferred')<neutral.findIndex(post=>post.id==='video'));
 });
 test('For You personalization stays per-person while sharing platform-wide ranking signals',()=>{
   const d=fixture();d.people.push({id:'second-reader',username:'second',name:'Second Reader',bio:'',color:'blue'});

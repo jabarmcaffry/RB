@@ -258,7 +258,7 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 
 /* Clean horizontal carousel: one original single-media card per slide. */
 .media-carousel{display:block;width:100%;margin:16px 0 18px;overflow:visible}
-.media-carousel-track{display:flex;flex-wrap:nowrap;align-items:flex-start;gap:0;width:100%;max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:thin;touch-action:pan-x;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.media-carousel-track{display:flex;flex-wrap:nowrap;align-items:flex-start;gap:0;width:100%;max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:thin;touch-action:pan-x pan-y;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .media-carousel-item{display:block;flex:0 0 100%;width:100%;min-width:100%;max-width:100%;margin:0;overflow:visible;scroll-snap-align:start}
 .media-carousel-item .post-media{display:block;width:100%;height:auto;margin:14px 0;border-radius:10px;background:var(--soft,#f8f8f8);overflow:hidden}
 .media-carousel-item .post-media img,.media-carousel-item .post-media video{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
