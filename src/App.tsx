@@ -11,7 +11,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type F
 import { ArrowLeft, ArrowRight, Bell, BarChart3, TrendingUp, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, ImagePlus, Flag, Heart, ThumbsUp, ThumbsDown, Share2, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, SlidersHorizontal, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, guestViewerId, searchPosts, seed, STORAGE_KEY, toggle, uid, type Data, type Person, type Post, type Reply } from './model';
 
-import { buildSearchIndex, surpriseCandidates } from './search';
+import { buildSearchIndex, searchPreviewGroups, surpriseCandidates } from './search';
 import { routeHref as resolveRoute, readRoute as parseRoute, defaultTab, type Route } from './navigation';
 type Modal = {kind:'account'|'editProfile'|'about'|'privacy'|'guidelines'|'report'|'delete'|'edit'|'reset'|'repost'|'deleteProfile'|'boost'; id?:string; type?:'post'|'reply'} | null;
 const relative=(n:number)=>{const h=Math.max(0,Math.floor((Date.now()-n)/3600000));return h<1?'Just now':h<24?`${h}h ago`:`${Math.floor(h/24)}d ago`;};
@@ -269,8 +269,8 @@ function AutoTextarea({value,onChange,onCaret,placeholder,label,autoFocus,maxLen
   return <textarea ref={ref} className="create-post-body result-body" autoFocus={autoFocus} aria-label={label} placeholder={placeholder} value={value} rows={rows} maxLength={maxLength} onChange={e=>{onChange(e.target.value);caret();}} onSelect={caret} onFocus={caret}/>;
 }
 // Feed preview: text is limited to PREVIEW_LINES lines in total, and the preview stops before a second image group.
-function PostPreviewBody({groups,href,onOpen,transform,dataSaver,repost}:{groups:PostGroup[];href:string;onOpen:()=>void;transform:(text:string)=>ReactNode;dataSaver:boolean;repost:boolean}) {
-  const shown=previewGroups(groups);
+function PostPreviewBody({groups,href,onOpen,transform,dataSaver,repost,searchQuery}:{groups:PostGroup[];href:string;onOpen:()=>void;transform:(text:string)=>ReactNode;dataSaver:boolean;repost:boolean;searchQuery?:string}) {
+  const shown=searchQuery?searchPreviewGroups(groups,searchQuery):previewGroups(groups);
   const firstText=useRef<HTMLAnchorElement>(null);
   const [used,setUsed]=useState(PREVIEW_LINES);
   const textCount=shown.filter(group=>group.type==='text').length;
@@ -569,15 +569,15 @@ export default function App() {
     const entry={post:p.id,context:boost?boostContext(boost,listContext):listContext,position:position??rankedPosts.findIndex(item=>item.id===p.id)};
     clickedPlacement.current=entry;setTimeout(()=>{if(clickedPlacement.current===entry)clickedPlacement.current=null;},0);
   };
-  const renderPostCard=(p:Post,boost?:Boost,position?:number)=><article className={`result ${p.quotedPost?'comment-repost':''} ${boost?'sponsored-result':''}`} key={boost?`boost:${boost.id}`:p.id} onKeyDownCapture={()=>capturePlacement(p,boost,position)} onClickCapture={e=>{capturePlacement(p,boost,position);const anchor=(e.target as Element).closest('a');if(anchor&&anchor.getAttribute('href')===routeHref({page:'post',value:p.id}))noteClick(p.id);}} onClick={e=>{const target=e.target as Element;if(target.closest('button,a,input,textarea,select,.clickable-quote'))return;go('post',p.id);}} data-post-id={listContext?p.id:undefined} data-context={listContext?(boost?boostContext(boost,listContext):listContext):undefined} data-position={listContext?(position??rankedPosts.findIndex(item=>item.id===p.id)):undefined} aria-label={p.quotedPost?`Open repost by ${person(p.author)?.name||'author'}`:`Open post by ${person(p.author)?.name||'author'}`}>
+  const renderPostCard=(p:Post,boost?:Boost,position?:number,surface:'feed'|'search'='feed')=><article className={`result ${p.quotedPost?'comment-repost':''} ${boost?'sponsored-result':''}`} key={boost?`boost:${boost.id}`:p.id} onKeyDownCapture={()=>capturePlacement(p,boost,position)} onClickCapture={e=>{capturePlacement(p,boost,position);const anchor=(e.target as Element).closest('a');if(anchor&&anchor.getAttribute('href')===routeHref({page:'post',value:p.id}))noteClick(p.id);}} onClick={e=>{const target=e.target as Element;if(target.closest('button,a,input,textarea,select,.clickable-quote'))return;go('post',p.id);}} data-post-id={listContext?p.id:undefined} data-context={listContext?(boost?boostContext(boost,listContext):listContext):undefined} data-position={listContext?(position??rankedPosts.findIndex(item=>item.id===p.id)):undefined} aria-label={p.quotedPost?`Open repost by ${person(p.author)?.name||'author'}`:`Open post by ${person(p.author)?.name||'author'}`}>
     {boost&&<span className="sponsored-label">Sponsored <span>· Local preview</span></span>}
 
     <div className={p.quotedPost?'comment-repost-header':'result-meta'}>{postIdentity(p.author,p.created,false,p.edited)}{p.author!==me?.id&&followButton(p.author)}</div>
-    <PostPreviewBody groups={postGroups(p)} href={routeHref({page:'post',value:p.id})} onOpen={()=>go('post',p.id)} transform={previewText} dataSaver={preferences.dataSaver} repost={!!p.quotedPost}/> {quotedPost(p)}{postActions(p)}
+    <PostPreviewBody groups={postGroups(p)} href={routeHref({page:'post',value:p.id})} onOpen={()=>go('post',p.id)} transform={previewText} dataSaver={preferences.dataSaver} repost={!!p.quotedPost} searchQuery={surface==='search'?route.value:undefined}/> {quotedPost(p)}{postActions(p)}
   </article>;
   const postCard=(p:Post)=>renderPostCard(p);
   const feedCard=(entry:ReturnType<typeof feedEntries>[number])=>postCard(entry.post);
-  const renderRanked=(posts:Post[],surface:'feed'|'search')=>sponsoredEntries(data,posts,surface,route.value,boostClock).map((entry,position)=>renderPostCard(entry.post,entry.boost,position));
+  const renderRanked=(posts:Post[],surface:'feed'|'search')=>sponsoredEntries(data,posts,surface,route.value,boostClock).map((entry,position)=>renderPostCard(entry.post,entry.boost,position,surface));
   const empty=(title:string,body:string,icon:ReactNode=<MessageCircle size={25}/>)=><div className="empty-state"><span className="empty-icon">{icon}</span><h2>{title}</h2><p>{body}</p></div>;
   const draftTextLength=draftBlocks.reduce((total,block)=>total+(block.type==='text'?block.text.length:0),0);
   const composer=<form className="composer notes-composer create-post-composer" onSubmit={publish}>

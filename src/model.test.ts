@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { buildSearchIndex, surpriseCandidates } from './search';
+import { buildSearchIndex, searchPreviewGroups, surpriseCandidates } from './search';
 import { routeHref, readRoute } from './navigation';
 import assert from 'node:assert/strict';
 import { normalizeDraft, postGroups, previewGroups, blocksSummary, attachmentsOf, migrateReposts, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
@@ -106,6 +106,16 @@ test('new, edited and deleted body text updates the index without topic metadata
   d.posts=[];
   assert.deepEqual(searchPosts(d,'greenhouses',buildSearchIndex(d.posts)),[]);
   assert.deepEqual(searchPosts(d,'???'),[]);
+});
+
+test('search previews select matching text and its adjacent media pairs',()=>{
+  const image=(id:string)=>({type:'media' as const,attachments:[{id,name:`${id}.png`,kind:'image' as const}]});
+  const text=(value:string)=>({type:'text' as const,text:value});
+  const groups=[text('Text A'),image('a'),text('Text B'),image('b'),text('Text C'),image('c'),text('Text D')];
+  assert.deepEqual(searchPreviewGroups(groups,'text c'),[image('b'),text('Text C'),image('c'),text('Text D')]);
+  const leading=[image('a'),text('Text A'),image('b'),text('Text B'),image('c')];
+  assert.deepEqual(searchPreviewGroups(leading,'text a'),[image('a'),text('Text A'),image('b'),text('Text B')]);
+  assert.deepEqual(searchPreviewGroups(leading,'text b'),[image('b'),text('Text B')]);
 });
 
 test('ranking prioritizes query coverage and useful relevance over recency and repetition',()=>{

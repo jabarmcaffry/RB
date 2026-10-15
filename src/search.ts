@@ -1,5 +1,5 @@
 import {searchMultiplier,searchContext} from './ranking';
-import type { Data, Post } from './model';
+import type { Data, Post, PostGroup } from './model';
 
 const words = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 const terms = (text: string) => words(text);
@@ -60,6 +60,26 @@ export function surpriseCandidates(data: Data, currentQuery = '') {
   const current = words(currentQuery).join(' ');
   const alternatives = choices.filter(term => term !== current);
   return alternatives.length ? alternatives : choices;
+}
+
+export function searchPreviewGroups(groups:PostGroup[],query:string):PostGroup[]{
+  const wanted=new Set(terms(query));
+  if(!wanted.size)return groups;
+  let selected=-1,bestCoverage=0,bestMatches=0;
+  for(let index=0;index<groups.length;index++){
+    const group=groups[index];
+    if(group.type!=='text')continue;
+    const matches=terms(group.text).filter(word=>wanted.has(word));
+    const coverage=new Set(matches).size;
+    if(coverage>bestCoverage||(coverage===bestCoverage&&matches.length>bestMatches)){
+      selected=index;bestCoverage=coverage;bestMatches=matches.length;
+    }
+  }
+  if(selected<0)return groups;
+  let start=selected,end=selected+1;
+  if(groups[selected-1]?.type==='media')start--;
+  if(groups[selected+1]?.type==='media'&&groups[selected+2]?.type==='text')end+=2;
+  return groups.slice(start,end);
 }
 
 export type SearchExcerptPart = {text:string;match:boolean};
