@@ -4,7 +4,7 @@ import './styles.css';
 import './navigation.css';
 
 export function links() {
-  return [{ rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }];
+  return [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }];
 }
 
 export function meta() {
