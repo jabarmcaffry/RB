@@ -1,7 +1,7 @@
 import {AnalyticsPage,BoostForm} from './CreatorTools';
 import {createBoost,toggleBoost,sponsoredEntries,boostContext,type Boost} from './boosts';
 import {SettingsPage} from './SettingsPage';
-import {getSettings,updateSettings,removeProfile} from './settings';
+import {getSettings,indexingDirective,updateSettings,removeProfile} from './settings';
 import {personalizedFeed,recordEngagement,votePost,searchContext,readingThresholdMs} from './ranking';
 import {useEngagement,type EntryContext} from './useEngagement';
 import {SearchPreview} from './SearchPreview';
@@ -362,6 +362,7 @@ export default function App() {
   const results=useMemo(()=>searchPosts(latestData.current,route.value,searchIndex),[routerLocation.key,data.current,route.value,searchIndex,data.likes,data.dislikes,data.saves,data.blocks,data.reposts,data.replies,data.settings]);
   const profile=data.people.find(p=>p.username===route.value.toLowerCase().replace(/^@/,''));
   const post=data.posts.find(p=>p.id===route.value);
+  const robots=indexingDirective(data,route.page==='profile'?profile?.id:route.page==='post'?post?.author:undefined);
   const [guestViewer]=useState(guestViewerId);
   const viewer=data.current?`person:${data.current}`:guestViewer;
   const viewedPost=useRef<string|null>(null);
@@ -597,6 +598,7 @@ export default function App() {
     </div>{(route.page==='for-you'||route.page==='following')&&feedSearchOpen&&<div id="feed-search" className="feed-search-form" onKeyDown={e=>{if(e.key==='Escape'){setFeedSearchOpen(false);document.querySelector<HTMLButtonElement>('[aria-controls="feed-search"]')?.focus();}}}>{searchBox(false,true)}</div>}</header>
     {me&&<nav className="primary-tabs" aria-label="Main navigation"><div className="primary-tabs-inner"><button className={route.page==='for-you'?'active':''} aria-current={route.page==='for-you'?'page':undefined} onClick={()=>go('for-you')}>For You</button><button className={route.page==='home'||route.page==='search'?'active':''} aria-current={route.page==='home'||route.page==='search'?'page':undefined} onClick={()=>go('home')}>Search</button></div></nav>}</>}
     {storageError&&<div className="storage-warning" role="alert">{storageError}<button className="link" onClick={()=>go('settings')}>Settings</button></div>}
+    {robots&&<meta name="robots" content={robots}/>}
     <main id="main-content">
       {route.page==='home'&&<section className="home-content"><div className="home-intro"><h1>Good {hour<12?'morning':hour<18?'afternoon':'evening'}{me?`, ${me.name.trim().split(/\s+/)[0]}`:''}.</h1></div><div className="home-search">{searchBox(true)}<div className="search-actions"><button className="button primary" onClick={()=>search()} disabled={!query.trim()}>Search Rebur<ArrowRight size={17}/></button><button className="button secondary" onClick={surprise}><Shuffle size={17}/>Surprise me</button></div></div></section>}
       {route.page==='for-you'&&<div className="content-shell results-layout feed-layout"><section className="results-main">{forYouPosts.length?renderRanked(forYouPosts.map(e=>e.post),'feed'):empty('No posts yet','New posts will show up here.')}</section></div>}

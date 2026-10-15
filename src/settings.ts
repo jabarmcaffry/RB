@@ -1,8 +1,9 @@
 import type {Data} from './model';
-export type UserSettings={theme:'system'|'light'|'dark';readingSize:'normal'|'large';reducedMotion:boolean;personalizeInterests:boolean;useReadingHistory:boolean;notifyReplies:boolean;notifyFollowedPosts:boolean;dataSaver:boolean};
-export const defaultSettings:UserSettings={theme:'system',readingSize:'normal',reducedMotion:false,personalizeInterests:true,useReadingHistory:true,notifyReplies:true,notifyFollowedPosts:true,dataSaver:false};
+export type UserSettings={theme:'system'|'light'|'dark';readingSize:'normal'|'large';reducedMotion:boolean;personalizeInterests:boolean;useReadingHistory:boolean;notifyReplies:boolean;notifyFollowedPosts:boolean;dataSaver:boolean;allowCrawling:boolean};
+export const defaultSettings:UserSettings={theme:'system',readingSize:'normal',reducedMotion:false,personalizeInterests:true,useReadingHistory:true,notifyReplies:true,notifyFollowedPosts:true,dataSaver:false,allowCrawling:true};
 export const settingsKey=(data:Data,user=data.current)=>user||'_guest';
 export const getSettings=(data:Data,user=data.current):UserSettings=>({...defaultSettings,...data.settings?.[settingsKey(data,user)]});
+export const indexingDirective=(data:Data,owner?:string)=>owner&&!getSettings(data,owner).allowCrawling?'noindex, follow':undefined;
 export function validSettings(value:unknown):boolean{
   return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.values(value).every(settings=>!!settings&&typeof settings==='object'&&!Array.isArray(settings)&&Object.entries(settings).every(([key,value])=>key==='theme'?['system','light','dark'].includes(value as string):key==='readingSize'?['normal','large'].includes(value as string):Object.prototype.hasOwnProperty.call(defaultSettings,key)&&typeof value==='boolean'));
 }

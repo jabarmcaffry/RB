@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seed,loadData,type Data} from './model';
-import {defaultSettings,getSettings,updateSettings,clearReadingActivity,removeProfile,validSettings} from './settings';
+import {defaultSettings,getSettings,indexingDirective,updateSettings,clearReadingActivity,removeProfile,validSettings} from './settings';
 import {personalizedFeed} from './ranking';
 function fixture():Data{const d=structuredClone(seed);d.people.push({id:'reader',name:'Reader',username:'reader',bio:'',color:'sage'});d.current='reader';return d;}
 test('settings have backward-compatible defaults and isolated guest/profile preferences',()=>{
  let d=fixture();assert.deepEqual(getSettings(d),defaultSettings);
+ assert.equal(getSettings(d).allowCrawling,true);assert.equal(indexingDirective(d,'reader'),undefined);
  d=updateSettings(d,{theme:'dark',notifyReplies:false});assert.equal(getSettings(d).theme,'dark');assert.equal(getSettings(d,'maya').theme,'system');
  assert.equal(getSettings(d,'reader').notifyReplies,false);
+ d=updateSettings(d,{allowCrawling:false});assert.equal(indexingDirective(d,'reader'),'noindex, follow');assert.equal(indexingDirective(d,'maya'),undefined);
  d=updateSettings({...d,current:null},{readingSize:'large'});assert.equal(getSettings(d).readingSize,'large');assert.equal(getSettings(d,'reader').readingSize,'normal');
  assert.equal(validSettings({reader:{theme:'purple'}}),false);assert.equal(validSettings({reader:{notifyReplies:'yes'}}),false);assert.equal(validSettings({reader:{constructor:true}}),false);
  let stored=JSON.stringify(d);Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>stored}});
