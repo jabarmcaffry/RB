@@ -97,7 +97,8 @@ export function searchExcerpt(body:string,query:string,maxWords=32):SearchExcerp
       }
     }
   }
-  const end=endWord===tokens.length?text.length:tokens[endWord-1].end;
+  let end=endWord===tokens.length?text.length:tokens[endWord-1].end;
+  if(end<text.length&&text[end]==='.')end++;
   const parts:SearchExcerptPart[]=[];
   if(start>0)parts.push({text:'… ',match:false});
   let cursor=start;
@@ -108,6 +109,6 @@ export function searchExcerpt(body:string,query:string,maxWords=32):SearchExcerp
     parts.push({text:text.slice(token.start,token.end),match:true});cursor=token.end;
   }
   if(cursor<end)parts.push({text:text.slice(cursor,end),match:false});
-  if(end<text.length)parts.push({text:' …',match:false});
+  if(end<text.length)parts.push({text:text.slice(0,end).trimEnd().endsWith('.')?'..':' …',match:false});
   return parts;
 }
