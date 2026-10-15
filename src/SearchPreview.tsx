@@ -1,4 +1,5 @@
 import {useLayoutEffect,useRef,useState} from 'react';
+import {PREVIEW_LINES} from './model';
 import {searchExcerpt,type SearchExcerptPart} from './search';
 
 export function SearchPreview({text,query}:{text:string;query:string}){
@@ -21,16 +22,16 @@ export function SearchPreview({text,query}:{text:string;query:string}){
           if(!part.match)return document.createTextNode(part.text);
           const strong=document.createElement('strong');strong.style.fontWeight='600';strong.textContent=part.text;return strong;
         }));
-        return probe.getBoundingClientRect().height<=lineHeight*3+0.5;
+        return probe.getBoundingClientRect().height<=lineHeight*PREVIEW_LINES+0.5;
       };
       try{
-        // Preserve the original opening when a whole matching word already
-        // falls inside its three visible lines; only seek a passage otherwise.
+        // Preserve the original opening when a whole matching word fits; only
+        // seek a passage otherwise.
         const opening=searchExcerpt(text,query,Number.MAX_SAFE_INTEGER);
         measure(opening);
-        const bottom=probe.getBoundingClientRect().top+lineHeight*3+0.5;
+        const bottom=probe.getBoundingClientRect().top+lineHeight*PREVIEW_LINES+0.5;
         const openingMatches=[...probe.querySelectorAll('strong')];
-        if(probe.getBoundingClientRect().height<=lineHeight*3+0.5&&openingMatches.some(match=>[...match.getClientRects()].every(rect=>rect.bottom<=bottom))){
+        if(probe.getBoundingClientRect().height<=lineHeight*PREVIEW_LINES+0.5&&openingMatches.some(match=>[...match.getClientRects()].every(rect=>rect.bottom<=bottom))){
           setParts(opening);return;
         }
         let low=1,high=256,best=searchExcerpt(text,query,1);
