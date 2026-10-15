@@ -1,19 +1,51 @@
 import type {Data} from './model';
-export type UserSettings={theme:'system'|'light'|'dark';readingSize:'normal'|'large';reducedMotion:boolean;personalizeInterests:boolean;useReadingHistory:boolean;notifyReplies:boolean;notifyFollowedPosts:boolean;dataSaver:boolean;allowCrawling:boolean};
-export const defaultSettings:UserSettings={theme:'system',readingSize:'normal',reducedMotion:false,personalizeInterests:true,useReadingHistory:true,notifyReplies:true,notifyFollowedPosts:true,dataSaver:false,allowCrawling:true};
+export type UserSettings={
+  theme:'system'|'light'|'dark';readingSize:'normal'|'large';language:'en'|'es'|'fr';
+  postAudience:'everyone'|'followers';allowReplies:'everyone'|'following'|'mentioned';
+  allowMentions:'everyone'|'following'|'none';allowMessages:'everyone'|'following'|'none';
+  allowTags:'everyone'|'following'|'none';mutedWords:string;
+  reducedMotion:boolean;personalizeInterests:boolean;notifyInApp:boolean;notifyReplies:boolean;
+  notifyLikes:boolean;notifyMentions:boolean;notifyReposts:boolean;notifyFollows:boolean;
+  notifyFollowedPosts:boolean;notifyEmail:boolean;notifyPush:boolean;dataSaver:boolean;
+  autoplayVideos:boolean;hideSensitiveMedia:boolean;translatePosts:boolean;captions:boolean;
+  allowCrawling:boolean;privateAccount:boolean;showActivityStatus:boolean;
+  showProfileInRecommendations:boolean;allowSearchByEmail:boolean;showLikeCounts:boolean;
+  twoFactorAuth:boolean;loginAlerts:boolean;personalizedAds:boolean;searchHistory:boolean;
+  shareAnalytics:boolean;highContrast:boolean;
+};
+export const defaultSettings:UserSettings={
+  theme:'system',readingSize:'normal',language:'en',postAudience:'everyone',allowReplies:'everyone',
+  allowMentions:'everyone',allowMessages:'everyone',allowTags:'everyone',mutedWords:'',
+  reducedMotion:false,personalizeInterests:true,notifyInApp:true,notifyReplies:true,notifyLikes:true,
+  notifyMentions:true,notifyReposts:true,notifyFollows:true,notifyFollowedPosts:true,notifyEmail:true,
+  notifyPush:true,dataSaver:false,autoplayVideos:true,hideSensitiveMedia:false,translatePosts:false,
+  captions:true,allowCrawling:true,privateAccount:false,showActivityStatus:true,
+  showProfileInRecommendations:true,allowSearchByEmail:true,showLikeCounts:true,twoFactorAuth:false,
+  loginAlerts:true,personalizedAds:false,searchHistory:true,shareAnalytics:false,highContrast:false
+};
 export const settingsKey=(data:Data,user=data.current)=>user||'_guest';
-export const getSettings=(data:Data,user=data.current):UserSettings=>({...defaultSettings,...data.settings?.[settingsKey(data,user)]});
+export const getSettings=(data:Data,user=data.current):UserSettings=>{
+  const settings={...defaultSettings,...data.settings?.[settingsKey(data,user)]};
+  delete (settings as UserSettings&{useReadingHistory?:boolean}).useReadingHistory;
+  return settings;
+};
 export const indexingDirective=(data:Data,owner?:string)=>owner&&!getSettings(data,owner).allowCrawling?'noindex, follow':undefined;
 export function validSettings(value:unknown):boolean{
-  return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.values(value).every(settings=>!!settings&&typeof settings==='object'&&!Array.isArray(settings)&&Object.entries(settings).every(([key,value])=>key==='theme'?['system','light','dark'].includes(value as string):key==='readingSize'?['normal','large'].includes(value as string):Object.prototype.hasOwnProperty.call(defaultSettings,key)&&typeof value==='boolean'));
+  return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.values(value).every(settings=>!!settings&&typeof settings==='object'&&!Array.isArray(settings)&&Object.entries(settings).every(([key,value])=>{
+    if(key==='theme')return ['system','light','dark'].includes(value as string);
+    if(key==='readingSize')return ['normal','large'].includes(value as string);
+    if(key==='language')return ['en','es','fr'].includes(value as string);
+    if(key==='postAudience')return ['everyone','followers'].includes(value as string);
+    if(key==='allowReplies')return ['everyone','following','mentioned'].includes(value as string);
+    if(key==='allowMentions'||key==='allowMessages'||key==='allowTags')return ['everyone','following','none'].includes(value as string);
+    if(key==='mutedWords')return typeof value==='string';
+    if(key==='useReadingHistory')return typeof value==='boolean';
+    return Object.prototype.hasOwnProperty.call(defaultSettings,key)&&typeof value==='boolean';
+  }));
 }
 export function updateSettings(data:Data,patch:Partial<UserSettings>):Data{
-  const key=settingsKey(data),settings={...data.settings,[key]:{...data.settings?.[key],...patch}};
+  const key=settingsKey(data),settings={...data.settings,[key]:{...getSettings(data),...patch}};
   return validSettings(settings)?{...data,settings}:data;
-}
-export function clearReadingActivity(data:Data):Data{
-  if(!data.current)return data;
-  return {...data,engagement:(data.engagement||[]).filter(e=>e.viewer!==`person:${data.current}`||e.kind!=='read')};
 }
 export function clearFeedActivity(data:Data):Data{
   if(!data.current)return data;

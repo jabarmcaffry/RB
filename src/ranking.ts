@@ -138,7 +138,6 @@ export function personalizedFeed(data:Data,now=Date.now()):Post[]{
     if(user&&data.reposts?.some(r=>r.user===user&&r.post===p.id))weight+=3;
     if(user&&data.replies.some(reply=>reply.post===p.id&&reply.author===user))weight+=2.5;
     for(const kind of ['click','read','share'] as const){
-      if(kind==='read'&&!preferences.useReadingHistory)continue;
       const latest=(data.engagement||[]).filter(e=>e.post===p.id&&e.viewer===viewer&&e.kind===kind&&e.at<=now).reduce((at,e)=>Math.max(at,e.at),0);
       if(latest)weight+=(kind==='share'?2:kind==='read'?1:.75)*decay(latest,now,30);
     }
@@ -163,7 +162,7 @@ export function personalizedFeed(data:Data,now=Date.now()):Post[]{
       if(event.viewer!==viewer||event.at>now||event.at<now-90*DAY)continue;
       const action=actions.get(event.post)||{click:0,read:0,share:0};
       if(event.kind==='click')action.click=Math.max(action.click,.8*decay(event.at,now,30));
-      if(event.kind==='read'&&preferences.useReadingHistory)action.read=Math.max(action.read,1.4*decay(event.at,now,30));
+      if(event.kind==='read')action.read=Math.max(action.read,1.4*decay(event.at,now,30));
       if(event.kind==='share')action.share=Math.max(action.share,1.5*decay(event.at,now,30));
       actions.set(event.post,action);
     }

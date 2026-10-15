@@ -31,6 +31,6 @@ test('analytics pairs events, excludes creator traffic, separates paid preview a
  assert.equal(postAnalytics(d,p,30,now).rate,null);
  for(const [viewer,context] of [['guest:one','search:repair'],['guest:two','feed'],['guest:three','direct'],['guest:four','boost:b1:feed'],['person:owner','search:repair']])for(const kind of ['impression','click','read'] as const)d.engagement.push({post:p.id,viewer,context,kind,at:now,position:3});
  d.engagement.push({post:p.id,viewer:'guest:orphan',context:'feed',kind:'click',at:now},{post:p.id,viewer:'guest:old',context:'feed',kind:'impression',at:now-40*86400000});
- const stats=postAnalytics(d,p,30,now);assert.equal(stats.views,10);assert.equal(stats.impressions,3);assert.equal(stats.opens,4);assert.equal(stats.rate,1);assert.equal(stats.reads,4);assert.equal(stats.likes,2);assert.equal(stats.saves,1);assert.equal(stats.replies,1);assert.equal(stats.queries[0].query,'repair');
+ const stats=postAnalytics(d,p,30,now);assert.equal(stats.views,10);assert.equal(stats.impressions,3);assert.equal(stats.opens,4);assert.equal(stats.resultClicks,3);assert.equal(stats.rate,1);assert.equal(stats.reads,4);assert.equal(stats.likes,2);assert.equal(stats.saves,1);assert.equal(stats.replies,1);assert.equal(stats.queries[0].query,'repair');
  assert.equal(postAnalytics(d,p,30,now,'b1').impressions,1);assert.equal(postAnalytics(d,p,null,now).impressions,4);
 });

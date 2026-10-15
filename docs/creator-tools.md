@@ -4,11 +4,11 @@
 
 Authors can open `/analytics/<post-id>` from Analytics beside their own post's views or its options menu. Other authors and guests see an unavailable page with no analytics. This is a UI ownership guard in the local prototype; a future API must enforce authenticated ownership independently.
 
-Available metrics: public view count, result impressions, tracked opens, unique tracked readers, click-through rate, qualified reads, likes/dislikes, replies, participants, saves, reposts, and tracked shares. Traffic has 7-day, 30-day and all-retained filters. Views and current votes/replies/saves/reposts are lifetime/current counters, not historical snapshots.
+Available metrics: public view count, result impressions, clicks, people who clicked, click-through rate, likes/dislikes, replies, participants, saves, reposts, and tracked shares. Traffic has 7-day, 30-day and all-retained filters. Views and current votes/replies/saves/reposts are lifetime/current counters, not historical snapshots.
 
-Click/read events are paired to an impression with the same viewer, context and UTC day; duplicates and orphan feedback do not inflate results. Creator traffic is excluded from recorded traffic, while the public view counter remains unchanged. Direct opens are not result impressions and are excluded from CTR. No impressions means unavailable CTR, not a fabricated zero percent. Search query aggregates, traffic-source breakdowns and a seven-day tracked daily visitor chart are included. Data retention remains the existing bounded event log, so historical data can be incomplete.
+Clicks are paired to impressions from the same viewer, context and UTC day; duplicates and orphan activity do not inflate results. Creator traffic is excluded from recorded traffic, while the public view counter remains unchanged. Direct clicks are not result impressions and are excluded from CTR. No impressions means unavailable CTR, not a fabricated zero percent. Search query aggregates, traffic-source breakdowns and a seven-day tracked daily visitor chart are included. Data retention remains the existing bounded event log, so historical data can be incomplete.
 
-Qualified reads are a proxy, not measured reading completion or average dwell time. Shared links include successful copy/share actions, not confirmed recipient views. No demographic, purchase conversion, revenue, or delivered-share metrics are fabricated.
+Clicks are paired to a matching impression for traffic and click-through reporting. Shared links include successful copy/share actions, not confirmed recipient views. No demographic, purchase conversion, revenue, or delivered-share metrics are fabricated.
 
 ## Boost flow
 
@@ -18,7 +18,7 @@ Saved previews appear in the author's analytics with $0 charged, preview impress
 
 Reader-facing placements are visibly marked **Sponsored · Local preview**. At most two preview placements are inserted after three and eleven available entries. The promoted post appears once in the list. Remaining organic results retain their relative order; purchase budget is never added to the organic relevance score. A search preview must already be eligible in the organic query candidate set, and must match configured topic words if provided. Blocked authors, personally disliked promoted posts and expired/paused previews are not eligible.
 
-Impressions, clicks and qualified reading from a preview use `boost:<campaign-id>:<surface-context>`, keeping preview traffic out of the organic query/feed CTR signal. Current rendered placement positions are retained for both ordinary and sponsored cards. Analytics separates preview traffic from Search, For You and Direct sources. The preview is local to the browser, and neither guarantees reach nor buys delivery.
+Impressions and clicks from a preview use `boost:<campaign-id>:<surface-context>`, keeping preview traffic out of the organic query/feed CTR signal. Current rendered placement positions are retained for both ordinary and sponsored cards. Analytics separates preview traffic from Search, For You and Direct sources. The preview is local to the browser, and neither guarantees reach nor buys delivery.
 
 ## Payment integration later
 
