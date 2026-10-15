@@ -34,11 +34,13 @@ test('excerpts backfill at the end and balance context around middle matches',()
   assert.ok(start.startsWith('college after0'));assert.ok(start.includes('after10'));
   const middle=text(searchExcerpt(prefix+' college '+suffix,'college',12));
   assert.ok(middle.includes('before44'));assert.ok(middle.includes('after4'));
-  assert.ok(middle.startsWith('… '));assert.ok(middle.endsWith(' …'));
+  assert.ok(middle.startsWith('… '));assert.ok(middle.endsWith('...'));
 });
 test('excerpts attach continuation dots to a final period',()=>{
   assert.equal(text(searchExcerpt('Relevant. More content follows.','relevant',1)),'Relevant...');
-  assert.equal(text(searchExcerpt('Relevant, more content follows.','relevant',1)),'Relevant …');
+  assert.equal(text(searchExcerpt('Relevant.\n\nMore content follows.','relevant',1)),'Relevant...');
+  assert.equal(text(searchExcerpt('Relevant\n\nMore content follows.','relevant',1)),'Relevant...');
+  assert.equal(text(searchExcerpt('Relevant, more content follows.','relevant',1)),'Relevant,...');
 });
 test('excerpts trim irrelevant opening lines and begin at relevant line boundaries',()=>{
   const original=[

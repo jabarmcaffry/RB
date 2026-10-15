@@ -30,7 +30,7 @@ export function SearchPreview({text,query}:{text:string;query:string}){
         measure(opening);
         const bottom=probe.getBoundingClientRect().top+lineHeight*3+0.5;
         const openingMatches=[...probe.querySelectorAll('strong')];
-        if(openingMatches.some(match=>[...match.getClientRects()].every(rect=>rect.bottom<=bottom))){
+        if(probe.getBoundingClientRect().height<=lineHeight*3+0.5&&openingMatches.some(match=>[...match.getClientRects()].every(rect=>rect.bottom<=bottom))){
           setParts(opening);return;
         }
         let low=1,high=256,best=searchExcerpt(text,query,1);
