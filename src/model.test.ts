@@ -10,6 +10,11 @@ test('search finds words anywhere in conversation bodies',()=>{
   assert.equal(searchPosts(seed,'quantum zebras').length,0);
   assert.equal(searchPosts(seed,'   ').length,0);
 });
+test('search indexes and matches common words',()=>{
+  const d=structuredClone(seed);
+  d.posts=[{...seed.posts[0],id:'common-word',text:'What matters is how you begin.'}];
+  assert.deepEqual(searchPosts(d,'what').map(post=>post.id),['common-word']);
+});
 test('blocked authors are excluded without follower-based ranking',()=>{
   const d=structuredClone(seed);d.current='local';d.blocks.local=['alex'];
   assert.ok(!searchPosts(d,'college').some(p=>p.author==='alex'));

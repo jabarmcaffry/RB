@@ -2,8 +2,7 @@ import {searchMultiplier,searchContext} from './ranking';
 import type { Data, Post } from './model';
 
 const words = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
-const stop = new Set(['a','an','the','is','it','for','of','to','in','and','or','i','me','my','do','does','how','what','why','are','was','you','your','with','can','about']);
-const terms = (text: string) => words(text).filter(word => !stop.has(word));
+const terms = (text: string) => words(text);
 
 export function buildSearchIndex(posts: Post[]) {
   const documents = new Map<string, { post: Post; length: number; phrase: string }>();

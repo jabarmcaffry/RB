@@ -19,6 +19,7 @@ test('excerpts prefer a passage covering more of the query',()=>{
 test('highlights match ranking normalization and whole words without interpreting markup',()=>{
   assert.deepEqual(hits(searchExcerpt('Café CAFE cafeteria <script>café</script>','cafe')),['Café','CAFE','café']);
   assert.deepEqual(hits(searchExcerpt('Debt and debt-free choices.','what about DEBT?')),['Debt','debt']);
+  assert.deepEqual(hits(searchExcerpt('What matters is how you begin.','what how')),['What','how']);
   assert.equal(text(searchExcerpt('One\n\nparagraph.','missing')),'One\n\nparagraph.');
   assert.equal(text(searchExcerpt('One\t two\nparagraph.','missing')),'One two\nparagraph.');
   assert.equal(text(searchExcerpt('Short college debt.','college debt')),'Short college debt.');
