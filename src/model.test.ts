@@ -163,6 +163,24 @@ test('surprise weighting favors questions shared by distinct authors',()=>{
   const choices=surpriseCandidates(d);
   assert.equal(chooseSurpriseCandidate(d,choices,()=>.5,100),'Where can I find a quiet reading spot?');
 });
+test('Surprise Me gives a small author-balanced preference to questions near the top or middle',()=>{
+  const d=structuredClone(seed),questions=[
+    'What should I cook this weekend?',
+    'Where can I find a quiet reading spot?',
+    'Which small project should I try next?',
+  ];
+  const padding='A little more context from this post helps place its question in the overall conversation. '.repeat(4);
+  d.posts=[
+    {id:'bottom',author:'maya',text:`${padding}${questions[0]}`,topic:'',created:100},
+    {id:'middle',author:'sam',text:`${padding}${questions[1]} ${padding}`,topic:'',created:100},
+    {id:'top',author:'eli',text:`${questions[2]} ${padding}`,topic:'',created:100},
+  ];
+  const choices=surpriseCandidates(d);
+  assert.equal(chooseSurpriseCandidate(d,choices,()=>0,100),questions[0]);
+  assert.equal(chooseSurpriseCandidate(d,choices,()=>.38,100),questions[1]);
+  const reordered=[questions[1],questions[2],questions[0]];
+  assert.equal(chooseSurpriseCandidate(d,reordered,()=>.38,100),questions[2]);
+});
 
 test('new post URLs use the known author before the post state commits',()=>{
   const d=structuredClone(seed);

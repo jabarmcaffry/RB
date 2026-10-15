@@ -97,6 +97,21 @@ test('For You learns text and media combinations without removing other formats'
   assert.ok(feed.some(post=>post.id==='text'));
   assert.ok(feed.some(post=>post.id==='video'));
 });
+test('For You personalization stays per-person while sharing platform-wide ranking signals',()=>{
+  const d=fixture();d.people.push({id:'second-reader',username:'second',name:'Second Reader',bio:'',color:'blue'});
+  d.posts=[
+    {id:'wood-source',author:'maya',text:'woodworking joinery furniture',topic:'',created:now},
+    {id:'wood-related',author:'sam',text:'woodworking joinery furniture ideas',topic:'',created:now},
+    {id:'photo-source',author:'eli',text:'photography portrait camera',topic:'',created:now},
+    {id:'photo-related',author:'jordan',text:'photography portrait camera ideas',topic:'',created:now},
+  ];
+  d.likes['wood-source']=['reader'];
+  d.likes['photo-source']=['second-reader'];
+  const first=personalizedFeed({...d,current:'reader'},now);
+  const second=personalizedFeed({...d,current:'second-reader'},now);
+  assert.ok(first.findIndex(post=>post.id==='wood-related')<first.findIndex(post=>post.id==='photo-related'));
+  assert.ok(second.findIndex(post=>post.id==='photo-related')<second.findIndex(post=>post.id==='wood-related'));
+});
 test('engagement retention, persistence validation, migration and deletion cleanup',()=>{
   const d=fixture();d.preferences={reader:'following'};d.dislikes={first:['reader']};
   d.engagement=[{post:'first',viewer:'person:reader',context:'feed',kind:'share',at:now-100*86400000}];

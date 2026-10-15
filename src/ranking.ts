@@ -190,7 +190,9 @@ export function personalizedFeed(data:Data,now=Date.now()):Post[]{
     const mediaWeight=mediaTotals.get(mediaGroup(post))||0,comboWeight=comboTotals.get(`${lengthGroup(post)}:${mediaGroup(post)}`)||0;
     const mediaPreference=totalLengthWeight?0.1*mediaWeight/totalLengthWeight:0;
     const comboPreference=totalLengthWeight?0.1*comboWeight/totalLengthWeight:0;
-    return {post,score:.3*s.freshness+.35*affinity+(followed.has(post.author)?.25:0)+(connected?.05:0)+(friendEndorsement?.1:0)+quality+lengthPreference+mediaPreference+comboPreference-fatigue-(user&&data.dislikes?.[post.id]?.includes(user)?.7:0),discovery:!followed.has(post.author)&&affinity<=.05&&!(user&&data.dislikes?.[post.id]?.includes(user))};
+    const platformScore=.3*s.freshness+quality;
+    const personalScore=.35*affinity+(followed.has(post.author)?.25:0)+(connected?.05:0)+(friendEndorsement?.1:0)+lengthPreference+mediaPreference+comboPreference-fatigue-(user&&data.dislikes?.[post.id]?.includes(user)?.7:0);
+    return {post,score:platformScore+personalScore,discovery:!followed.has(post.author)&&affinity<=.05&&!(user&&data.dislikes?.[post.id]?.includes(user))};
   }).sort((a,b)=>b.score-a.score||b.post.created-a.post.created||a.post.id.localeCompare(b.post.id));
   const result:Post[]=[];
   while(candidates.length){

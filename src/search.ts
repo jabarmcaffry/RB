@@ -49,21 +49,25 @@ export function searchPosts(data: Data, query: string, index = buildSearchIndex(
   }).sort((a, b) => b.coverage - a.coverage || b.score - a.score || b.post.created - a.post.created || a.post.id.localeCompare(b.post.id)).map(result => result.post);
 }
 
-type SurpriseQuestion={text:string;authors:Set<string>;posts:Post[];postIds:Set<string>};
+type SurpriseQuestion={text:string;authors:Set<string>;posts:Post[];postIds:Set<string>;authorPositions:Map<string,number>};
 function surpriseQuestions(data:Data,currentQuery=''):SurpriseQuestion[]{
   const blocked = data.current ? data.blocks[data.current] || [] : [];
   const current = words(currentQuery).join(' ');
   const questions=new Map<string,SurpriseQuestion>();
   for(const post of data.posts){
     if(blocked.includes(post.author))continue;
-    for(const raw of post.text.match(/[^?\n]{8,240}\?/gu)||[]){
+    for(const match of post.text.matchAll(/[^?\n]{8,240}\?/gu)){
+      const raw=match[0];
       const boundary=Math.max(raw.lastIndexOf('.'),raw.lastIndexOf('!'));
       const text=raw.slice(boundary+1).trim().replace(/^["'“‘(\s]+|["'”’)\s]+$/gu,'');
       const key=words(text).join(' ');
       if(terms(text).length<3||!key||key===current)continue;
-      const candidate=questions.get(key)||{text,authors:new Set<string>(),posts:[],postIds:new Set<string>()};
+      const candidate=questions.get(key)||{text,authors:new Set<string>(),posts:[],postIds:new Set<string>(),authorPositions:new Map<string,number>()};
       candidate.authors.add(post.author);
       if(!candidate.postIds.has(post.id)){candidate.posts.push(post);candidate.postIds.add(post.id);}
+      const position=((match.index||0)+boundary+1)/Math.max(1,post.text.length);
+      const positionWeight=position<=1/3?1.06:position<=2/3?1.03:1;
+      candidate.authorPositions.set(post.author,Math.max(candidate.authorPositions.get(post.author)||0,positionWeight));
       questions.set(key,candidate);
     }
   }
@@ -84,6 +88,9 @@ export function chooseSurpriseCandidate(data:Data,candidates:string[],random=Mat
     const question=questionByKey.get(words(text).join(' '));
     const sources=question?.posts||[];
     const authors=question?.authors.size||0;
+    const positionWeight=question?.authorPositions.size
+      ?[...question.authorPositions.values()].reduce((sum,weight)=>sum+weight,0)/question.authorPositions.size
+      :1;
     const freshness=Math.max(0,...sources.map(post=>Math.pow(2,-Math.max(0,now-post.created)/(7*86_400_000))));
     const supporters=new Set<string>();
     for(const post of sources){
@@ -93,7 +100,7 @@ export function chooseSurpriseCandidate(data:Data,candidates:string[],random=Mat
     }
     const bestRank=Math.min(maxRank,...sources.map(post=>rankById.get(post.id)??maxRank));
     const personalization=1+.35*(1-bestRank/maxRank);
-    return {text,weight:(1+.15*Math.min(3,Math.max(0,authors-1))+.08*Math.min(1,supporters.size/8)+.06*freshness)*personalization};
+    return {text,weight:(1+.15*Math.min(3,Math.max(0,authors-1))+.08*Math.min(1,supporters.size/8)+.06*freshness)*positionWeight*personalization};
   });
   const total=weighted.reduce((sum,item)=>sum+item.weight,0);
   let target=Math.min(1-Number.EPSILON,Math.max(0,random()))*total;
