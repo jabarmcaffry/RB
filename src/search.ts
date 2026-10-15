@@ -77,8 +77,13 @@ export function searchPreviewGroups(groups:PostGroup[],query:string):PostGroup[]
   }
   if(selected<0)return groups;
   let start=selected,end=selected+1;
-  if(groups[selected-1]?.type==='media')start--;
-  if(groups[selected+1]?.type==='media'&&groups[selected+2]?.type==='text')end+=2;
+  if(groups[0].type==='text'){
+    if(groups[groups.length-1].type==='text'){
+      if(groups[selected+1]?.type==='media'&&groups[selected+2]?.type==='text')end+=2;
+      else if(groups[selected-1]?.type==='media'&&groups[selected-2]?.type==='text')start-=2;
+    }else if(groups[selected+1]?.type==='media')end++;
+  }else if(groups[selected-1]?.type==='media')start--;
+  else if(groups[selected+1]?.type==='media')end++;
   return groups.slice(start,end);
 }
 

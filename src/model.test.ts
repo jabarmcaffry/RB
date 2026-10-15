@@ -112,10 +112,21 @@ test('search previews select matching text and its adjacent media pairs',()=>{
   const image=(id:string)=>({type:'media' as const,attachments:[{id,name:`${id}.png`,kind:'image' as const}]});
   const text=(value:string)=>({type:'text' as const,text:value});
   const groups=[text('Text A'),image('a'),text('Text B'),image('b'),text('Text C'),image('c'),text('Text D')];
-  assert.deepEqual(searchPreviewGroups(groups,'text c'),[image('b'),text('Text C'),image('c'),text('Text D')]);
+  assert.deepEqual(searchPreviewGroups(groups,'text c'),[text('Text C'),image('c'),text('Text D')]);
+  assert.deepEqual(searchPreviewGroups(groups,'text b'),[text('Text B'),image('b'),text('Text C')]);
+  const endsWithMedia=[text('Text A'),image('a'),text('Text B'),image('b')];
+  assert.deepEqual(searchPreviewGroups(endsWithMedia,'text b'),[text('Text B'),image('b')]);
   const leading=[image('a'),text('Text A'),image('b'),text('Text B'),image('c')];
-  assert.deepEqual(searchPreviewGroups(leading,'text a'),[image('a'),text('Text A'),image('b'),text('Text B')]);
+  assert.deepEqual(searchPreviewGroups(leading,'text a'),[image('a'),text('Text A')]);
   assert.deepEqual(searchPreviewGroups(leading,'text b'),[image('b'),text('Text B')]);
+  const endsWithText=[image('a'),text('Text A'),image('b'),text('Text B')];
+  assert.deepEqual(searchPreviewGroups(endsWithText,'text b'),[image('b'),text('Text B')]);
+  for(const preview of [
+    searchPreviewGroups(groups,'text c'),
+    searchPreviewGroups(endsWithMedia,'text b'),
+    searchPreviewGroups(leading,'text b'),
+    searchPreviewGroups(endsWithText,'text b'),
+  ])assert.ok(preview.filter(group=>group.type==='media').length<=1);
 });
 
 test('ranking prioritizes query coverage and useful relevance over recency and repetition',()=>{
