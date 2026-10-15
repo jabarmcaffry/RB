@@ -13,7 +13,7 @@ export function SearchPreview({text,query}:{text:string;query:string}){
       if(width<=0)return;
       previousWidth=width;
       const style=getComputedStyle(parent),probe=document.createElement('div');
-      Object.assign(probe.style,{position:'absolute',left:'-100000px',top:'0',visibility:'hidden',width:`${width}px`,font:style.font,lineHeight:style.lineHeight,letterSpacing:style.letterSpacing,overflowWrap:'anywhere',whiteSpace:'normal'});
+      Object.assign(probe.style,{position:'absolute',left:'-100000px',top:'0',visibility:'hidden',width:`${width}px`,font:style.font,lineHeight:style.lineHeight,letterSpacing:style.letterSpacing,overflowWrap:'anywhere',whiteSpace:'pre-wrap'});
       document.body.append(probe);
       const lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.8;
       const measure=(candidate:SearchExcerptPart[])=>{

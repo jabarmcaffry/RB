@@ -35,3 +35,25 @@ test('excerpts backfill at the end and balance context around middle matches',()
   assert.ok(middle.includes('before44'));assert.ok(middle.includes('after4'));
   assert.ok(middle.startsWith('… '));assert.ok(middle.endsWith(' …'));
 });
+test('excerpts trim irrelevant opening lines and begin at relevant line boundaries',()=>{
+  const original=[
+    "I've been working for six months now.",
+    '',
+    'My schedule has been pretty exhausting lately.',
+    '',
+    'I usually spend my weekends playing games.',
+    '',
+    "One thing I've learned is that the best way to save money is to automate your savings.",
+    '',
+    'I transfer money into my savings account as soon as I get paid.',
+    '',
+    'It stops me from spending money I meant to save.',
+  ].join('\n');
+  const preview=text(searchExcerpt(original,'best way to save money'));
+  assert.ok(preview.startsWith('… One thing'));
+  assert.ok(!preview.includes("I've been working"));
+  assert.ok(!preview.includes('pretty exhausting'));
+  assert.ok(!preview.includes('playing games'));
+  assert.ok(preview.includes('\nI transfer money into my savings'));
+  assert.equal(original.startsWith("I've been working"),true);
+});

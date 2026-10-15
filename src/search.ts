@@ -83,13 +83,26 @@ export function searchExcerpt(body:string,query:string,maxWords=32):SearchExcerp
       startWord=start;bestCoverage=coverage;bestHits=matches.length;
     }
   }
-  const start=startWord===0?0:tokens[startWord].start;
   const endWord=Math.min(tokens.length,startWord+windowSize);
+  let start=startWord===0?0:tokens[startWord].start;
+  const firstHit=hits.find(index=>index>=startWord&&index<endWord);
+  if(firstHit!==undefined){
+    const lineStart=text.lastIndexOf('\n',tokens[firstHit].start-1)+1;
+    if(lineStart>0){
+      start=lineStart;
+      while(start>0){
+        const previousEnd=start-1,previousStart=text.lastIndexOf('\n',previousEnd-1)+1;
+        if(!hits.some(index=>tokens[index].start>=previousStart&&tokens[index].start<start))break;
+        start=previousStart;
+      }
+    }
+  }
   const end=endWord===tokens.length?text.length:tokens[endWord-1].end;
   const parts:SearchExcerptPart[]=[];
   if(start>0)parts.push({text:'… ',match:false});
   let cursor=start;
-  for(const token of tokens.slice(startWord,endWord)){
+  const firstToken=tokens.findIndex(token=>token.start>=start);
+  for(const token of tokens.slice(Math.max(0,firstToken),endWord)){
     if(!wanted.has(token.word))continue;
     if(token.start>cursor)parts.push({text:text.slice(cursor,token.start),match:false});
     parts.push({text:text.slice(token.start,token.end),match:true});cursor=token.end;
