@@ -261,7 +261,7 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
   if(!parent)return <div className="reply-empty">This reply is no longer available.</div>;
   return <div ref={viewRef} className="replies-view">{historyRevealed&&!historyLocked&&ancestors.length>0&&<div className="replies-history" ref={historyRef}>{ancestors.map(ancestor=><div className="replies-history-entry" key={ancestor.id}><ReplyArticle reply={ancestor} {...v}/></div>)}</div>}<div className={`replies-pinned ${children.length?'has-children':''}`}><ReplyArticle reply={parent} {...v}/></div>{children.length?<div className="replies-children">{children.map(child=><ReplyEntry key={child.id} reply={child} small {...v}/>)}</div>:<div className="reply-empty">No replies yet.</div>}</div>;
 }
-const MAX_POST_CHARS=5000,MAX_POST_MEDIA=8;
+const MAX_POST_CHARS=2000,MAX_POST_MEDIA=8;
 function AutoTextarea({value,onChange,onCaret,placeholder,label,autoFocus,maxLength,rows=1}:{value:string;onChange:(value:string)=>void;onCaret:(position:number)=>void;placeholder:string;label:string;autoFocus?:boolean;maxLength:number;rows?:number}) {
   const ref=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{const el=ref.current;if(!el)return;el.style.height='auto';el.style.height=`${el.scrollHeight}px`;},[value]);
@@ -295,10 +295,11 @@ function PostPreviewBody({groups,href,onOpen,transform,dataSaver,repost}:{groups
 }
 function EditBlocksForm({texts,hasMedia,onSave}:{texts:string[];hasMedia:boolean;onSave:(texts:string[])=>void}) {
   const [values,setValues]=useState(texts.length?texts:['']);
-  const valid=hasMedia||values.some(value=>value.trim());
+  const textLength=values.reduce((total,value)=>total+value.length,0);
+  const valid=(hasMedia||values.some(value=>value.trim()))&&textLength<=MAX_POST_CHARS;
   return <form className="stack-form notes-composer edit-composer" onSubmit={e=>{e.preventDefault();if(valid)onSave(values.map(value=>value.trim()));}}>
-    {values.map((value,index)=><textarea key={index} aria-label={values.length>1?`Edit text ${index+1} of ${values.length}`:'Edit post'} autoFocus={index===0} value={value} onChange={e=>setValues(current=>current.map((item,position)=>position===index?e.target.value:item))} rows={values.length>1?4:8} maxLength={MAX_POST_CHARS}/>)}
-    <button className="button primary" disabled={!valid}>Save changes</button>
+    {values.map((value,index)=><textarea key={index} aria-label={values.length>1?`Edit text ${index+1} of ${values.length}`:'Edit post'} autoFocus={index===0} value={value} onChange={e=>setValues(current=>current.map((item,position)=>position===index?e.target.value:item))} rows={values.length>1?4:8} maxLength={Math.max(value.length,MAX_POST_CHARS-values.reduce((total,item,position)=>total+(position===index?0:item.length),0))}/>)}
+    <div className="edit-composer-bottom"><small>{textLength.toLocaleString()} / {MAX_POST_CHARS.toLocaleString()}</small><button className="button primary" disabled={!valid}>Save changes</button></div>
   </form>;
 }
 function useDraft(key:string,initialValue='') {
@@ -463,6 +464,7 @@ export default function App() {
     e.preventDefault();
     const hasContent=draftBlocks.some(block=>block.type==='media'||block.text.trim());
     if(publishing||!hasContent||!needAccount())return;
+    if(draftBlocks.reduce((total,block)=>total+(block.type==='text'?block.text.length:0),0)>MAX_POST_CHARS){setToast(`Posts can be up to ${MAX_POST_CHARS.toLocaleString()} characters.`);return;}
     setPublishing(true);
     const saved:Attachment[]=[];
     const blocks:PostBlock[]=[];
@@ -577,13 +579,14 @@ export default function App() {
   const feedCard=(entry:ReturnType<typeof feedEntries>[number])=>postCard(entry.post);
   const renderRanked=(posts:Post[],surface:'feed'|'search')=>sponsoredEntries(data,posts,surface,route.value,boostClock).map((entry,position)=>renderPostCard(entry.post,entry.boost,position));
   const empty=(title:string,body:string,icon:ReactNode=<MessageCircle size={25}/>)=><div className="empty-state"><span className="empty-icon">{icon}</span><h2>{title}</h2><p>{body}</p></div>;
+  const draftTextLength=draftBlocks.reduce((total,block)=>total+(block.type==='text'?block.text.length:0),0);
   const composer=<form className="composer notes-composer create-post-composer" onSubmit={publish}>
     <div className="result-meta"><div className="repost-identity"><span className="repost-profile"><Avatar person={me}/><PersonName person={me}/></span></div></div>
     <div className="composer-blocks">{draftBlocks.map((block,index)=>block.type==='text'
-      ?<div className="composer-text-block" key={block.id}><AutoTextarea value={block.text} label={draftBlocks.length>1?`Post text ${index+1}`:'Post text'} placeholder={draftBlocks.length>1?'Add more text…':'Share a question, thought, or experience…'} autoFocus={focusBlock===block.id||(index===0&&draftBlocks.length===1)} rows={index===0&&draftBlocks.length===1?6:1} maxLength={Math.max(block.text.length,MAX_POST_CHARS-draftBlocks.reduce((total,item)=>total+(item.type==='text'&&item.id!==block.id?item.text.length:0),0))} onCaret={pos=>{caretRef.current={id:block.id,pos};}} onChange={text=>applyDraft(draftBlocks.map(item=>item.id===block.id?{...item,text}:item))}/>{block.keep&&!block.text&&index!==draftBlocks.length-1&&<button type="button" className="icon-button composer-remove-text" aria-label="Remove text box" onClick={()=>applyDraft(draftBlocks.filter(item=>item.id!==block.id))}><X size={14}/></button>}</div>
+      ?<div className="composer-text-block" key={block.id}><AutoTextarea value={block.text} label={draftBlocks.length>1?`Post text ${index+1}`:'Post text'} placeholder={draftBlocks.length>1?'Add more text…':'Share a question, thought, or experience…'} autoFocus={focusBlock===block.id||(index===0&&draftBlocks.length===1)} rows={index===0&&draftBlocks.length===1?6:1} maxLength={Math.max(block.text.length,MAX_POST_CHARS-(draftTextLength-block.text.length))} onCaret={pos=>{caretRef.current={id:block.id,pos};}} onChange={text=>applyDraft(draftBlocks.map(item=>item.id===block.id?{...item,text}:item))}/>{block.keep&&!block.text&&index!==draftBlocks.length-1&&<button type="button" className="icon-button composer-remove-text" aria-label="Remove text box" onClick={()=>applyDraft(draftBlocks.filter(item=>item.id!==block.id))}><X size={14}/></button>}</div>
       :<Fragment key={block.id}>{(index===0||draftBlocks[index-1].type==='media')&&<button type="button" className="composer-add-text" onClick={()=>addDraftText(index)}>Add text</button>}<div className="composer-media-row"><span className="composer-media-thumb"><PostMedia dataSaver={preferences.dataSaver} file={block.file} preview/></span><span className="composer-media-name">{block.file.name}</span><span className="composer-media-controls"><button type="button" className="icon-button" aria-label={`Move ${block.file.name} up`} disabled={publishing||index===0} onClick={()=>moveDraftBlock(index,-1)}><ChevronUp size={16}/></button><button type="button" className="icon-button" aria-label={`Move ${block.file.name} down`} disabled={publishing||!draftBlocks.slice(index+1).some(item=>item.type==='media'||item.text.trim())} onClick={()=>moveDraftBlock(index,1)}><ChevronDown size={16}/></button><button type="button" className="icon-button" aria-label={`Remove ${block.file.name}`} disabled={publishing} onClick={()=>applyDraft(draftBlocks.filter(item=>item.id!==block.id))}><X size={15}/></button></span></div></Fragment>)}</div>
     <div className="composer-toolbar"><div className="composer-options"><input ref={mediaInput} type="file" accept="image/*,video/*" multiple hidden onChange={e=>{const selected=Array.from(e.target.files||[]);e.target.value='';if(!selected.length)return;const supported=selected.filter(isSupportedMediaFile);const accepted=supported.filter(file=>file.size<=100*1024*1024);const messages:string[]=[];if(supported.length!==selected.length)messages.push('Choose image or video files.');if(accepted.length!==supported.length)messages.push('Each file must be under 100 MB.');const room=MAX_POST_MEDIA-draftBlocks.filter(block=>block.type==='media').length;if(accepted.length>room)messages.push('A post can include up to eight photos or videos.');if(messages.length)setToast(messages.join(' '));const take=accepted.slice(0,Math.max(0,room));if(take.length)addDraftMedia(take);}}/><button type="button" className="button secondary small-button" disabled={publishing||draftBlocks.filter(block=>block.type==='media').length>=MAX_POST_MEDIA} onClick={()=>mediaInput.current?.click()}><ImagePlus size={17}/>{draftBlocks.some(block=>block.type==='media')?`Add media (${draftBlocks.filter(block=>block.type==='media').length}/${MAX_POST_MEDIA})`:'Add photos/videos'}</button><label className="checkbox-label"><input type="checkbox" checked={ai} onChange={e=>setAi(e.target.checked)}/>AI-assisted content</label></div>
-    <div className="composer-bottom"><small>{draftBlocks.reduce((total,block)=>total+(block.type==='text'?block.text.length:0),0).toLocaleString()} / 5,000</small><button className="button primary" disabled={publishing||!draftBlocks.some(block=>block.type==='media'||block.text.trim())}>{publishing?'Saving…':'Publish post'}<ArrowRight size={15}/></button></div></div>
+    <div className="composer-bottom"><small>{draftTextLength.toLocaleString()} / {MAX_POST_CHARS.toLocaleString()}</small><button className="button primary" disabled={publishing||draftTextLength>MAX_POST_CHARS||!draftBlocks.some(block=>block.type==='media'||block.text.trim())}>{publishing?'Saving…':'Publish post'}<ArrowRight size={15}/></button></div></div>
   </form>;
   return <div className={`app ${route.page==='home'?'home-app':''} ${route.page==='for-you'||route.page==='following'?'feed-app':''}`}>
     {route.page!=='post'&&<><header className="header"><a className="wordmark" href="/" aria-label="Rebur home" onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(defaultTab(data));}}}><img className="brand-logo" src="/logo.svg" alt="" width={32} height={32}/><span className="brand-name">Rebur</span></a>{route.page!=='home'&&route.page!=='for-you'&&route.page!=='following'&&route.page!=='settings'&&<div className="header-search">{searchBox()}</div>}<div className="header-actions" ref={menuRef}>
@@ -630,10 +633,10 @@ function AccountForm({data,onCreate,onSelect}:{data:Data;onCreate:(p:Person)=>vo
 function ProfileForm({me,onSave}:{me:Person;onSave:(name:string,bio:string)=>void}) {const [name,setName]=useState(me.name);const [bio,setBio]=useState(me.bio);return <form className="stack-form" onSubmit={e=>{e.preventDefault();if(name.trim())onSave(name.trim(),bio.trim());}}><label>Name<input value={name} onChange={e=>setName(e.target.value)} maxLength={50} required/></label><label>Bio<textarea value={bio} onChange={e=>setBio(e.target.value)} maxLength={240} rows={4} placeholder="A little about you…"/><small>{bio.length}/240</small></label><button className="button primary" disabled={!name.trim()}>Save changes</button></form>;}
 function EditForm({text,type,onSave}:{text:string;type:'post'|'reply';onSave:(text:string)=>void}) {
   const [value,setValue]=useState(text);
-  const valid=!!value.trim();
+  const valid=!!value.trim()&&(type!=='post'||value.length<=MAX_POST_CHARS);
   return <form className="stack-form notes-composer edit-composer" onSubmit={e=>{e.preventDefault();if(valid)onSave(value.trim());}}>
-    <textarea aria-label={type==='post'?'Edit post':'Edit reply'} autoFocus value={value} onChange={e=>setValue(e.target.value)} rows={8} maxLength={type==='post'?5000:3000} required/>
-    <button className="button primary" disabled={!valid}>Save changes</button>
+    <textarea aria-label={type==='post'?'Edit post':'Edit reply'} autoFocus value={value} onChange={e=>setValue(e.target.value)} rows={8} maxLength={type==='post'?MAX_POST_CHARS:3000} required/>
+    <div className="edit-composer-bottom">{type==='post'&&<small>{value.length.toLocaleString()} / {MAX_POST_CHARS.toLocaleString()}</small>}<button className="button primary" disabled={!valid}>Save changes</button></div>
   </form>;
 }
 function RepostForm({post,author,reposter,onCancel,onSubmit}:{post:Post;author?:Person;reposter?:Person;onCancel:()=>void;onSubmit:(comment:string)=>void}) {

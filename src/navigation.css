@@ -70,6 +70,8 @@
 .clickable-quote .preview-follow,.clickable-quote .preview-follow:hover{background:#f5f5f5;border:1px solid #d6d6d6;box-shadow:none}
 
 .result .result-body,.result .quoted-post-body{-webkit-line-clamp:6;line-clamp:6;white-space:pre-wrap}
+.result .post-votes{display:contents}
+.result .post-votes .vote-button:before{display:none}
 
 .post-view-count{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);white-space:nowrap}
 
@@ -383,12 +385,12 @@ dialog:has(.create-post-composer){width:min(560px,calc(100% - 32px));max-width:5
 @media(max-width:600px){.replies-sheet{height:82vh;width:100%}}
 
 /* Create post: X-style composer (visual only). */
-dialog:has(.create-post-composer){width:min(640px,calc(100% - 24px));max-width:640px;margin:6vh auto auto;border-radius:16px;overflow:hidden}
+dialog:has(.create-post-composer){width:min(640px,calc(100% - 24px));max-width:640px;max-height:calc(100dvh - 12vh);margin:6vh auto auto;border-radius:16px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
 dialog:has(.create-post-composer) .plain-dialog-close{left:10px;right:auto;top:10px}
 .create-post-composer{padding:56px 18px 12px!important}
 .create-post-composer .result-meta .repost-profile .avatar{width:36px;height:36px;margin:0;border-radius:50%;flex-shrink:0}
 .create-post-composer .create-post-body{font-size:14px;line-height:1.8}
-.create-post-composer .composer-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
+.create-post-composer .composer-toolbar{position:sticky;bottom:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding:10px 0 0;border-top:1px solid var(--border);background:var(--paper)}
 .create-post-composer .composer-options{margin:0;flex:1 1 auto;justify-content:flex-start;gap:6px 14px}
 .create-post-composer .composer-options .button{border:0;background:transparent;color:var(--ink);padding:6px 10px;border-radius:999px;font-weight:500;min-height:34px}
 .create-post-composer .composer-options .button:hover:not(:disabled){background:var(--soft)}
@@ -400,7 +402,9 @@ dialog:has(.create-post-composer) .plain-dialog-close{left:10px;right:auto;top:1
 /* Edit post/reply: simple and clean (visual only). */
 .edit-composer{display:flex;flex-direction:column;gap:12px;padding:0}
 .edit-composer textarea{min-height:160px;padding:4px 0 12px;border:0;border-bottom:1px solid var(--border);font-size:16px;line-height:1.5;resize:none}
-.edit-composer .button{align-self:flex-end;border-radius:999px;padding:8px 20px}
+.edit-composer-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.edit-composer-bottom small{color:var(--muted);font-size:11px}
+.edit-composer .button{margin-left:auto;border-radius:999px;padding:8px 20px}
 
 
 .replies-sheet-body .reply{border:0;padding:0;margin:0}
