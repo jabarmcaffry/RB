@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { buildSearchIndex, searchPreviewGroups, surpriseCandidates } from './search';
+import { buildSearchIndex, searchPreviewGroups, searchPreviewTarget, surpriseCandidates } from './search';
 import { routeHref, readRoute } from './navigation';
 import assert from 'node:assert/strict';
 import { normalizeDraft, postGroups, previewGroups, blocksSummary, attachmentsOf, migrateReposts, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
@@ -112,6 +112,7 @@ test('search previews select matching text and its adjacent media pairs',()=>{
   const image=(id:string)=>({type:'media' as const,attachments:[{id,name:`${id}.png`,kind:'image' as const}]});
   const text=(value:string)=>({type:'text' as const,text:value});
   const groups=[text('Text A'),image('a'),text('Text B'),image('b'),text('Text C'),image('c'),text('Text D')];
+  assert.equal(searchPreviewTarget(groups,'text c'),groups[4]);
   assert.deepEqual(searchPreviewGroups(groups,'text c'),[text('Text C'),image('c'),text('Text D')]);
   assert.deepEqual(searchPreviewGroups(groups,'text b'),[text('Text B'),image('b'),text('Text C')]);
   const endsWithMedia=[text('Text A'),image('a'),text('Text B'),image('b')];

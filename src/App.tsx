@@ -11,7 +11,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type F
 import { ArrowLeft, ArrowRight, Bell, BarChart3, TrendingUp, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, ImagePlus, Flag, Heart, ThumbsUp, ThumbsDown, Share2, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, SlidersHorizontal, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, guestViewerId, searchPosts, seed, STORAGE_KEY, toggle, uid, type Data, type Person, type Post, type Reply } from './model';
 
-import { buildSearchIndex, searchPreviewGroups, surpriseCandidates } from './search';
+import { buildSearchIndex, searchPreviewGroups, searchPreviewTarget, surpriseCandidates } from './search';
 import { routeHref as resolveRoute, readRoute as parseRoute, defaultTab, type Route } from './navigation';
 type Modal = {kind:'account'|'editProfile'|'about'|'privacy'|'guidelines'|'report'|'delete'|'edit'|'reset'|'repost'|'deleteProfile'|'boost'; id?:string; type?:'post'|'reply'} | null;
 const relative=(n:number)=>{const h=Math.max(0,Math.floor((Date.now()-n)/3600000));return h<1?'Just now':h<24?`${h}h ago`:`${Math.floor(h/24)}d ago`;};
@@ -271,26 +271,48 @@ function AutoTextarea({value,onChange,onCaret,placeholder,label,autoFocus,maxLen
 // Feed preview: text is limited to PREVIEW_LINES lines in total, and the preview stops before a second image group.
 function PostPreviewBody({groups,href,onOpen,transform,dataSaver,repost,searchQuery}:{groups:PostGroup[];href:string;onOpen:()=>void;transform:(text:string)=>ReactNode;dataSaver:boolean;repost:boolean;searchQuery?:string}) {
   const shown=searchQuery?searchPreviewGroups(groups,searchQuery):previewGroups(groups);
+  const searchTarget=searchQuery?searchPreviewTarget(shown,searchQuery):undefined;
   const firstText=useRef<HTMLAnchorElement>(null);
+  const secondText=useRef<HTMLAnchorElement>(null);
   const [used,setUsed]=useState(PREVIEW_LINES);
+  const [trimmedSearchLead,setTrimmedSearchLead]=useState('');
   const textCount=shown.filter(group=>group.type==='text').length;
   const key=shown.map(group=>group.type==='text'?group.text:group.attachments.map(item=>item.id).join(',')).join('|');
+  const searchKey=`${key}\0${searchQuery||''}`;
+  const trimSearchLead=!!searchQuery&&trimmedSearchLead===searchKey;
   useLayoutEffect(()=>{
     const el=firstText.current;
     if(textCount<2||!el)return;
-    const measure=()=>{const style=getComputedStyle(el);const lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.8;setUsed(Math.min(PREVIEW_LINES,Math.max(1,Math.round(el.clientHeight/lineHeight))));};
+    const measure=()=>{
+      const style=getComputedStyle(el),lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.8;
+      const lines=Math.min(PREVIEW_LINES,Math.max(1,Math.round(el.clientHeight/lineHeight)));
+      setUsed(lines);
+      if(!searchQuery||!searchTarget)return;
+      if(shown.find(group=>group.type==='text')===searchTarget){setTrimmedSearchLead('');return;}
+      const currentSearchKey=`${key}\0${searchQuery}`;
+      if(PREVIEW_LINES-lines<=0){setTrimmedSearchLead(currentSearchKey);return;}
+      const next=secondText.current;
+      if(!next)return;
+      const bounds=next.getBoundingClientRect();
+      const matches=[...next.querySelectorAll('.search-match')];
+      const matchedTextVisible=matches.length>0&&matches.every(match=>{
+        const rects=[...match.getClientRects()];
+        return rects.length>0&&rects.every(rect=>rect.top>=bounds.top-0.5&&rect.bottom<=bounds.bottom+0.5);
+      });
+      setTrimmedSearchLead(matchedTextVisible?'':currentSearchKey);
+    };
     measure();
     const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(measure):null;
     observer?.observe(el);
     return()=>observer?.disconnect();
-  },[key,textCount]);
+  },[key,textCount,used,searchQuery]);
   let textIndex=0;
-  return <>{shown.map((group,index)=>{
+  return <>{(trimSearchLead?shown.slice(1):shown).map((group,index)=>{
     if(group.type==='media')return <MediaSet key={`media-${index}`} dataSaver={dataSaver} attachments={group.attachments} preview/>;
     const order=textIndex++;
     const lines=order===0?PREVIEW_LINES:Math.max(0,PREVIEW_LINES-used);
     if(lines===0)return null;
-    return <a key={`text-${index}`} ref={order===0?firstText:undefined} className={repost?'result-body repost-comment':'result-body'} style={{WebkitLineClamp:lines,lineClamp:lines}} href={href} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onOpen();}}}>{transform(group.text)}</a>;
+    return <a key={`text-${index}`} ref={order===0?firstText:order===1?secondText:undefined} className={repost?'result-body repost-comment':'result-body'} style={{WebkitLineClamp:lines,lineClamp:lines}} href={href} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onOpen();}}}>{transform(group.text)}</a>;
   })}</>;
 }
 function EditBlocksForm({texts,hasMedia,onSave}:{texts:string[];hasMedia:boolean;onSave:(texts:string[])=>void}) {

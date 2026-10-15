@@ -62,9 +62,9 @@ export function surpriseCandidates(data: Data, currentQuery = '') {
   return alternatives.length ? alternatives : choices;
 }
 
-export function searchPreviewGroups(groups:PostGroup[],query:string):PostGroup[]{
+export function searchPreviewTarget(groups:PostGroup[],query:string):PostGroup|undefined{
   const wanted=new Set(terms(query));
-  if(!wanted.size)return groups;
+  if(!wanted.size)return;
   let selected=-1,bestCoverage=0,bestMatches=0;
   for(let index=0;index<groups.length;index++){
     const group=groups[index];
@@ -75,7 +75,13 @@ export function searchPreviewGroups(groups:PostGroup[],query:string):PostGroup[]
       selected=index;bestCoverage=coverage;bestMatches=matches.length;
     }
   }
-  if(selected<0)return groups;
+  return groups[selected]?.type==='text'?groups[selected]:undefined;
+}
+
+export function searchPreviewGroups(groups:PostGroup[],query:string):PostGroup[]{
+  const target=searchPreviewTarget(groups,query);
+  if(!target)return groups;
+  const selected=groups.indexOf(target);
   let start=selected,end=selected+1;
   if(groups[0].type==='text'){
     if(groups[groups.length-1].type==='text'){
