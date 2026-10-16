@@ -28,3 +28,9 @@ test('post URLs use p and reject the retired post paths', () => {
   assert.equal(at('/', '#post/example').page, 'not-found');
   assert.deepEqual(at('/@maya'), { page: 'profile', value: 'maya' });
 });
+
+test('admin URLs are not part of the public product routes',()=>{
+  const at=(pathname:string)=>readRoute(seed,{pathname,search:'',hash:''});
+  assert.deepEqual(at('/admin'),{page:'not-found',value:''});
+  assert.deepEqual(at('/admin/queue'),{page:'not-found',value:'queue'});
+});

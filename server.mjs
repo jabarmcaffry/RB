@@ -1,27 +1,68 @@
 import { createServer } from 'node:http';
+import { Readable } from 'node:stream';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import handler from 'serve-handler';
+import { beginLogin, endSession, finishLogin } from './server/admin-auth.mjs';
+import { handleAdminApi } from './server/admin-api.mjs';
+import { handlePublicAuth } from './server/public-auth.mjs';
+import { submitReport } from './server/public-reports.mjs';
+import { completePublicUpload, startPublicUpload } from './server/public-media.mjs';
+import { createPublicPost, listPublicPosts } from './server/public-posts.mjs';
+import { handlePublicSocial } from './server/public-social.mjs';
 
 const publicDirectory = fileURLToPath(new URL('./build/client/', import.meta.url));
-if (!existsSync(`${publicDirectory}/index.html`)) {
-  throw new Error('Production build missing. Run npm run build before starting.');
+if (!existsSync(`${publicDirectory}/index.html`)) throw new Error('Production build missing. Run npm run build before starting.');
+const port = Number(process.env.PORT || 3000);
+const adminOrigin = process.env.ADMIN_ORIGIN ? new URL(process.env.ADMIN_ORIGIN).host.toLowerCase() : '';
+const securityHeaders = { 'x-content-type-options':'nosniff', 'referrer-policy':'strict-origin-when-cross-origin', 'x-frame-options':'DENY', 'permissions-policy':'camera=(), microphone=(), geolocation=()', 'content-security-policy':"default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:" };
+const sendError = (response, error) => {
+  const status = Number(error?.status) || 500;
+  if (status >= 500) console.error('Request failed:', error?.code || error?.message || 'internal error');
+  response.writeHead(status, { 'content-type':'application/json; charset=utf-8', 'cache-control':'no-store', 'x-content-type-options':'nosniff' });
+  response.end(JSON.stringify({ error: status >= 500 ? 'Service is temporarily unavailable' : error.message, code: error?.code || 'internal_error' }));
+};
+function requestBody(request,maxBytes=256_000){
+  if(Number(request.headers['content-length']||0)>maxBytes)throw Object.assign(new Error('Request body too large'),{status:413,code:'payload_too_large'});
+  let size=0;return Readable.toWeb(request).pipeThrough(new TransformStream({transform(chunk,controller){size+=chunk.byteLength;if(size>maxBytes)throw Object.assign(new Error('Request body too large'),{status:413,code:'payload_too_large'});controller.enqueue(chunk);}}));
 }
 
-const port = Number(process.env.PORT || 3000);
-const server = createServer((request, response) => {
-  handler(request, response, {
-    public: publicDirectory,
-    cleanUrls: false,
-    directoryListing: false,
-    rewrites: [{ source: '**', destination: '/index.html' }],
-  }).catch(error => {
-    console.error(error);
-    if (!response.headersSent) response.writeHead(500);
+const server = createServer(async (request, response) => {
+  for (const [name,value] of Object.entries(securityHeaders)) response.setHeader(name,value);
+  const requestUrl = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);
+  const isAdmin = !!adminOrigin && String(request.headers.host || '').toLowerCase() === adminOrigin;
+  const publicOrigin=process.env.PUBLIC_APP_ORIGIN?new URL(process.env.PUBLIC_APP_ORIGIN).host.toLowerCase():'';
+  const isPublic=!!publicOrigin&&String(request.headers.host||'').toLowerCase()===publicOrigin;
+  if (requestUrl.pathname.startsWith('/api/')) {
+    try {
+      let result;
+      if (requestUrl.pathname === '/api/health' && request.method === 'GET') result = Response.json({ ok:true });
+      else if (isPublic&&requestUrl.pathname.startsWith('/api/auth/')) result=await handlePublicAuth(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
+      else if (isPublic&&requestUrl.pathname==='/api/reports'&&request.method==='POST') result=await submitReport(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}));
+      else if (isPublic&&['/api/profiles','/api/profile','/api/social'].includes(requestUrl.pathname)||isPublic&&/^\/api\/(profiles|follows|follow-requests|blocks)\//.test(requestUrl.pathname)) result=await handlePublicSocial(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
+      else if (isPublic&&requestUrl.pathname==='/api/posts'&&request.method==='GET') result=await listPublicPosts(new Request(requestUrl,{headers:request.headers}));
+      else if (isPublic&&requestUrl.pathname==='/api/posts'&&request.method==='POST') result=await createPublicPost(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}));
+      else if (isPublic&&requestUrl.pathname==='/api/media/uploads'&&request.method==='POST') result=await startPublicUpload(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,8192),duplex:'half'}));
+      else if (isPublic&&requestUrl.pathname==='/api/media/uploads/complete'&&request.method==='POST') result=await completePublicUpload(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,8192),duplex:'half'}));
+      else if (!isAdmin) result = Response.json({ error:'Not found' }, { status:404, headers:{'cache-control':'no-store'} });
+      else if (requestUrl.pathname === '/api/admin/auth/login' && request.method === 'GET') result = await beginLogin(new Request(requestUrl, { headers:request.headers }));
+      else if (requestUrl.pathname === '/api/admin/auth/callback' && request.method === 'GET') result = await finishLogin(new Request(requestUrl, { headers:request.headers }));
+      else if (requestUrl.pathname === '/api/admin/auth/logout' && request.method === 'POST') result = await endSession(new Request(requestUrl, { headers:request.headers }));
+      else result = await handleAdminApi(new Request(requestUrl, { method:request.method, headers:request.headers, body:['GET','HEAD'].includes(request.method) ? undefined : requestBody(request,32_768), duplex:'half' }), requestUrl);
+      response.statusCode = result.status;
+      for (const [name,value] of result.headers) if(name.toLowerCase()!=='set-cookie')response.setHeader(name,value);
+      if(typeof result.headers.getSetCookie==='function'&&result.headers.getSetCookie().length)response.setHeader('set-cookie',result.headers.getSetCookie());
+      response.end(Buffer.from(await result.arrayBuffer()));
+    } catch (error) { sendError(response,error); }
+    return;
+  }
+  if (!isAdmin && (requestUrl.pathname === '/admin'||requestUrl.pathname.startsWith('/admin/'))) {
+    response.writeHead(302,{location:'https://admin.rebur.co/','cache-control':'no-store'});response.end();return;
+  }
+  handler(request,response,{ public:publicDirectory, cleanUrls:false, directoryListing:false, rewrites:[{source:'**',destination:'/index.html'}] }).catch(error=>{
+    console.error('Static request failed:',error?.message || error);
+    if(!response.headersSent)response.writeHead(500);
     response.end('Internal server error');
   });
 });
-
-server.listen(port, '0.0.0.0', () => {
-  console.log(`Production server listening on port ${port}`);
-});
+server.listen(port,'0.0.0.0',()=>console.log(`Rebur services listening on port ${port}`));

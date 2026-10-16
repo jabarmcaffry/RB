@@ -1,0 +1,35 @@
+import { randomUUID } from 'node:crypto';
+import { database } from './db.mjs';
+import { publicSession, rateLimit } from './public-auth.mjs';
+import { moderateTextAndImages } from './detectors.mjs';
+
+const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function listPublicPosts(request){
+  const limit=Math.min(100,Math.max(1,Number(new URL(request.url).searchParams.get('limit')||50)));
+  let viewer=null;try{viewer=await publicSession(request);}catch{}
+  const rows=await database()`select p.id,p.body text,p.account_id author,a.username,a.display_name name,p.audience,p.ai_assisted ai,p.created_at from public_posts p join user_accounts a on a.id=p.account_id join public_profiles profile on profile.account_id=a.id where p.publication_state='published' and a.status in ('active','warned') and a.email_verified_at is not null and ((not profile.private_account and p.audience='everyone') or (${viewer?.id||null}::uuid is not null and (p.account_id=${viewer?.id||null}::uuid or exists(select 1 from public_follows f where f.requester_id=${viewer?.id||null}::uuid and f.recipient_id=p.account_id)))) and not exists(select 1 from public_blocks b where (${viewer?.id||null}::uuid is not null and ((b.blocker_id=${viewer?.id||null}::uuid and b.blocked_id=p.account_id) or (b.blocker_id=p.account_id and b.blocked_id=${viewer?.id||null}::uuid)))) order by p.published_at desc limit ${limit}`;
+  return json({posts:rows});
+}
+
+export async function createPublicPost(request){
+  const account=await publicSession(request);await rateLimit(request,account.id,30);let data;try{data=await request.json();}catch{throw Object.assign(new Error('Expected a JSON post'),{status:400,code:'invalid_json'});}
+  if(!data||typeof data!=='object'||Array.isArray(data))throw Object.assign(new Error('Expected a JSON post'),{status:400,code:'invalid_json'});
+  const id=String(data.id||randomUUID()),text=String(data.text||'').trim(),audience=data.audience==='followers'||account.post_audience==='followers'?'followers':'everyone';
+  if(!uuid.test(id)||!text||text.length>2000)throw Object.assign(new Error('Post ID or text is invalid'),{status:400,code:'invalid_post'});
+  if(data.attachments?.length)throw Object.assign(new Error('Media posts stay in private quarantine until the required detector workflow is connected.'),{status:409,code:'media_publication_held'});
+  const sql=database(),requestId=randomUUID();
+  const rows=await sql`with post as (insert into public_posts(id,account_id,body,audience,ai_assisted) values (${id},${account.id},${text},${audience},${data.ai===true}) returning id,account_id,body), target as (insert into moderation_text_targets(target_kind,target_id,body) select 'post',id,body from post returning target_id), moderation as (insert into moderation_cases(target_kind,target_id,account_id,source,reason_code,priority,status,publication_state) select 'post',id,account_id,'prepublication','automated_text_check','normal','pending','held' from post returning id,target_id), detector as (insert into detector_runs(case_id,provider,model_version,state,required,result_code,safe_summary) select id,'openai',${process.env.OPENAI_MODERATION_MODEL||'omni-moderation-latest'},'pending',true,'queued','Text safety check pending' from moderation returning id), logged as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) select ${account.id}::text,'post_submitted','public_post',post.id::text,${requestId},'Awaiting required moderation',jsonb_build_object('accountId',post.account_id,'audience',${audience}) from post join target on target.target_id=post.id returning id) select post.id,moderation.id case_id from post join moderation on moderation.target_id=post.id join detector on true join logged on true limit 1`;
+  try{
+    const result=await moderateTextAndImages(text);
+    const state=result.flagged?'flagged':'passed';
+    const updated=await sql`with checked as (update detector_runs set state=${state},model_version=${result.model},category_scores=${JSON.stringify(result.scores)},result_code=${result.flagged?'flagged':'clear'},safe_summary=${result.flagged?'Flagged for trained reviewer decision':'No categories flagged by OpenAI Moderation'},completed_at=now() where case_id=${rows[0].case_id} and provider='openai' and state='pending' returning case_id), published as (update public_posts p set publication_state='published',published_at=now() from checked c join moderation_cases mc on mc.id=c.case_id where p.id=mc.target_id and ${!result.flagged} returning p.id), resolved as (update moderation_cases c set status='resolved',outcome='approved',publication_state='published',reason='Required automated text check completed',resolved_at=now(),updated_at=now() from checked x where c.id=x.case_id and ${!result.flagged} returning c.id), logged as (insert into audit_events(event_type,entity_type,entity_id,request_id,reason,new_value) select ${result.flagged?'post_held_for_review':'post_published'},'public_post',${id},${randomUUID()},${result.flagged?'OpenAI flagged the text for review':'Required OpenAI check passed'},jsonb_build_object('provider',${result.provider},'model',${result.model},'flagged',${result.flagged}) returning id) select (select id from published limit 1) published_id,(select case_id from checked limit 1) case_id`;
+    const published=!!updated[0]?.published_id;
+    return json({post:{id,status:published?'published':'held',caseId:updated[0]?.case_id},message:published?'Post published after its required text check.':'Post is held for reviewer assessment.'},published?201:202);
+  }catch(error){
+    const code=String(error?.code||'detector_failed').replace(/[^a-z0-9_-]/gi,'_').slice(0,80);
+    await sql`with failed as (update detector_runs set state='failed',result_code=${code},safe_summary='Required automated text check unavailable; post remains unpublished',completed_at=now() where case_id=${rows[0].case_id} and provider='openai' and state='pending' returning case_id), logged as (insert into audit_events(event_type,entity_type,entity_id,request_id,reason,new_value) values ('post_moderation_failed','public_post',${id},${randomUUID()},${code},jsonb_build_object('publicationState','held')) returning id) select 1`;
+    return json({post:{id,status:'held',caseId:rows[0].case_id},message:'Post is held because the required moderation check is unavailable.'},202);
+  }
+}

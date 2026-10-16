@@ -22,7 +22,7 @@ export function readRoute(data: Data, location: { pathname: string; search: stri
       if (!parts.length) return { page: 'profile', value: username };
       return parts[0] === 'p' && parts[1] ? { page: 'post', value: parts[1], username } : { page: 'not-found', value: '' };
     }
-    return { page: page === 'following' ? 'for-you' : page === 'p' ? 'post' : page === 'post' ? 'not-found' : page, value: parts.join('/') };
+    return { page: page === 'following' ? 'for-you' : page === 'p' ? 'post' : page === 'post' || page === 'admin' ? 'not-found' : page, value: parts.join('/') };
   } catch {
     return { page: defaultTab(data), value: '' };
   }

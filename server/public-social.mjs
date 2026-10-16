@@ -1,0 +1,70 @@
+import { randomUUID } from 'node:crypto';
+import { database } from './db.mjs';
+import { publicSession, rateLimit } from './public-auth.mjs';
+
+const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
+const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const bad=(message,status=400)=>Object.assign(new Error(message),{status,code:'invalid_input'});
+async function body(request){try{const value=await request.json();if(!value||typeof value!=='object'||Array.isArray(value))throw 0;return value;}catch{throw bad('Expected a JSON object');}}
+function publicProfile(row){return {id:row.id,username:row.username,name:row.display_name,bio:row.bio||'',privateAccount:!!row.private_account,allowCrawling:!!row.allow_crawling,allowReplies:row.allow_replies||'everyone',allowMentions:row.allow_mentions||'everyone',postAudience:row.post_audience||'everyone',followers:Number(row.followers||0),following:Number(row.following||0),posts:Number(row.posts||0)};}
+
+export async function handlePublicSocial(request,url){
+  const path=url.pathname,sql=(strings,...values)=>database()(strings,...values);
+  if(path==='/api/profiles'&&request.method==='GET'){
+    const query=(url.searchParams.get('q')||'').trim().replace(/^@/,'').slice(0,50);if(query.length<2)return json({profiles:[]});
+    const rows=await sql`select a.id,a.username,a.display_name,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select count(*) from public_follows f where f.recipient_id=a.id) followers,(select count(*) from public_follows f where f.requester_id=a.id) following,(select count(*) from public_posts x where x.account_id=a.id and x.publication_state='published') posts from user_accounts a join public_profiles p on p.account_id=a.id where a.status in ('active','warned') and a.email_verified_at is not null and lower(a.username) like ${query.toLowerCase()+'%'} order by a.username limit 20`;
+    return json({profiles:rows.map(publicProfile)});
+  }
+  const match=path.match(/^\/api\/profiles\/([a-zA-Z0-9_.-]{1,50})$/);
+  if(match&&request.method==='GET'){
+    const rows=await sql`select a.id,a.username,a.display_name,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select count(*) from public_follows f where f.recipient_id=a.id) followers,(select count(*) from public_follows f where f.requester_id=a.id) following,(select count(*) from public_posts x where x.account_id=a.id and x.publication_state='published') posts from user_accounts a join public_profiles p on p.account_id=a.id where lower(a.username)=lower(${match[1]}) and a.status in ('active','warned') and a.email_verified_at is not null limit 1`;
+    if(!rows.length)return json({error:'Profile not found'},404);
+    let viewer=null;try{viewer=await publicSession(request);}catch{}
+    const profile=rows[0];let relation={following:false,requested:false,blocked:false};
+    if(viewer){const rel=await sql`select exists(select 1 from public_follows where requester_id=${viewer.id} and recipient_id=${profile.id}) following,exists(select 1 from public_follow_requests where requester_id=${viewer.id} and recipient_id=${profile.id}) requested,exists(select 1 from public_blocks where blocker_id=${viewer.id} and blocked_id=${profile.id}) blocked`;relation=rel[0];}
+    return json({profile:publicProfile(profile),relation,canViewPosts:!profile.private_account||!!relation.following||viewer?.id===profile.id});
+  }
+  if(path==='/api/profile'&&request.method==='PATCH'){
+    const viewer=await publicSession(request);await rateLimit(request,viewer.id,30);const data=await body(request);
+    const name=typeof data.name==='string'?data.name.trim():viewer.display_name,bio=typeof data.bio==='string'?data.bio.trim():'';
+    if(!name||name.length>50||bio.length>240)throw bad('Name or bio is invalid.');
+    const privateAccount=data.privateAccount===true,allowCrawling=data.allowCrawling===true,allowReplies=['everyone','following','mentioned'].includes(data.allowReplies)?data.allowReplies:'everyone',allowMentions=['everyone','following','none'].includes(data.allowMentions)?data.allowMentions:'everyone',postAudience=data.postAudience==='followers'?'followers':'everyone';
+    const rows=await sql`with account as (update user_accounts set display_name=${name},updated_at=now() where id=${viewer.id} returning id), profile as (insert into public_profiles(account_id,bio,private_account,allow_crawling,allow_replies,allow_mentions,post_audience) select id,${bio},${privateAccount},${allowCrawling},${allowReplies},${allowMentions},${postAudience} from account on conflict(account_id) do update set bio=excluded.bio,private_account=excluded.private_account,allow_crawling=excluded.allow_crawling,allow_replies=excluded.allow_replies,allow_mentions=excluded.allow_mentions,post_audience=excluded.post_audience,updated_at=now() returning *) select a.id,a.username,a.display_name,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience from account a join user_accounts u on u.id=a.id join public_profiles p on p.account_id=a.id`;
+    return json({profile:publicProfile(rows[0])});
+  }
+  if(path==='/api/social'&&request.method==='GET'){
+    const viewer=await publicSession(request);const [follows,requests,blocked]=await Promise.all([
+      sql`select f.requester_id,f.recipient_id from public_follows f where f.requester_id=${viewer.id} or f.recipient_id=${viewer.id}`,
+      sql`select r.requester_id,r.recipient_id,r.created_at,a.username,a.display_name,p.bio from public_follow_requests r join user_accounts a on a.id=r.requester_id join public_profiles p on p.account_id=a.id where r.recipient_id=${viewer.id} order by r.created_at`,
+      sql`select blocker_id,blocked_id from public_blocks where blocker_id=${viewer.id} or blocked_id=${viewer.id}`
+    ]);
+    return json({follows:follows.map(row=>({requester:row.requester_id,recipient:row.recipient_id})),requests:requests.map(row=>({requester:row.requester_id,recipient:row.recipient_id,created:Date.parse(row.created_at),person:{id:row.requester_id,username:row.username,name:row.display_name,bio:row.bio||''}})),blocks:blocked.map(row=>({blocker:row.blocker_id,blocked:row.blocked_id}))});
+  }
+  const follow=path.match(/^\/api\/follows\/([0-9a-f-]+)$/i);
+  if(follow&&['POST','DELETE'].includes(request.method)){
+    const viewer=await publicSession(request),recipient=follow[1];if(!idPattern.test(recipient)||recipient===viewer.id)throw bad('Invalid account.');await rateLimit(request,viewer.id,60);
+    if(request.method==='DELETE'){await sql`delete from public_follows where requester_id=${viewer.id} and recipient_id=${recipient}`;await sql`delete from public_follow_requests where requester_id=${viewer.id} and recipient_id=${recipient}`;return json({following:false,requested:false});}
+    const rows=await sql`select a.id,p.private_account,exists(select 1 from public_blocks b where (b.blocker_id=a.id and b.blocked_id=${viewer.id}) or (b.blocker_id=${viewer.id} and b.blocked_id=a.id)) blocked from user_accounts a join public_profiles p on p.account_id=a.id where a.id=${recipient} and a.email_verified_at is not null and a.status in ('active','warned')`;
+    if(!rows.length||rows[0].blocked)return json({error:'Account is unavailable.'},404);
+    if(rows[0].private_account){await sql`insert into public_follow_requests(requester_id,recipient_id) values (${viewer.id},${recipient}) on conflict do nothing`;return json({following:false,requested:true},202);}
+    await sql`insert into public_follows(requester_id,recipient_id) values (${viewer.id},${recipient}) on conflict do nothing`;
+    return json({following:true,requested:false});
+  }
+  const decision=path.match(/^\/api\/follow-requests\/([0-9a-f-]+)$/i);
+  if(decision&&request.method==='POST'){
+    const viewer=await publicSession(request),data=await body(request),requester=decision[1];if(!idPattern.test(requester)||!['approve','decline'].includes(data.action))throw bad('Invalid follow request decision.');
+    if(data.action==='approve'){
+      const rows=await sql`with accepted as (delete from public_follow_requests where requester_id=${requester} and recipient_id=${viewer.id} returning requester_id,recipient_id), followed as (insert into public_follows(requester_id,recipient_id) select requester_id,recipient_id from accepted where not exists(select 1 from public_blocks b where (b.blocker_id=accepted.requester_id and b.blocked_id=accepted.recipient_id) or (b.blocker_id=accepted.recipient_id and b.blocked_id=accepted.requester_id)) on conflict do nothing returning requester_id) select requester_id from followed`;
+      if(!rows.length)return json({error:'Follow request not found or blocked.'},404);
+    }else{const rows=await sql`delete from public_follow_requests where requester_id=${requester} and recipient_id=${viewer.id} returning requester_id`;if(!rows.length)return json({error:'Follow request not found.'},404);}
+    return json({accepted:data.action==='approve'});
+  }
+  const block=path.match(/^\/api\/blocks\/([0-9a-f-]+)$/i);
+  if(block&&['POST','DELETE'].includes(request.method)){
+    const viewer=await publicSession(request),blocked=block[1];if(!idPattern.test(blocked)||blocked===viewer.id)throw bad('Invalid account.');
+    if(request.method==='POST')await sql`with inserted as (insert into public_blocks(blocker_id,blocked_id) values (${viewer.id},${blocked}) on conflict do nothing returning blocker_id), cleanup as (delete from public_follows where (requester_id=${viewer.id} and recipient_id=${blocked}) or (requester_id=${blocked} and recipient_id=${viewer.id})), requests as (delete from public_follow_requests where (requester_id=${viewer.id} and recipient_id=${blocked}) or (requester_id=${blocked} and recipient_id=${viewer.id})) select * from inserted`;
+    else await sql`delete from public_blocks where blocker_id=${viewer.id} and blocked_id=${blocked}`;
+    return json({blocked:request.method==='POST'});
+  }
+  return json({error:'Not found'},404);
+}

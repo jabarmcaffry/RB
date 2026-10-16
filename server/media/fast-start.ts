@@ -1,0 +1,82 @@
+import {open,rename,rm,stat} from 'node:fs/promises';
+import {spawn} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+
+export function fastStartArgs(inputPath:string,outputPath:string):string[]{
+  return ['-nostdin','-hide_banner','-loglevel','error','-y','-i',inputPath,'-map','0','-c','copy','-movflags','+faststart','-f','mp4',outputPath];
+}
+export function fastStartTranscodeArgs(inputPath:string,outputPath:string):string[]{
+  return ['-nostdin','-hide_banner','-loglevel','error','-y','-i',inputPath,'-map','0:v:0','-map','0:a?','-sn','-dn','-c:v','libx264','-preset','veryfast','-crf','23','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart','-f','mp4',outputPath];
+}
+
+function run(binary:string,args:string[],timeoutMs:number):Promise<string>{
+  return new Promise((resolve,reject)=>{
+    const child=spawn(binary,args,{stdio:['ignore','pipe','pipe'],windowsHide:true});
+    let stdout='',stderr='',settled=false;
+    const timer=setTimeout(()=>{child.kill('SIGKILL');finish(new Error(`${binary} timed out`));},timeoutMs);
+    const finish=(error?:Error)=>{if(settled)return;settled=true;clearTimeout(timer);if(error)reject(error);else resolve(stdout);};
+    child.stdout.setEncoding('utf8').on('data',chunk=>{stdout=(stdout+chunk).slice(-16_000);});
+    child.stderr.setEncoding('utf8').on('data',chunk=>{stderr=(stderr+chunk).slice(-8_000);});
+    child.once('error',error=>finish(error));
+    child.once('close',code=>code===0?finish():finish(new Error(`${binary} exited with code ${code}: ${stderr.trim()||'no diagnostic output'}`)));
+  });
+}
+
+export async function hasFastStart(path:string):Promise<boolean>{
+  const file=await open(path,'r');
+  try{
+    const length=(await file.stat()).size;
+    let offset=0,moov=-1,mdat=-1;
+    while(offset+8<=length){
+      const header=Buffer.alloc(16);
+      const {bytesRead}=await file.read(header,0,16,offset);
+      if(bytesRead<8)return false;
+      let size=header.readUInt32BE(0),headerSize=8;
+      const type=header.toString('ascii',4,8);
+      if(size===1){if(bytesRead<16)return false;const large=header.readBigUInt64BE(8);if(large>BigInt(Number.MAX_SAFE_INTEGER))return false;size=Number(large);headerSize=16;}
+      else if(size===0)size=length-offset;
+      if(size<headerSize||offset+size>length)return false;
+      if(type==='moov'&&moov<0)moov=offset;
+      if(type==='mdat'&&mdat<0)mdat=offset;
+      if(moov>=0&&mdat>=0)return moov<mdat;
+      offset+=size;
+    }
+    return moov>=0&&mdat>=0&&moov<mdat;
+  }finally{await file.close();}
+}
+
+async function assertValidMp4(path:string,ffprobePath:string):Promise<void>{
+  const metadata=await run(ffprobePath,['-v','error','-show_entries','format=format_name','-show_entries','stream=codec_type','-of','json',path],30_000);
+  let parsed:{format?:{format_name?:string};streams?:{codec_type?:string}[]};
+  try{parsed=JSON.parse(metadata) as typeof parsed;}catch{throw new Error('ffprobe returned invalid metadata');}
+  if(!parsed.format?.format_name?.split(',').some(format=>format==='mp4'||format==='mov')||!parsed.streams?.some(stream=>stream.codec_type==='video')){
+    throw new Error('Processed output is not a playable MP4 video');
+  }
+  if(!(await hasFastStart(path)))throw new Error('Processed MP4 did not place the MOOV atom before media data');
+}
+
+export async function processVideoFastStart(inputPath:string,outputPath:string,options:{ffmpegPath?:string;ffprobePath?:string;timeoutMs?:number}={}):Promise<{path:string;bytes:number;fastStart:true}>{
+  const ffmpeg=options.ffmpegPath||process.env.FFMPEG_PATH||'ffmpeg';
+  const ffprobe=options.ffprobePath||process.env.FFPROBE_PATH||'ffprobe';
+  const timeoutMs=options.timeoutMs||15*60_000;
+  const temporary=`${outputPath}.${randomUUID()}.partial.mp4`;
+  try{
+    let remuxError:unknown;
+    try{
+      await run(ffmpeg,fastStartArgs(inputPath,temporary),timeoutMs);
+      await assertValidMp4(temporary,ffprobe);
+    }catch(error){remuxError=error;await rm(temporary,{force:true});
+      try{
+        await run(ffmpeg,fastStartTranscodeArgs(inputPath,temporary),timeoutMs);
+        await assertValidMp4(temporary,ffprobe);
+      }catch(transcodeError){
+        throw new Error(`Video remux and fallback transcode both failed. Remux: ${remuxError instanceof Error?remuxError.message:String(remuxError)}; transcode: ${transcodeError instanceof Error?transcodeError.message:String(transcodeError)}`);
+      }
+    }
+    await rename(temporary,outputPath);
+    const output=await stat(outputPath);
+    return {path:outputPath,bytes:output.size,fastStart:true};
+  }finally{
+    await rm(temporary,{force:true}).catch(()=>undefined);
+  }
+}
