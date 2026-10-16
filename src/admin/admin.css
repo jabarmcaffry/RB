@@ -26,3 +26,45 @@
 .admin-modal-backdrop{background:#111111aa}
 .admin-toast{background:#222}
 .admin-shell :focus-visible{outline:3px solid #a1a1a1;outline-offset:3px}
+
+/* The admin workspace follows the platform's selected theme as a single surface. */
+.admin-shell{--admin-ink:#171717;--admin-muted:#686868;--admin-line:#dedede;--admin-paper:#fff;--admin-canvas:#f7f7f7;color:var(--admin-ink);background:var(--admin-canvas);color-scheme:light}
+.admin-shell .admin-sidebar,.admin-shell .admin-topbar{background:var(--admin-paper);color:var(--admin-ink)}
+.admin-shell .admin-heading h1,.admin-shell .admin-topbar strong,.admin-shell .admin-detail-facts strong{color:var(--admin-ink)}
+.admin-shell .admin-panel,.admin-shell .admin-metric,.admin-shell .admin-search,.admin-shell .admin-modal{background:var(--admin-paper);color:var(--admin-ink)}
+.admin-shell .admin-case-row{background:var(--admin-paper);color:var(--admin-ink)}
+.admin-shell .admin-search input,.admin-shell input,.admin-shell textarea,.admin-shell select{background:var(--admin-paper);color:var(--admin-ink)}
+.admin-shell .admin-panel-heading,.admin-shell .admin-list-row,.admin-shell .admin-case-row,.admin-shell .admin-detector,.admin-shell .admin-health-line{border-color:var(--admin-line)}
+.admin-shell .admin-button.secondary,.admin-shell .admin-button.danger{background:var(--admin-paper);color:var(--admin-ink)}
+.admin-shell .admin-auth,.admin-shell .admin-boot,.admin-shell .admin-loading{background:var(--admin-canvas);color:var(--admin-ink)}
+.admin-auth,.admin-boot,.admin-loading{--admin-ink:#171717;--admin-muted:#686868;--admin-line:#dedede;--admin-paper:#fff;--admin-canvas:#f7f7f7;background:var(--admin-canvas);color:var(--admin-ink);color-scheme:light}
+.admin-auth h1,.admin-auth label{color:var(--admin-ink)}
+.admin-login-form label,.admin-login-back{color:#555}
+html[data-theme="dark"] :is(.admin-auth,.admin-boot,.admin-loading){--admin-ink:#f1f1f1;--admin-muted:#a5a5a5;--admin-line:#383838;--admin-paper:#1e1e1e;--admin-canvas:#171717;background:var(--admin-canvas);color:var(--admin-ink);color-scheme:dark}
+html[data-theme="dark"] .admin-auth h1,html[data-theme="dark"] .admin-auth label{color:var(--admin-ink)}
+html[data-theme="dark"] .admin-auth p,html[data-theme="dark"] .admin-auth small,html[data-theme="dark"] .admin-login-back{color:var(--admin-muted)}
+html[data-theme="dark"] .admin-login-form input{background:#262626;border-color:#484848;color:#f1f1f1}
+html[data-theme="dark"] .admin-login-error{background:#402a28;border-color:#69413b;color:#f0ada2}
+html[data-theme="dark"] .admin-shell{--admin-ink:#f1f1f1;--admin-muted:#a5a5a5;--admin-line:#383838;--admin-paper:#1e1e1e;--admin-canvas:#171717;color:var(--admin-ink);color-scheme:dark}
+html[data-theme="dark"] .admin-shell :is(h1,h2,h3,strong,label,.admin-brand,.admin-account,.admin-topbar,.admin-content){color:var(--admin-ink)}
+html[data-theme="dark"] .admin-shell :is(.admin-sidebar,.admin-topbar){background:#171717}
+html[data-theme="dark"] .admin-shell :is(.admin-panel,.admin-metric,.admin-search,.admin-modal,.admin-case-row){background:var(--admin-paper);color:var(--admin-ink)}
+html[data-theme="dark"] .admin-shell :is(.admin-search input,input,textarea,select){background:#262626;border-color:var(--admin-line);color:var(--admin-ink)}
+html[data-theme="dark"] .admin-shell .admin-case-row:hover,html[data-theme="dark"] .admin-shell .admin-case-row.selected,html[data-theme="dark"] .admin-shell .admin-sidebar nav button:hover{background:#292929}
+html[data-theme="dark"] .admin-shell .admin-sidebar nav button{color:#c7c7c7}
+html[data-theme="dark"] .admin-shell .admin-sidebar nav button.active{background:#303030;color:#fff}
+html[data-theme="dark"] .admin-shell :is(.admin-brand small,.admin-account small,.admin-nav-label,.admin-eyebrow,.admin-heading p,.admin-panel-heading p,.admin-empty,.admin-footer,.admin-footer a,.admin-detail-facts span,.admin-list-row small,.admin-case-main small,.admin-detector small,.admin-health-line,.admin-auth p,.admin-auth small,.admin-boot,.admin-loading){color:var(--admin-muted)}
+html[data-theme="dark"] .admin-shell :is(.admin-avatar,.admin-metric>span,.admin-list-icon,.admin-case-symbol){background:#303030;color:#ddd}
+html[data-theme="dark"] .admin-shell :is(.admin-panel-heading,.admin-list-row,.admin-case-row,.admin-detector,.admin-health-line,.admin-footer){border-color:var(--admin-line)}
+html[data-theme="dark"] .admin-shell .admin-button.secondary,html[data-theme="dark"] .admin-shell .admin-button.danger{background:#262626;border-color:#484848;color:#eee}
+html[data-theme="dark"] .admin-shell .admin-status{background:#303030;color:#ddd}
+html[data-theme="dark"] .admin-shell .admin-status.good{background:#263b2f;color:#a7e0bd}
+html[data-theme="dark"] .admin-shell .admin-status.danger{background:#402a28;color:#f0ada2}
+html[data-theme="dark"] .admin-shell .admin-error{background:#402a28;border-color:#69413b;color:#f0ada2}
+html[data-theme="dark"] .admin-shell .admin-restricted-banner{background:#3a3122;color:#f0d394}
+html[data-theme="dark"] .admin-shell .admin-hold-note{background:#332d20;border-color:#62522c;color:#ead291}
+html[data-theme="dark"] .admin-shell .admin-content-preview{background:#252525;border-color:var(--admin-line)}
+html[data-theme="dark"] .admin-shell .admin-content-preview>strong{color:#ddd}
+html[data-theme="dark"] .admin-shell .admin-login-error{color:#f0ada2}
+html[data-theme="dark"] .admin-shell .admin-login-form label,html[data-theme="dark"] .admin-shell .admin-login-back{color:#ddd}
+html[data-theme="dark"] .admin-shell .admin-spinner{border-color:#424242;border-top-color:#eee}
