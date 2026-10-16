@@ -6,7 +6,7 @@ Configure `www.rebur.co` and `admin.rebur.co` as custom domains for the Render N
 
 ## Render environment variable names
 
-Enter these names exactly in the Render service Environment tab. The web service needs `PUBLIC_APP_ORIGIN`, `ADMIN_ORIGIN`, `DATABASE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_OIDC_ISSUER`, `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET`, `ADMIN_SESSION_SIGNING_KEY`, `R2_ENDPOINT_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_QUARANTINE_BUCKET`, `R2_APPROVED_BUCKET`, `OPENAI_API_KEY`, and `OPENAI_MODERATION_MODEL`. Set the two origins to `https://www.rebur.co` and `https://admin.rebur.co`. With the current single R2 bucket, both bucket values are `rebur-media`.
+Enter these names exactly in the Render service Environment tab. The web service needs `PUBLIC_APP_ORIGIN`, `ADMIN_ORIGIN`, `DATABASE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_EMAIL_DOMAIN`, `R2_ENDPOINT_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_QUARANTINE_BUCKET`, `R2_APPROVED_BUCKET`, `OPENAI_API_KEY`, and `OPENAI_MODERATION_MODEL`. Set the two origins to `https://www.rebur.co` and `https://admin.rebur.co`. With the current single R2 bucket, both bucket values are `rebur-media`.
 
 Set the same `DATABASE_URL` and R2 variables on the Render Background Worker. Set `FFMPEG_PATH=ffmpeg` and `FFPROBE_PATH=ffprobe` there if the Docker image defaults are overridden. Use `DATABASE_MIGRATION_URL` only for the migration command/service; do not keep the DDL credential in the web or worker runtime environment. Leave `GOOGLE_CONTENT_SAFETY_CREDENTIALS` and `CSAI_MATCH_ENDPOINT` unset until Google approval and the service contract/credentials are available. Never create `VITE_*` copies of server secrets.
 
@@ -31,12 +31,7 @@ Set secrets in Render’s environment manager. Do not place populated secrets in
 | `ADMIN_ORIGIN` | `https://admin.rebur.co` |
 | `DATABASE_URL` | Neon pooled connection for runtime and worker |
 | `DATABASE_MIGRATION_URL` | Neon direct connection used by the startup migration runner; keep the migration identity limited to this purpose |
-| `ADMIN_OIDC_ISSUER` | Exact issuer URL advertised by the OIDC discovery document |
-| `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET` | Confidential OIDC web client credentials |
-| `ADMIN_OIDC_CLIENT_AUTH_METHOD` | `basic` by default, or `post` if required by the provider |
-| `ADMIN_OIDC_MFA_ACR` | Required ACR claim value when the provider uses ACR for strong authentication |
-| `ADMIN_EMAIL_DOMAIN` | Verified OIDC emails at this domain automatically receive the administrator role; defaults to `rebur.co` |
-| `ADMIN_SESSION_SIGNING_KEY` | Random secret with at least 32 bytes |
+| `ADMIN_EMAIL_DOMAIN` | Allowed email suffix for automatic administrator access; defaults to `rebur.co` |
 | `RESEND_API_KEY` | Resend API key for transactional account messages |
 | `EMAIL_FROM` | Verified Resend sender, such as `Rebur <accounts@rebur.co>` |
 | `SUPPORT_EMAIL` | Monitored support contact used in automated-email notices and replies |
@@ -57,27 +52,17 @@ If using the supplied single R2 bucket `rebur-media`, set both `R2_QUARANTINE_BU
 
 For direct browser uploads with the presigned URL, configure the bucket CORS rule to allow origin `https://www.rebur.co`, method `PUT`, and header `Content-Type`. Expose `ETag` only if the client needs it. Do not enable public bucket access; approved delivery needs a separately designed CDN/signing path.
 
-The account must use a verified sender domain in Resend. Rebur Admin provisions any verified OIDC identity ending in the configured `ADMIN_EMAIL_DOMAIN` (default `rebur.co`) as an administrator. Strong authentication remains required, and the account must be active in the admin principal registry. Add the exact OIDC callback `https://admin.rebur.co/api/admin/auth/callback` to the provider’s allowed redirect URIs. The OIDC provider must return a verified email and a strong-authentication claim (`amr` with an MFA method or the configured `acr`). Company-domain matching does not bypass those checks. To offboard a company administrator, set their `admin_principals.active` flag to false and revoke their sessions; inactive principals cannot sign in.
+Admin sign-in uses an existing verified Rebur email/password account. The address must end in the configured `ADMIN_EMAIL_DOMAIN` (default `rebur.co`), and every admin sign-in requires a six-digit email code sent through Resend. The server provisions the administrator role after code verification. To offboard an administrator, set their `admin_principals.active` flag to false and revoke their sessions; inactive principals cannot sign in.
 
 ## Neon setup
 
 The web server runs `npm run migrate` before accepting requests, which supports Render plans without a Pre-Deploy Command. Set `DATABASE_MIGRATION_URL` to a direct Neon connection on the web service; the migration runner takes an advisory lock and applies checked-in SQL in a transaction, skipping versions already applied. For a paid Pre-Deploy Command or a separate migration job, run `npm run migrate` there and keep the DDL connection out of the web and worker environments. Prefer a separate runtime database role for `DATABASE_URL`, with only the table/sequence access required by the API and worker. Audit records are append-only.
 
-Provision the initial OIDC subject using a reviewed Neon console operation after checking the issuer and immutable subject value:
-
-```sql
-INSERT INTO admin_principals(subject, email)
-VALUES ('https://issuer.example|immutable-oidc-sub', 'admin@rebur.co');
-
-INSERT INTO admin_role_grants(subject, role, granted_by)
-VALUES ('https://issuer.example|immutable-oidc-sub', 'admin', 'bootstrap');
-```
-
 Grant only the roles needed: `moderator`, `restricted_reviewer`, `enforcement`, `auditor`, or `admin`. The admin UI can subsequently grant or revoke roles with an audited reason; the last active administrator grant cannot be revoked through that interface.
 
 ## Implemented server flows
 
-- Admin OIDC authorization-code login uses PKCE S256, state, nonce, verified claims, a same-site HTTP-only cookie, hashed server-side sessions, and Neon role grants.
+- Admin sign-in checks a verified Rebur account password, requires a single-use email code with a 60-second resend interval, checks the company email suffix, and issues an eight-hour HTTP-only session backed by Neon role grants.
 - Public email/password signup, login, logout, email verification, verification resend, and password reset are backed by Neon. New accounts must accept the recorded Terms version. Verification links establish the first session automatically. Optional email two-step sign-in uses one-time six-digit codes with expiry, attempt limits, and a server-enforced 60-second resend interval.
 - Automated account emails identify themselves as unmonitored and direct replies to the support address. For actual reply auto-responses, configure Resend inbound receiving for the sender domain and an `email.received` webhook at `https://www.rebur.co/api/email/inbound`; store the webhook signing secret as `RESEND_INBOUND_WEBHOOK_SECRET`. Duplicate webhook events are ignored.
 - Signed-in users can submit reports. Reports are grouped by target/category and sent to the Neon moderation queue with an audit event. Replies and post/reply likes use Neon; reply text remains held until OpenAI Moderation completes.
@@ -94,4 +79,4 @@ The public platform stores verified profiles, privacy and audience settings, fol
 
 The Child Safety Center supports restricted case registration by existing content ID, assigned workflow/deadline metadata, evidence-preservation state tracking, pending Google/CSAI detector records, restricted queue access auditing, and status transitions. No detector results are simulated. Cases stay held and cannot resolve until required checks and preservation are complete. Google approval, the supported reporting workflow, applicable jurisdiction and deadlines, evidence-retention policy, and authorized reporting procedures are still required before external reporting or evidence handling is operational. The interface accepts identifiers and metadata only; do not enter, upload, or circulate sensitive material.
 
-Neon, R2, OIDC, Resend, custom-domain DNS, and Render services require account-side configuration and credentials. Health reports configuration/connectivity but cannot provision those services. See `.env.example` for the complete variable list.
+Neon, R2, Resend, custom-domain DNS, and Render services require account-side configuration and credentials. Health reports configuration/connectivity but cannot provision those services. See `.env.example` for the complete variable list.
