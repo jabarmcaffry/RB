@@ -5,7 +5,7 @@ import {validEngagement, type Engagement} from './ranking';
 export type Person = { id: string; name: string; username: string; bio: string; color: string; sample?: boolean; followers?:number; followingCount?:number; postCount?:number };
 export type PostBlock = { type: 'text'; text: string } | { type: 'media'; attachment: Attachment };
 export type PostGroup = { type: 'text'; text: string } | { type: 'media'; attachments: Attachment[] };
-export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; serverBacked?: boolean; quotedPost?: string; audience?:'everyone'|'followers'; views?: number; viewDays?: Record<string,string>; attachment?: Attachment; attachments?: Attachment[]; blocks?: PostBlock[] };
+export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; serverBacked?: boolean; serverLikeCount?:number; serverLiked?:boolean; quotedPost?: string; audience?:'everyone'|'followers'; views?: number; viewDays?: Record<string,string>; attachment?: Attachment; attachments?: Attachment[]; blocks?: PostBlock[] };
 export const attachmentsOf=(post:Pick<Post,'attachment'|'attachments'>):Attachment[]=>post.attachments?.length?post.attachments:post.attachment?[post.attachment]:[];
 export type DraftBlock={id:string;type:'text';text:string;keep?:boolean}|{id:string;type:'media';file:File};
 export const PREVIEW_LINES=6;
@@ -51,7 +51,7 @@ export function normalizeDraft(blocks:DraftBlock[]):DraftBlock[]{
 export function blocksSummary(blocks: PostBlock[]): { text: string; attachments: Attachment[] } {
   return {text:blocks.flatMap(block=>block.type==='text'&&block.text.trim()?[block.text.trim()]:[]).join('\n'),attachments:blocks.flatMap(block=>block.type==='media'?[block.attachment]:[])};
 }
-export type Reply = { id: string; post: string; author: string; text: string; created: number; parent?: string; edited?: boolean };
+export type Reply = { id: string; post: string; author: string; text: string; created: number; parent?: string; edited?: boolean; serverBacked?:boolean; serverLikeCount?:number; serverLiked?:boolean };
 export type FollowRequest={requester:string;recipient:string;created:number};
 export type Notice = { id: string; user: string; actor: string; post: string; text: string; read: boolean; created: number;kind?:'reply'|'post'|'like'|'mention'|'repost'|'follow'|'followRequest' };
 export type Report = { id: string; user: string; target: string; reason: string; created: number };

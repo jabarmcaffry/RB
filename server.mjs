@@ -10,6 +10,7 @@ import { submitReport } from './server/public-reports.mjs';
 import { completePublicUpload, startPublicUpload } from './server/public-media.mjs';
 import { createPublicPost, listPublicPosts } from './server/public-posts.mjs';
 import { handlePublicSocial } from './server/public-social.mjs';
+import { handlePublicContent } from './server/public-content.mjs';
 
 const publicDirectory = fileURLToPath(new URL('./build/client/', import.meta.url));
 if (!existsSync(`${publicDirectory}/index.html`)) throw new Error('Production build missing. Run npm run build before starting.');
@@ -39,6 +40,7 @@ const server = createServer(async (request, response) => {
       if (requestUrl.pathname === '/api/health' && request.method === 'GET') result = Response.json({ ok:true });
       else if (isPublic&&requestUrl.pathname.startsWith('/api/auth/')) result=await handlePublicAuth(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/reports'&&request.method==='POST') result=await submitReport(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}));
+      else if (isPublic&&(requestUrl.pathname==='/api/replies'||/^\/api\/(posts|replies)\/[0-9a-f-]+\/likes$/i.test(requestUrl.pathname))) result=await handlePublicContent(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&['/api/profiles','/api/profile','/api/social'].includes(requestUrl.pathname)||isPublic&&/^\/api\/(profiles|follows|follow-requests|blocks)\//.test(requestUrl.pathname)) result=await handlePublicSocial(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/posts'&&request.method==='GET') result=await listPublicPosts(new Request(requestUrl,{headers:request.headers}));
       else if (isPublic&&requestUrl.pathname==='/api/posts'&&request.method==='POST') result=await createPublicPost(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}));
