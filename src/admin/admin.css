@@ -73,6 +73,7 @@ html[data-theme="dark"] .admin-shell .admin-spinner{border-color:#424242;border-
 .admin-access-form :is(input,select,textarea){width:100%;min-width:0;min-height:40px;padding:9px 11px;border:1px solid #d8d8d8;border-radius:7px;background:#fff;color:#171717;font:13px/1.4 inherit}
 .admin-access-form textarea{min-height:86px;resize:vertical}
 .admin-access-form>.admin-button{grid-column:1/-1;justify-self:end}
+.admin-columns{align-items:stretch}
 html[data-theme="dark"] .admin-access-form label{color:#ddd}
 html[data-theme="dark"] .admin-access-form :is(input,select,textarea){background:#262626;border-color:#484848;color:#f1f1f1}
 @media(max-width:620px){.admin-access-form{grid-template-columns:1fr;gap:13px}.admin-access-form>.admin-button{grid-column:1;justify-self:stretch}}
