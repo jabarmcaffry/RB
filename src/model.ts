@@ -60,17 +60,12 @@ export type Repost = { id?: string; user: string; post: string; created: number;
 export type Data = { version: 1; people: Person[]; posts: Post[]; replies: Reply[]; likes: Record<string,string[]>; saves: Record<string,string[]>; follows: Record<string,string[]>; blocks: Record<string,string[]>; notices: Notice[]; reports: Report[]; current: string | null; dislikes?: Record<string,string[]>; engagement?: Engagement[]; boosts?:Boost[]; settings?:Record<string,Partial<UserSettings>>; preferences?: Record<string,HomeTab>; reposts?: Repost[];followRequests?:FollowRequest[] };
 export const STORAGE_KEY = 'rebur.local.v1';
 export const uid = () => crypto.randomUUID();
-export const GUEST_ID_KEY = 'rebur.guest-id';
 let sessionGuestId: string | undefined;
 export function guestViewerId(): string {
-  try {
-    const saved=localStorage.getItem(GUEST_ID_KEY);
-    if(saved)return `guest:${saved}`;
-  } catch { /* Keep an ID for this session when storage is unavailable. */ }
   sessionGuestId ||= uid();
-  try { localStorage.setItem(GUEST_ID_KEY,sessionGuestId); } catch { /* Session fallback. */ }
   return `guest:${sessionGuestId}`;
 }
+export function emptyData():Data{return {version:1,people:[],posts:[],replies:[],likes:{},saves:{},follows:{},blocks:{},notices:[],reports:[],current:null,dislikes:{},engagement:[],settings:{},preferences:{},reposts:[],followRequests:[]};}
 const legacyPostIds:Record<string,string>={
   slower:'77bceeec-776b-4759-8315-cfd812a358a0',career:'c2bb8d23-7f99-4721-b20d-56aad0dddc11',college:'ece5696d-b080-416a-b773-4b0697f57794',
   hobbies:'60820300-83fc-41b0-b4f1-221ad6358dbe',friends:'5a6ccc07-d528-44d2-adbb-2f6f22b06e52',tech:'d1af8a79-47af-4148-a105-7a737a1cd12f',

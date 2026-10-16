@@ -12,51 +12,16 @@ export function isSupportedMediaFile(file:Pick<File,'name'|'type'>):boolean{
   return file.type.startsWith('image/')||isVideoFile(file);
 }
 
-function database():Promise<IDBDatabase>{
-  return new Promise((resolve,reject)=>{
-    const request=indexedDB.open('rebur.media',1);
-    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('files'))request.result.createObjectStore('files');};
-    request.onsuccess=()=>resolve(request.result);
-    request.onerror=()=>reject(request.error);
+export async function purgeLegacyMedia():Promise<void>{
+  if(typeof indexedDB==='undefined')return;
+  await new Promise<void>(resolve=>{
+    const request=indexedDB.deleteDatabase('rebur.media');
+    request.onsuccess=()=>resolve();request.onerror=()=>resolve();request.onblocked=()=>resolve();
   });
 }
-
-export async function saveMedia(file:File):Promise<Attachment>{
-  const db=await database(),id=crypto.randomUUID();
-  try{await new Promise<void>((resolve,reject)=>{
-    const transaction=db.transaction('files','readwrite');
-    transaction.objectStore('files').put(file,id);
-    transaction.oncomplete=()=>resolve();
-    transaction.onerror=()=>reject(transaction.error);
-    transaction.onabort=()=>reject(transaction.error);
-  });}finally{db.close();}
-  return {id,name:file.name,kind:isVideoFile(file)?'video':'image'};
-}
-
-export async function removeMedia(id?:string):Promise<void>{
-  const db=await database();
-  try{await new Promise<void>((resolve,reject)=>{
-    const transaction=db.transaction('files','readwrite'),store=transaction.objectStore('files');
-    if(id)store.delete(id);else store.clear();
-    transaction.oncomplete=()=>resolve();
-    transaction.onerror=()=>reject(transaction.error);
-    transaction.onabort=()=>reject(transaction.error);
-  });}finally{db.close();}
-}
-
-async function readMediaMany(ids:string[]):Promise<Record<string,Blob|undefined>>{
-  if(!ids.length)return {};
-  const db=await database();
-  try{
-    const store=db.transaction('files','readonly').objectStore('files');
-    const entries=await Promise.all(ids.map(id=>new Promise<[string,Blob|undefined]>((resolve,reject)=>{
-      const request=store.get(id);
-      request.onsuccess=()=>resolve([id,request.result as Blob|undefined]);
-      request.onerror=()=>reject(request.error);
-    })));
-    return Object.fromEntries(entries);
-  }finally{db.close();}
-}
+export async function saveMedia(_file:File):Promise<Attachment>{throw new Error('Media uploads require the server safety and storage workflow.');}
+export async function removeMedia(_id?:string):Promise<void>{}
+async function readMediaMany(ids:string[]):Promise<Record<string,Blob|undefined>>{return Object.fromEntries(ids.map(id=>[id,undefined]));}
 
 export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSaver=false,autoplay=false}:{dataSaver?:boolean;autoplay?:boolean;attachment?:Attachment;file?:File;blob?:Blob;ready?:boolean;preview?:boolean}){
   const [url,setUrl]=useState(''),[unavailable,setUnavailable]=useState(false);

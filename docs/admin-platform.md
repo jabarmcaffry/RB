@@ -38,7 +38,7 @@ Set secrets in Render’s environment manager. Do not place populated secrets in
 | `ADMIN_SESSION_SIGNING_KEY` | Random secret with at least 32 bytes |
 | `RESEND_API_KEY` | Resend API key for transactional account messages |
 | `EMAIL_FROM` | Verified Resend sender, such as `Rebur <accounts@rebur.co>` |
-| `R2_ENDPOINT_URL` | Cloudflare account’s S3-compatible endpoint |
+| `R2_ENDPOINT_URL` | `https://df2d9b54a0a92fe5f19d4c1b41117de3.r2.cloudflarestorage.com` |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 API token credentials scoped to required bucket operations |
 | `R2_QUARANTINE_BUCKET` | Private upload/quarantine bucket |
 | `R2_APPROVED_BUCKET` | Private approved media bucket |
@@ -85,7 +85,7 @@ Grant only the roles needed: `moderator`, `restricted_reviewer`, `enforcement`, 
 
 Google Content Safety and CSAI Match have no approved credentials/contracts in this repository. Their missing results stay unresolved. Upload cases remain unpublished until every required detector result exists. Media preprocessing does not count as a safety approval. The upload pipeline currently does not publish public media or deliver the processed derivative to the public feed.
 
-The public platform now stores verified profiles, privacy and audience settings, follows, private-account follow requests, blocks, text posts, reports, and profile discovery in Neon. Private-profile and follower-only post visibility is checked by the server. Replies and likes on server posts are stored in Neon and text replies pass OpenAI Moderation before appearing. Saves, dislikes, reposts, and ranking activity remain browser-local. Media remains held in private quarantine until the approved detector workflow and public media delivery are connected.
+The public platform stores verified profiles, privacy and audience settings, follows, private-account follow requests, blocks, text posts, replies, likes, reports, and profile discovery in Neon. Account preferences, saved posts, dislikes, repost records, recommendation activity, and notification state are stored in the account-scoped `public_account_state` table. The public client does not restore or save account data in browser storage. Media uploads remain unpublished until approved detector workflows and public media delivery are connected.
 
 The Child Safety Center supports restricted case registration by existing content ID, assigned workflow/deadline metadata, evidence-preservation state tracking, pending Google/CSAI detector records, restricted queue access auditing, and status transitions. No detector results are simulated. Cases stay held and cannot resolve until required checks and preservation are complete. Google approval, the supported reporting workflow, applicable jurisdiction and deadlines, evidence-retention policy, and authorized reporting procedures are still required before external reporting or evidence handling is operational. The interface accepts identifiers and metadata only; do not enter, upload, or circulate sensitive material.
 
