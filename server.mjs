@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import handler from 'serve-handler';
 import { beginLogin, endSession, finishLogin } from './server/admin-auth.mjs';
@@ -15,9 +16,15 @@ import { handlePublicState } from './server/public-state.mjs';
 
 const publicDirectory = fileURLToPath(new URL('./build/client/', import.meta.url));
 if (!existsSync(`${publicDirectory}/index.html`)) throw new Error('Production build missing. Run npm run build before starting.');
+const appHtml = readFileSync(`${publicDirectory}/index.html`, 'utf8');
+const inlineScriptHashes = [...appHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+  .filter(([, attributes]) => !/\bsrc\s*=/.test(attributes))
+  .map(([, , source]) => `'sha256-${createHash('sha256').update(source).digest('base64')}'`);
+const scriptPolicy = ["'self'", ...inlineScriptHashes].join(' ');
 const port = Number(process.env.PORT || 3000);
 const adminOrigin = process.env.ADMIN_ORIGIN ? new URL(process.env.ADMIN_ORIGIN).host.toLowerCase() : '';
-const securityHeaders = { 'x-content-type-options':'nosniff', 'referrer-policy':'strict-origin-when-cross-origin', 'x-frame-options':'DENY', 'permissions-policy':'camera=(), microphone=(), geolocation=()', 'content-security-policy':"default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:" };
+// React Router's static SPA shell uses inline bootstrap scripts. Allow only those exact build-time scripts by hash.
+const securityHeaders = { 'x-content-type-options':'nosniff', 'referrer-policy':'strict-origin-when-cross-origin', 'x-frame-options':'DENY', 'permissions-policy':'camera=(), microphone=(), geolocation=()', 'content-security-policy':`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src ${scriptPolicy}; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:` };
 const sendError = (response, error) => {
   const status = Number(error?.status) || 500;
   if (status >= 500) console.error('Request failed:', error?.code || error?.message || 'internal error');
