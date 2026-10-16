@@ -9,7 +9,70 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 export async function listPublicPosts(request){
   const limit=Math.min(100,Math.max(1,Number(new URL(request.url).searchParams.get('limit')||50)));
   let viewer=null;try{viewer=await publicSession(request);}catch{}
-  const rows=await database()`select p.id,p.body text,p.account_id author,a.username,a.display_name name,p.audience,p.ai_assisted ai,p.created_at,(select count(*)::int from public_post_likes l where l.post_id=p.id) like_count,exists(select 1 from public_post_likes l where l.post_id=p.id and l.account_id=${viewer?.id||null}::uuid) liked_by_viewer,coalesce((select jsonb_agg(jsonb_build_object('id',r.id,'post',r.post_id,'author',r.account_id,'username',ra.username,'name',ra.display_name,'text',r.body,'parent',r.parent_id,'created',r.created_at,'likeCount',(select count(*)::int from public_reply_likes rl where rl.reply_id=r.id),'likedByViewer',exists(select 1 from public_reply_likes rl where rl.reply_id=r.id and rl.account_id=${viewer?.id||null}::uuid)) order by r.created_at) from public_replies r join user_accounts ra on ra.id=r.account_id where r.post_id=p.id and r.publication_state='published' and not exists(select 1 from public_blocks b where (${viewer?.id||null}::uuid is not null and ((b.blocker_id=${viewer?.id||null}::uuid and b.blocked_id=r.account_id) or (b.blocker_id=r.account_id and b.blocked_id=${viewer?.id||null}::uuid)))), '[]'::jsonb) replies from public_posts p join user_accounts a on a.id=p.account_id join public_profiles profile on profile.account_id=a.id where p.publication_state='published' and a.status in ('active','warned') and a.email_verified_at is not null and ((not profile.private_account and p.audience='everyone') or (${viewer?.id||null}::uuid is not null and (p.account_id=${viewer?.id||null}::uuid or exists(select 1 from public_follows f where f.requester_id=${viewer?.id||null}::uuid and f.recipient_id=p.account_id)))) and not exists(select 1 from public_blocks b where (${viewer?.id||null}::uuid is not null and ((b.blocker_id=${viewer?.id||null}::uuid and b.blocked_id=p.account_id) or (b.blocker_id=p.account_id and b.blocked_id=${viewer?.id||null}::uuid)))) order by p.published_at desc limit ${limit}`;
+  const rows=await database()`
+    with viewer as (select ${viewer?.id||null}::uuid as id)
+    select
+      p.id,
+      p.body as text,
+      p.account_id as author,
+      a.username,
+      a.display_name as name,
+      p.audience,
+      p.ai_assisted as ai,
+      p.created_at,
+      (select count(*)::int from public_post_likes l where l.post_id=p.id) as like_count,
+      (v.id is not null and exists(
+        select 1 from public_post_likes l where l.post_id=p.id and l.account_id=v.id
+      )) as liked_by_viewer,
+      coalesce(reply_data.replies,'[]'::jsonb) as replies
+    from public_posts p
+    join user_accounts a on a.id=p.account_id
+    join public_profiles profile on profile.account_id=a.id
+    cross join viewer v
+    left join lateral (
+      select jsonb_agg(jsonb_build_object(
+        'id',r.id,
+        'post',r.post_id,
+        'author',r.account_id,
+        'username',ra.username,
+        'name',ra.display_name,
+        'text',r.body,
+        'parent',r.parent_id,
+        'created',r.created_at,
+        'likeCount',(select count(*)::int from public_reply_likes rl where rl.reply_id=r.id),
+        'likedByViewer',(v.id is not null and exists(
+          select 1 from public_reply_likes rl where rl.reply_id=r.id and rl.account_id=v.id
+        ))
+      ) order by r.created_at) as replies
+      from public_replies r
+      join user_accounts ra on ra.id=r.account_id
+      where r.post_id=p.id
+        and r.publication_state='published'
+        and not exists(
+          select 1 from public_blocks b
+          where v.id is not null
+            and ((b.blocker_id=v.id and b.blocked_id=r.account_id)
+              or (b.blocker_id=r.account_id and b.blocked_id=v.id))
+        )
+    ) reply_data on true
+    where p.publication_state='published'
+      and a.status in ('active','warned')
+      and a.email_verified_at is not null
+      and (
+        (not profile.private_account and p.audience='everyone')
+        or (v.id is not null and (
+          p.account_id=v.id
+          or exists(select 1 from public_follows f where f.requester_id=v.id and f.recipient_id=p.account_id)
+        ))
+      )
+      and not exists(
+        select 1 from public_blocks b
+        where v.id is not null
+          and ((b.blocker_id=v.id and b.blocked_id=p.account_id)
+            or (b.blocker_id=p.account_id and b.blocked_id=v.id))
+      )
+    order by p.published_at desc
+    limit ${limit}`;
   return json({posts:rows});
 }
 
