@@ -68,3 +68,11 @@ html[data-theme="dark"] .admin-shell .admin-content-preview>strong{color:#ddd}
 html[data-theme="dark"] .admin-shell .admin-login-error{color:#f0ada2}
 html[data-theme="dark"] .admin-shell .admin-login-form label,html[data-theme="dark"] .admin-shell .admin-login-back{color:#ddd}
 html[data-theme="dark"] .admin-shell .admin-spinner{border-color:#424242;border-top-color:#eee}
+.admin-access-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 18px;margin-top:18px;align-items:start}
+.admin-access-form label{display:flex;flex-direction:column;gap:7px;min-width:0;color:#555;font-size:12px;font-weight:600}
+.admin-access-form :is(input,select,textarea){width:100%;min-width:0;min-height:40px;padding:9px 11px;border:1px solid #d8d8d8;border-radius:7px;background:#fff;color:#171717;font:13px/1.4 inherit}
+.admin-access-form textarea{min-height:86px;resize:vertical}
+.admin-access-form>.admin-button{grid-column:1/-1;justify-self:end}
+html[data-theme="dark"] .admin-access-form label{color:#ddd}
+html[data-theme="dark"] .admin-access-form :is(input,select,textarea){background:#262626;border-color:#484848;color:#f1f1f1}
+@media(max-width:620px){.admin-access-form{grid-template-columns:1fr;gap:13px}.admin-access-form>.admin-button{grid-column:1;justify-self:stretch}}
