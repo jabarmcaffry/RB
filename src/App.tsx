@@ -777,7 +777,7 @@ export default function App() {
   </div>;
 }
 function AccountForm({data,onCreate,onSelect}:{data:Data;onCreate:(p:Person,twoStepEnabled?:boolean)=>void;onSelect:(id:string)=>void}) {
-  const [mode,setMode]=useState<'signup'|'login'>('signup');
+  const [mode,setMode]=useState<'signup'|'login'>('login');
   const [name,setName]=useState('');const [username,setUsername]=useState('');const [email,setEmail]=useState('');const [password,setPassword]=useState('');
   const [acceptTerms,setAcceptTerms]=useState(false);const [legal,setLegal]=useState<'terms'|'privacy'|'guidelines'|null>(null);
   const [challenge,setChallenge]=useState<{id:string;resendAt:number}|null>(null);const [code,setCode]=useState('');const [seconds,setSeconds]=useState(0);
