@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const connectionString = process.env.DATABASE_MIGRATION_URL;
 if (!connectionString) throw new Error('Set DATABASE_MIGRATION_URL to Neon’s direct (non-pooler) connection string in the deployment environment.');
 const client = new pg.Client({ connectionString, ssl: { rejectUnauthorized: true }, connectionTimeoutMillis: 10_000, query_timeout: 60_000, application_name: 'rebur-schema-migrator' });
-const migrations = ['001_admin_platform.sql','002_public_social.sql','003_public_replies.sql','004_public_account_state.sql'];
+const migrations = ['001_admin_platform.sql','002_legal_and_email_two_step.sql','002_public_social.sql','003_public_replies.sql','004_public_account_state.sql'];
 try {
   await client.connect();
   await client.query('select pg_advisory_lock(482946115)');
