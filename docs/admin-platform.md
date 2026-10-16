@@ -61,7 +61,7 @@ The account must use a verified sender domain in Resend. Rebur Admin provisions 
 
 ## Neon setup
 
-`npm start` runs `npm run migrate` before starting the web server, which supports Render plans without a Pre-Deploy Command. Set `DATABASE_MIGRATION_URL` to a direct Neon connection on the web service; the migration runner takes an advisory lock and applies checked-in SQL in a transaction, skipping versions already applied. For a paid Pre-Deploy Command or a separate migration job, run `npm run migrate` there and keep the DDL connection out of the web and worker environments. Prefer a separate runtime database role for `DATABASE_URL`, with only the table/sequence access required by the API and worker. Audit records are append-only.
+The web server runs `npm run migrate` before accepting requests, which supports Render plans without a Pre-Deploy Command. Set `DATABASE_MIGRATION_URL` to a direct Neon connection on the web service; the migration runner takes an advisory lock and applies checked-in SQL in a transaction, skipping versions already applied. For a paid Pre-Deploy Command or a separate migration job, run `npm run migrate` there and keep the DDL connection out of the web and worker environments. Prefer a separate runtime database role for `DATABASE_URL`, with only the table/sequence access required by the API and worker. Audit records are append-only.
 
 Provision the initial OIDC subject using a reviewed Neon console operation after checking the issuer and immutable subject value:
 

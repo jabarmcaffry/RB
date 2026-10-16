@@ -15,6 +15,10 @@ import { handlePublicSocial } from './server/public-social.mjs';
 import { handlePublicContent } from './server/public-content.mjs';
 import { handlePublicState } from './server/public-state.mjs';
 
+// Apply versioned schema changes before accepting requests. This also supports
+// Render's free tier, which does not provide a separate pre-deploy command.
+await import('./scripts/migrate.mjs');
+
 const publicDirectory = fileURLToPath(new URL('./build/client/', import.meta.url));
 if (!existsSync(`${publicDirectory}/index.html`)) throw new Error('Production build missing. Run npm run build before starting.');
 const appHtml = readFileSync(`${publicDirectory}/index.html`, 'utf8');
