@@ -10,7 +10,7 @@ export function links() {
 export function meta() {
   return [
     { title: 'Rebur' },
-    { name: 'description', content: 'Rebur. A simple place to search, share, and explore human perspectives.' },
+    { name: 'description', content: 'Rebur helps you find useful discussions, ask questions, and share what you know.' },
   ];
 }
 

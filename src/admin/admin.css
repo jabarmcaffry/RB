@@ -2,3 +2,26 @@
 .admin-content-preview{margin:13px 0;padding:12px;border:1px solid var(--admin-line);border-radius:8px;background:#fafcfb}.admin-content-preview>strong{font-size:11px;color:#617067}.admin-content-preview p{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}.admin-content-preview img,.admin-content-preview video{display:block;max-width:100%;max-height:330px;margin:10px auto 0;border-radius:6px;background:#18201b}
 .admin-shell button,.admin-shell input,.admin-shell textarea{font-family:inherit}.admin-shell nav button,.admin-button,.admin-refresh{font-size:inherit}.admin-shell nav button,.admin-button,.admin-refresh{font-weight:600}
 .admin-hold-note{border:1px solid #efdbac;background:#fff9e9;color:#79591b;border-radius:8px;padding:10px 12px;font-size:11px;line-height:1.5}
+
+/* Keep the separate admin workspace visually consistent with the public platform. */
+.admin-shell{--admin-ink:var(--ink,#111);--admin-muted:var(--muted,#7e7e7e);--admin-line:var(--border,#e6e6e6);--admin-paper:var(--paper,#fff);--admin-canvas:#f7f7f7;--admin-green:#111;color:var(--admin-ink);font:14px/1.5 Arial,Helvetica,sans-serif;background:var(--admin-canvas)}
+.admin-sidebar,.admin-topbar{background:var(--admin-paper);border-color:var(--admin-line)}
+.admin-brand small,.admin-nav-label,.admin-eyebrow{color:#858585}
+.admin-sidebar nav button{color:#626262;border-radius:8px}
+.admin-sidebar nav button:hover{background:#f3f3f3;color:var(--admin-ink)}
+.admin-sidebar nav button.active{color:#111;background:#f0f0f0}
+.admin-avatar,.admin-metric>span,.admin-list-icon,.admin-case-symbol{background:#f0f0f0;color:#555}
+.admin-topbar strong,.admin-heading h1{color:#171717}
+.admin-metric,.admin-panel,.admin-search,.admin-modal{border-color:var(--admin-line);border-radius:9px}
+.admin-metric:hover{border-color:#c7c7c7;box-shadow:0 4px 15px #1111110a}
+.admin-search button{background:#f0f0f0;color:#333;border-radius:6px}
+.admin-status.good{background:#f0f0f0;color:#3f3f3f}.admin-status.good i{background:#777}
+.admin-empty svg{color:#666}
+.admin-button{border-radius:8px;font-size:13px;padding:9px 14px;min-height:39px}
+.admin-button.primary{background:#111;border-color:#111;color:#fff}
+.admin-button.secondary{background:#fff;color:#444}
+.admin-auth,.admin-boot,.admin-loading{background:#f7f7f7}
+.admin-spinner{border-color:#e4e4e4;border-top-color:#333}
+.admin-modal-backdrop{background:#111111aa}
+.admin-toast{background:#222}
+.admin-shell :focus-visible{outline:3px solid #a1a1a1;outline-offset:3px}

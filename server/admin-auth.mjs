@@ -101,9 +101,18 @@ export async function finishLogin(request) {
   const mfaMethods = Array.isArray(payload.amr) && payload.amr.some(method => ['mfa','otp','hwk','fido','webauthn'].includes(String(method).toLowerCase()));
   if (payload.nonce !== state.nonce || !payload.sub || !payload.email || payload.email_verified !== true || !(mfaMethods || (mfaAcr && payload.acr === mfaAcr))) throw Object.assign(new Error('Identity token must include a verified email and the configured strong-authentication claim'), { status: 401, code: 'invalid_identity' });
   const subject = `${metadata.issuer}|${payload.sub}`;
+  const email = String(payload.email).trim().toLowerCase();
+  const domain = String(process.env.ADMIN_EMAIL_DOMAIN || 'rebur.co').trim().replace(/^@/, '').toLowerCase();
+  if (!domain || !email.endsWith(`@${domain}`)) throw Object.assign(new Error(`Rebur Admin requires a verified @${domain} company email`), { status: 403, code: 'company_email_required' });
   const sql = database();
-  const principals = await sql`select subject, email, active from admin_principals where subject = ${subject} and active = true limit 1`;
-  if (!principals.length || String(principals[0].email).toLowerCase() !== String(payload.email).toLowerCase()) throw Object.assign(new Error('This verified account has not been provisioned for Rebur Admin'), { status: 403, code: 'admin_not_provisioned' });
+  let provisioned;
+  try {
+    provisioned = await sql`with principal as (insert into admin_principals(subject,email,active) values (${subject},${email},true) on conflict (subject) do update set email=excluded.email,updated_at=now() where admin_principals.active=true and lower(admin_principals.email)=lower(excluded.email) returning subject), granted as (insert into admin_role_grants(subject,role,granted_by) select subject,'admin',${`company_email:${domain}`} from principal on conflict (subject,role) where revoked_at is null do nothing returning subject), logged as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) select subject,'admin_domain_provision','admin_principal',subject,${randomBytes(16).toString('hex')},'Verified company email domain access',jsonb_build_object('email',${email},'domain',${domain}) from principal returning id) select subject from principal`;
+  } catch (error) {
+    if (error?.code === '23505') throw Object.assign(new Error('This company email is already linked to another Rebur Admin identity'), { status: 403, code: 'admin_identity_conflict' });
+    throw error;
+  }
+  if (!provisioned.length) throw Object.assign(new Error('This verified company account is inactive or does not match its existing administrator record'), { status: 403, code: 'admin_not_active' });
   const sessionToken = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + 8 * 60 * 60_000);
   await sql.transaction([

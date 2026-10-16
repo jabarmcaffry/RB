@@ -35,9 +35,13 @@ Set secrets in Render’s environment manager. Do not place populated secrets in
 | `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET` | Confidential OIDC web client credentials |
 | `ADMIN_OIDC_CLIENT_AUTH_METHOD` | `basic` by default, or `post` if required by the provider |
 | `ADMIN_OIDC_MFA_ACR` | Required ACR claim value when the provider uses ACR for strong authentication |
+| `ADMIN_EMAIL_DOMAIN` | Verified OIDC emails at this domain automatically receive the administrator role; defaults to `rebur.co` |
 | `ADMIN_SESSION_SIGNING_KEY` | Random secret with at least 32 bytes |
 | `RESEND_API_KEY` | Resend API key for transactional account messages |
 | `EMAIL_FROM` | Verified Resend sender, such as `Rebur <accounts@rebur.co>` |
+| `SUPPORT_EMAIL` | Monitored support contact used in automated-email notices and replies |
+| `EMAIL_CODE_SECRET` | Optional 32-byte-plus secret for email two-step codes; defaults to the Resend API key if unset |
+| `RESEND_INBOUND_WEBHOOK_SECRET` | Resend webhook signing secret for replies sent to the automated sender address |
 | `R2_ENDPOINT_URL` | `https://df2d9b54a0a92fe5f19d4c1b41117de3.r2.cloudflarestorage.com` |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 API token credentials scoped to required bucket operations |
 | `R2_QUARANTINE_BUCKET` | Private upload/quarantine bucket |
@@ -53,7 +57,7 @@ If using the supplied single R2 bucket `rebur-media`, set both `R2_QUARANTINE_BU
 
 For direct browser uploads with the presigned URL, configure the bucket CORS rule to allow origin `https://www.rebur.co`, method `PUT`, and header `Content-Type`. Expose `ETag` only if the client needs it. Do not enable public bucket access; approved delivery needs a separately designed CDN/signing path.
 
-The account must use a verified sender domain in Resend. Add the exact OIDC callback `https://admin.rebur.co/api/admin/auth/callback` to the provider’s allowed redirect URIs. The OIDC provider must return a verified email and a strong-authentication claim (`amr` with an MFA method or the configured `acr`). Admin access is deny by default.
+The account must use a verified sender domain in Resend. Rebur Admin provisions any verified OIDC identity ending in the configured `ADMIN_EMAIL_DOMAIN` (default `rebur.co`) as an administrator. Strong authentication remains required, and the account must be active in the admin principal registry. Add the exact OIDC callback `https://admin.rebur.co/api/admin/auth/callback` to the provider’s allowed redirect URIs. The OIDC provider must return a verified email and a strong-authentication claim (`amr` with an MFA method or the configured `acr`). Company-domain matching does not bypass those checks. To offboard a company administrator, set their `admin_principals.active` flag to false and revoke their sessions; inactive principals cannot sign in.
 
 ## Neon setup
 
@@ -74,7 +78,8 @@ Grant only the roles needed: `moderator`, `restricted_reviewer`, `enforcement`, 
 ## Implemented server flows
 
 - Admin OIDC authorization-code login uses PKCE S256, state, nonce, verified claims, a same-site HTTP-only cookie, hashed server-side sessions, and Neon role grants.
-- Public email/password signup, login, logout, email verification, verification resend, and password reset are backed by Neon. Passwords use scrypt; verification and reset links are single-use, expiring tokens. Resend sends the transactional messages.
+- Public email/password signup, login, logout, email verification, verification resend, and password reset are backed by Neon. New accounts must accept the recorded Terms version. Verification links establish the first session automatically. Optional email two-step sign-in uses one-time six-digit codes with expiry, attempt limits, and a server-enforced 60-second resend interval.
+- Automated account emails identify themselves as unmonitored and direct replies to the support address. For actual reply auto-responses, configure Resend inbound receiving for the sender domain and an `email.received` webhook at `https://www.rebur.co/api/email/inbound`; store the webhook signing secret as `RESEND_INBOUND_WEBHOOK_SECRET`. Duplicate webhook events are ignored.
 - Signed-in users can submit reports. Reports are grouped by target/category and sent to the Neon moderation queue with an audit event. Replies and post/reply likes use Neon; reply text remains held until OpenAI Moderation completes.
 - Authenticated users can reserve a private R2 upload and complete it after the server verifies the object size and content type. Upload requests create a held moderation case and required detector records.
 - The Render media worker claims outbox jobs with row locking and verifies upload sizes. Videos are remuxed with `-movflags +faststart`; incompatible streams fall back to H.264/AAC, and `ffprobe` plus MP4 atom parsing verifies `moov` precedes `mdat`. Derivatives remain private in quarantine.

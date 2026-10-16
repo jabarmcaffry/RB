@@ -7,6 +7,7 @@ import handler from 'serve-handler';
 import { beginLogin, endSession, finishLogin } from './server/admin-auth.mjs';
 import { handleAdminApi } from './server/admin-api.mjs';
 import { handlePublicAuth } from './server/public-auth.mjs';
+import { handleInboundEmail } from './server/inbound-email.mjs';
 import { submitReport } from './server/public-reports.mjs';
 import { completePublicUpload, startPublicUpload } from './server/public-media.mjs';
 import { createPublicPost, listPublicPosts } from './server/public-posts.mjs';
@@ -46,6 +47,7 @@ const server = createServer(async (request, response) => {
     try {
       let result;
       if (requestUrl.pathname === '/api/health' && request.method === 'GET') result = Response.json({ ok:true });
+      else if (isPublic&&requestUrl.pathname==='/api/email/inbound') result=await handleInboundEmail(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,1_000_000),duplex:'half'}));
       else if (isPublic&&requestUrl.pathname.startsWith('/api/auth/')) result=await handlePublicAuth(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/account/state') result=await handlePublicState(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,1_000_000),duplex:'half'}));
       else if (isPublic&&requestUrl.pathname==='/api/reports'&&request.method==='POST') result=await submitReport(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}));
