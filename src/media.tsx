@@ -58,8 +58,9 @@ async function readMediaMany(ids:string[]):Promise<Record<string,Blob|undefined>
   }finally{db.close();}
 }
 
-export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSaver=false}:{dataSaver?:boolean;attachment?:Attachment;file?:File;blob?:Blob;ready?:boolean;preview?:boolean}){
+export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSaver=false,autoplay=false}:{dataSaver?:boolean;autoplay?:boolean;attachment?:Attachment;file?:File;blob?:Blob;ready?:boolean;preview?:boolean}){
   const [url,setUrl]=useState(''),[unavailable,setUnavailable]=useState(false);
+  const videoRef=useRef<HTMLVideoElement>(null),autoStarted=useRef(false);
   useEffect(()=>{
     let cancelled=false,objectUrl='';
     setUrl('');setUnavailable(false);
@@ -75,12 +76,14 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
     return ()=>{cancelled=true;if(objectUrl)URL.revokeObjectURL(objectUrl);};
   },[file,blob,ready,attachment?.id]);
   const kind=attachment?.kind||(file&&isVideoFile(file)?'video':'image');
+  const shouldAutoplay=autoplay&&!dataSaver;
+  useEffect(()=>{if(!shouldAutoplay&&autoStarted.current){videoRef.current?.pause();autoStarted.current=false;}},[shouldAutoplay,url]);
   if(unavailable)return <span className="media-unavailable">Attachment unavailable in this browser.</span>;
   if(!url)return <span className="media-loading" aria-hidden="true"/>;
-  return <span className="post-media">{kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'} loading="eager" decoding="async"/>:<video src={url} controls={!preview} preload={dataSaver?'none':'metadata'} playsInline aria-label={attachment?.name||file?.name||'Attached video'}/>}</span>;
+  return <span className="post-media">{kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'} loading="eager" decoding="async"/>:<video ref={videoRef} src={url} autoPlay={shouldAutoplay} muted={shouldAutoplay} onPlay={()=>{if(shouldAutoplay)autoStarted.current=true;}} controls={!preview} preload={dataSaver?'none':'metadata'} playsInline aria-label={attachment?.name||file?.name||'Attached video'}/>}</span>;
 }
 
-export function MediaSet({attachments,files,dataSaver=false,preview=false}:{attachments?:Attachment[];files?:File[];dataSaver?:boolean;preview?:boolean}){
+export function MediaSet({attachments,files,dataSaver=false,autoplay=false,preview=false}:{attachments?:Attachment[];files?:File[];dataSaver?:boolean;autoplay?:boolean;preview?:boolean}){
   const items:MediaItem[]=attachments?.map(attachment=>({attachment}))||files?.map(file=>({file}))||[];
   const attachmentKey=attachments?.map(item=>item.id).join(',')||'';
   const [blobs,setBlobs]=useState<Record<string,Blob|undefined>>({});
@@ -120,7 +123,7 @@ export function MediaSet({attachments,files,dataSaver=false,preview=false}:{atta
       setActiveIndex(Math.max(0,Math.min(items.length-1,Math.round(track.scrollLeft/Math.max(1,track.clientWidth)))));
     }}>
       {items.map((item,index)=><div className="media-set-item media-carousel-item" key={item.attachment?.id||`${item.file?.name}-${index}`}>
-        <div className="media-carousel-frame"><PostMedia dataSaver={dataSaver} attachment={item.attachment} file={item.file} blob={item.attachment?blobs[item.attachment.id]:undefined} ready={!item.attachment||mediaReady} preview/></div>
+        <div className="media-carousel-frame"><PostMedia dataSaver={dataSaver} autoplay={autoplay} attachment={item.attachment} file={item.file} blob={item.attachment?blobs[item.attachment.id]:undefined} ready={!item.attachment||mediaReady} preview/></div>
       </div>)}
     </div>
     {items.length>1&&<div className="media-carousel-dots" aria-label={`Media ${activeIndex+1} of ${items.length}`} onPointerDown={event=>{

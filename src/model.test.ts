@@ -2,7 +2,45 @@ import test from 'node:test';
 import { buildSearchIndex, chooseSurpriseCandidate, searchPreviewGroups, searchPreviewTarget, surpriseCandidates } from './search';
 import { routeHref, readRoute } from './navigation';
 import assert from 'node:assert/strict';
-import { normalizeDraft, postGroups, previewGroups, blocksSummary, attachmentsOf, migrateReposts, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle } from './model';
+import { normalizeDraft, postGroups, previewGroups, blocksSummary, attachmentsOf, migrateReposts, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle, requestFollow, resolveFollowRequest, toggleFollow } from './model';
+import {updateSettings,filterMutedContent,removeProfile} from './settings';
+
+test('private follow requests hide posts until approved and can be declined or cancelled',()=>{
+  let d=structuredClone(seed);
+  d.people.push({id:'requester',name:'Requester',username:'requester',bio:'',color:'sage'});
+  d.current='requester';
+  d.settings={maya:{privateAccount:true}};
+  d.posts=[{id:'private-post',author:'maya',text:'Only approved followers',topic:'',created:1}];
+  d=requestFollow(d,'requester','maya',10);
+  assert.deepEqual(d.followRequests,[{requester:'requester',recipient:'maya',created:10}]);
+  assert.deepEqual(filterMutedContent(d,'').posts,[]);
+  const declined=resolveFollowRequest(d,'maya','requester',false);
+  assert.deepEqual(declined.followRequests,[]);
+  assert.deepEqual(declined.follows.requester||[],[]);
+  assert.deepEqual(filterMutedContent(declined,'').posts,[]);
+  d=requestFollow(d,'requester','maya',20);
+  const approved=resolveFollowRequest(d,'maya','requester',true);
+  assert.deepEqual(approved.followRequests,[]);
+  assert.ok(approved.follows.requester.includes('maya'));
+  assert.deepEqual(filterMutedContent(approved,'').posts.map(post=>post.id),['private-post']);
+  d=requestFollow(d,'requester','maya',30);
+  assert.deepEqual(toggleFollow(d,'requester','maya').followRequests,[]);
+});
+
+test('blocked accounts cannot request or approve follows and profile removal clears requests',()=>{
+  let d=structuredClone(seed);
+  d.people.push({id:'requester',name:'Requester',username:'requester',bio:'',color:'sage'});
+  d.settings={maya:{privateAccount:true}};
+  d.blocks.maya=['requester'];
+  assert.equal(requestFollow(d,'requester','maya'),d);
+  d.blocks.maya=[];
+  d=requestFollow(d,'requester','maya',1);
+  d.blocks.maya=['requester'];
+  assert.deepEqual(resolveFollowRequest(d,'maya','requester',true).follows.maya||[],[]);
+  assert.deepEqual(resolveFollowRequest(d,'maya','requester',true).followRequests,[]);
+  d=requestFollow(d,'requester','maya',2);
+  assert.deepEqual(removeProfile(d,'requester').followRequests,[]);
+});
 
 test('search finds words anywhere in conversation bodies',()=>{
   assert.ok(searchPosts(seed,'Is university worth the money?').some(p=>p.author==='alex'));

@@ -1,11 +1,11 @@
 import {validBoosts,type Boost} from './boosts';
-import {validSettings,type UserSettings} from './settings';
+import {getSettings,validSettings,type UserSettings} from './settings';
 import type {Attachment} from './media';
 import {validEngagement, type Engagement} from './ranking';
 export type Person = { id: string; name: string; username: string; bio: string; color: string; sample?: boolean };
 export type PostBlock = { type: 'text'; text: string } | { type: 'media'; attachment: Attachment };
 export type PostGroup = { type: 'text'; text: string } | { type: 'media'; attachments: Attachment[] };
-export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; quotedPost?: string; views?: number; viewDays?: Record<string,string>; attachment?: Attachment; attachments?: Attachment[]; blocks?: PostBlock[] };
+export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; quotedPost?: string; audience?:'everyone'|'followers'; views?: number; viewDays?: Record<string,string>; attachment?: Attachment; attachments?: Attachment[]; blocks?: PostBlock[] };
 export const attachmentsOf=(post:Pick<Post,'attachment'|'attachments'>):Attachment[]=>post.attachments?.length?post.attachments:post.attachment?[post.attachment]:[];
 export type DraftBlock={id:string;type:'text';text:string;keep?:boolean}|{id:string;type:'media';file:File};
 export const PREVIEW_LINES=6;
@@ -52,11 +52,12 @@ export function blocksSummary(blocks: PostBlock[]): { text: string; attachments:
   return {text:blocks.flatMap(block=>block.type==='text'&&block.text.trim()?[block.text.trim()]:[]).join('\n'),attachments:blocks.flatMap(block=>block.type==='media'?[block.attachment]:[])};
 }
 export type Reply = { id: string; post: string; author: string; text: string; created: number; parent?: string; edited?: boolean };
-export type Notice = { id: string; user: string; actor: string; post: string; text: string; read: boolean; created: number };
+export type FollowRequest={requester:string;recipient:string;created:number};
+export type Notice = { id: string; user: string; actor: string; post: string; text: string; read: boolean; created: number;kind?:'reply'|'post'|'like'|'mention'|'repost'|'follow'|'followRequest' };
 export type Report = { id: string; user: string; target: string; reason: string; created: number };
 export type HomeTab = 'for-you' | 'home' | 'following';
 export type Repost = { id?: string; user: string; post: string; created: number; comment?: string };
-export type Data = { version: 1; people: Person[]; posts: Post[]; replies: Reply[]; likes: Record<string,string[]>; saves: Record<string,string[]>; follows: Record<string,string[]>; blocks: Record<string,string[]>; notices: Notice[]; reports: Report[]; current: string | null; dislikes?: Record<string,string[]>; engagement?: Engagement[]; boosts?:Boost[]; settings?:Record<string,Partial<UserSettings>>; preferences?: Record<string,HomeTab>; reposts?: Repost[] };
+export type Data = { version: 1; people: Person[]; posts: Post[]; replies: Reply[]; likes: Record<string,string[]>; saves: Record<string,string[]>; follows: Record<string,string[]>; blocks: Record<string,string[]>; notices: Notice[]; reports: Report[]; current: string | null; dislikes?: Record<string,string[]>; engagement?: Engagement[]; boosts?:Boost[]; settings?:Record<string,Partial<UserSettings>>; preferences?: Record<string,HomeTab>; reposts?: Repost[];followRequests?:FollowRequest[] };
 export const STORAGE_KEY = 'rebur.local.v1';
 export const uid = () => crypto.randomUUID();
 export const GUEST_ID_KEY = 'rebur.guest-id';
@@ -206,7 +207,35 @@ export function toggleRepost(data: Data, postId: string, created = Date.now(), c
   const post = data.posts.find(p=>p.id===postId);
   if (!post || (data.blocks[user]||[]).includes(post.author)) return data;
   const text=comment?.trim()||'';
-  return {...data,posts:[{id,author:user,text,topic:'',created,quotedPost:postId},...data.posts],reposts:[...(data.reposts||[]),{id,user,post:postId,created,...(text?{comment:text}:{})}]};
+  return {...data,posts:[{id,author:user,text,topic:'',created,quotedPost:postId,audience:getSettings(data,user).postAudience},...data.posts],reposts:[...(data.reposts||[]),{id,user,post:postId,created,...(text?{comment:text}:{})}]};
+}
+export function requestFollow(data:Data,requester:string,recipient:string,created=Date.now()):Data{
+  if(requester===recipient||!data.people.some(person=>person.id===requester)||!data.people.some(person=>person.id===recipient)||
+    (data.blocks[requester]||[]).includes(recipient)||(data.blocks[recipient]||[]).includes(requester)||
+    (data.follows[requester]||[]).includes(recipient))return data;
+  const requests=data.followRequests||[];
+  if(requests.some(request=>request.requester===requester&&request.recipient===recipient))return data;
+  if(getSettings(data,recipient).privateAccount)return {...data,followRequests:[...requests,{requester,recipient,created}]};
+  return {...data,follows:{...data.follows,[requester]:[...(data.follows[requester]||[]),recipient]}};
+}
+export function cancelFollowRequest(data:Data,requester:string,recipient:string):Data{
+  const requests=data.followRequests||[];
+  if(!requests.some(request=>request.requester===requester&&request.recipient===recipient))return data;
+  return {...data,followRequests:requests.filter(request=>request.requester!==requester||request.recipient!==recipient),notices:data.notices.filter(notice=>!(notice.kind==='followRequest'&&notice.actor===requester&&notice.user===recipient))};
+}
+export function resolveFollowRequest(data:Data,recipient:string,requester:string,approve:boolean):Data{
+  if(!(data.followRequests||[]).some(request=>request.requester===requester&&request.recipient===recipient))return data;
+  const next=cancelFollowRequest(data,requester,recipient);
+  if(!approve||(data.blocks[recipient]||[]).includes(requester)||(data.blocks[requester]||[]).includes(recipient))return next;
+  const following=data.follows[requester]||[];
+  return following.includes(recipient)?next:{...next,follows:{...next.follows,[requester]:[...following,recipient]}};
+}
+export function toggleFollow(data:Data,requester:string,recipient:string,created=Date.now()):Data{
+  if((data.follows[requester]||[]).includes(recipient)){
+    return {...data,follows:{...data.follows,[requester]:data.follows[requester].filter(id=>id!==recipient)}};
+  }
+  if((data.followRequests||[]).some(request=>request.requester===requester&&request.recipient===recipient))return cancelFollowRequest(data,requester,recipient);
+  return requestFollow(data,requester,recipient,created);
 }
 
 export function feedEntries(data: Data, following = false) {
@@ -225,12 +254,12 @@ export function loadData(): {data: Data; warning?: string} {
     const validAttachments=(value:unknown):value is Attachment[]=>Array.isArray(value)&&value.length>0&&value.length<=8&&value.every(validAttachment);
     const validPreferences=(v:unknown)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.values(v).every(tab=>tab==='for-you'||tab==='home'||tab==='following');
     if(d.reposts!==undefined&&(!Array.isArray(d.reposts)||!d.reposts.every(r=>r&&(r.id===undefined||typeof r.id==='string')&&typeof r.user==='string'&&typeof r.post==='string'&&Number.isFinite(r.created)&&(r.comment===undefined||typeof r.comment==='string'))))throw new Error('Invalid reposts');
-    if(d.version!==1||!Array.isArray(d.people)||!d.people.every(p=>typeof p.id==='string'&&typeof p.name==='string'&&typeof p.username==='string'&&typeof p.bio==='string')||!Array.isArray(d.posts)||!d.posts.every(p=>typeof p.id==='string'&&typeof p.author==='string'&&typeof p.text==='string'&&typeof p.topic==='string'&&Number.isFinite(p.created)&&(p.quotedPost===undefined||typeof p.quotedPost==='string')&&(p.attachment===undefined||validAttachment(p.attachment))&&(p.attachments===undefined||validAttachments(p.attachments))&&(p.views===undefined||(Number.isSafeInteger(p.views)&&p.views>=0))&&(p.viewDays===undefined||(p.viewDays!==null&&typeof p.viewDays==='object'&&!Array.isArray(p.viewDays)&&Object.values(p.viewDays).every(day=>typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)))))||!Array.isArray(d.replies)||!d.replies.every(r=>typeof r.id==='string'&&typeof r.post==='string'&&typeof r.author==='string'&&typeof r.text==='string'&&Number.isFinite(r.created)&&(r.parent===undefined||typeof r.parent==='string'))||![d.likes,d.saves,d.follows,d.blocks].every(map)||!Array.isArray(d.notices)||!d.notices.every(n=>typeof n.id==='string'&&typeof n.user==='string'&&typeof n.text==='string'&&typeof n.post==='string')||!Array.isArray(d.reports)||(d.preferences!==undefined&&!validPreferences(d.preferences))) throw new Error('Invalid data');
+    if(d.version!==1||!Array.isArray(d.people)||!d.people.every(p=>typeof p.id==='string'&&typeof p.name==='string'&&typeof p.username==='string'&&typeof p.bio==='string')||!Array.isArray(d.posts)||!d.posts.every(p=>typeof p.id==='string'&&typeof p.author==='string'&&typeof p.text==='string'&&typeof p.topic==='string'&&Number.isFinite(p.created)&&(p.quotedPost===undefined||typeof p.quotedPost==='string')&&(p.audience===undefined||p.audience==='everyone'||p.audience==='followers')&&(p.attachment===undefined||validAttachment(p.attachment))&&(p.attachments===undefined||validAttachments(p.attachments))&&(p.views===undefined||(Number.isSafeInteger(p.views)&&p.views>=0))&&(p.viewDays===undefined||(p.viewDays!==null&&typeof p.viewDays==='object'&&!Array.isArray(p.viewDays)&&Object.values(p.viewDays).every(day=>typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)))))||!Array.isArray(d.replies)||!d.replies.every(r=>typeof r.id==='string'&&typeof r.post==='string'&&typeof r.author==='string'&&typeof r.text==='string'&&Number.isFinite(r.created)&&(r.parent===undefined||typeof r.parent==='string'))||![d.likes,d.saves,d.follows,d.blocks].every(map)||!Array.isArray(d.notices)||!d.notices.every(n=>typeof n.id==='string'&&typeof n.user==='string'&&typeof n.text==='string'&&typeof n.post==='string'&&(n.kind===undefined||['reply','post','like','mention','repost','follow','followRequest'].includes(n.kind)))||!Array.isArray(d.reports)||(d.followRequests!==undefined&&(!Array.isArray(d.followRequests)||!d.followRequests.every(request=>typeof request.requester==='string'&&typeof request.recipient==='string'&&Number.isFinite(request.created))))||(d.preferences!==undefined&&!validPreferences(d.preferences))) throw new Error('Invalid data');
     if(d.boosts!==undefined&&!validBoosts(d.boosts))throw new Error('Invalid boost previews');
     if(d.settings!==undefined&&!validSettings(d.settings))throw new Error('Invalid settings');
     if(d.dislikes!==undefined&&!map(d.dislikes))throw new Error('Invalid dislikes');
     if(d.engagement!==undefined&&!validEngagement(d.engagement))throw new Error('Invalid engagement');
-    d.dislikes=d.dislikes||{};d.engagement=d.engagement||[];
+    d.dislikes=d.dislikes||{};d.engagement=d.engagement||[];d.followRequests=d.followRequests||[];
     d.preferences=Object.fromEntries(Object.entries(d.preferences||{}).map(([user,tab])=>[user,tab==='following'?'for-you':tab]));
     d.current=d.people.some(p=>p.id===d.current&&!p.sample)?d.current:null;
     return {data:migrateReposts(migratePostIds(d))};
