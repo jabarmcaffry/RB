@@ -10,7 +10,7 @@ import { handlePublicAuth } from './server/public-auth.mjs';
 import { handleInboundEmail } from './server/inbound-email.mjs';
 import { submitReport } from './server/public-reports.mjs';
 import { completePublicUpload, startPublicUpload } from './server/public-media.mjs';
-import { createPublicPost, listPublicPosts } from './server/public-posts.mjs';
+import { createPublicPost, deletePublicPost, listPublicPosts, updatePublicPost } from './server/public-posts.mjs';
 import { handlePublicSocial } from './server/public-social.mjs';
 import { handlePublicContent } from './server/public-content.mjs';
 import { handlePublicState } from './server/public-state.mjs';
@@ -59,6 +59,7 @@ const server = createServer(async (request, response) => {
       else if (isPublic&&['/api/profiles','/api/profile','/api/social'].includes(requestUrl.pathname)||isPublic&&/^\/api\/(profiles|follows|follow-requests|blocks)\//.test(requestUrl.pathname)) result=await handlePublicSocial(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/posts'&&request.method==='GET') result=await listPublicPosts(new Request(requestUrl,{headers:request.headers}));
       else if (isPublic&&requestUrl.pathname==='/api/posts'&&request.method==='POST') result=await createPublicPost(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}));
+      else if (isPublic&&(requestUrl.pathname.match(/^\/api\/posts\/([0-9a-f-]+)$/i))&&['PATCH','DELETE'].includes(request.method)) { const id=requestUrl.pathname.match(/^\/api\/posts\/([0-9a-f-]+)$/i)[1]; result=request.method==='PATCH'?await updatePublicPost(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}),id):await deletePublicPost(new Request(requestUrl,{method:request.method,headers:request.headers}),id); }
       else if (isPublic&&requestUrl.pathname==='/api/media/uploads'&&request.method==='POST') result=await startPublicUpload(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,8192),duplex:'half'}));
       else if (isPublic&&requestUrl.pathname==='/api/media/uploads/complete'&&request.method==='POST') result=await completePublicUpload(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,8192),duplex:'half'}));
       else if (!isAdmin) result = Response.json({ error:'Not found' }, { status:404, headers:{'cache-control':'no-store'} });

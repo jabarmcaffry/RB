@@ -19,6 +19,7 @@ export async function listPublicPosts(request){
       a.display_name as name,
       p.audience,
       p.ai_assisted as ai,
+      (p.edited_at is not null) as edited,
       p.created_at,
       (select count(*)::int from public_post_likes l where l.post_id=p.id) as like_count,
       (v.id is not null and exists(
@@ -95,4 +96,30 @@ export async function createPublicPost(request){
     await sql`with failed as (update detector_runs set state='failed',result_code=${code},safe_summary='Required automated text check unavailable; post remains unpublished',completed_at=now() where case_id=${rows[0].case_id} and provider='openai' and state='pending' returning case_id), logged as (insert into audit_events(event_type,entity_type,entity_id,request_id,reason,new_value) values ('post_moderation_failed','public_post',${id},${randomUUID()},${code},jsonb_build_object('publicationState','held')) returning id) select 1`;
     return json({post:{id,status:'held',caseId:rows[0].case_id},message:'Post is held because the required moderation check is unavailable.'},202);
   }
+}
+
+export async function updatePublicPost(request,id){
+  const account=await publicSession(request);await rateLimit(request,account.id,30);if(!uuid.test(id))throw Object.assign(new Error('Post ID is invalid'),{status:400,code:'invalid_post'});
+  let data;try{data=await request.json();}catch{throw Object.assign(new Error('Expected a JSON post'),{status:400,code:'invalid_json'});}
+  const text=String(data?.text||'').trim();if(!text||text.length>2000)throw Object.assign(new Error('Post text is required and must be 2,000 characters or fewer.'),{status:400,code:'invalid_post'});
+  const sql=database(),requestId=randomUUID();
+  const rows=await sql`with updated as (update public_posts set body=${text},publication_state='held',published_at=null,edited_at=now() where id=${id} and account_id=${account.id} and publication_state='published' returning id,account_id,body,audience), target as (insert into moderation_text_targets(target_kind,target_id,body) select 'post',id,body from updated on conflict (target_kind,target_id) do update set body=excluded.body returning target_id), moderation as (insert into moderation_cases(target_kind,target_id,account_id,source,reason_code,priority,status,publication_state) select 'post',id,account_id,'prepublication','author_edit_check','normal','pending','held' from updated returning id,target_id), detector as (insert into detector_runs(case_id,provider,model_version,state,required,result_code,safe_summary) select id,'openai',${process.env.OPENAI_MODERATION_MODEL||'omni-moderation-latest'},'pending',true,'queued','Edited post safety check pending' from moderation returning id), logged as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) select ${account.id}::text,'post_edit_submitted','public_post',updated.id::text,${requestId},'Awaiting required moderation',jsonb_build_object('audience',updated.audience::text) from updated join target on target.target_id=updated.id join moderation on moderation.target_id=updated.id join detector on true returning id) select updated.id,moderation.id case_id from updated join moderation on moderation.target_id=updated.id join detector on true join logged on true limit 1`;
+  if(!rows.length)throw Object.assign(new Error('Post not found or no longer editable'),{status:404,code:'post_not_found'});
+  try{
+    const result=await moderateTextAndImages(text),state=result.flagged?'flagged':'passed';
+    const checked=await sql`with done as (update detector_runs set state=${state},model_version=${result.model},category_scores=${JSON.stringify(result.scores)},result_code=${result.flagged?'flagged':'clear'},safe_summary=${result.flagged?'Edited text flagged for trained reviewer decision':'No categories flagged by OpenAI Moderation'},completed_at=now() where case_id=${rows[0].case_id} and provider='openai' and state='pending' returning case_id), published as (update public_posts p set publication_state='published',published_at=now() from done d join moderation_cases c on c.id=d.case_id where p.id=c.target_id and ${!result.flagged} returning p.id), resolved as (update moderation_cases c set status='resolved',outcome='approved',publication_state='published',reason='Required edited-text check completed',resolved_at=now(),updated_at=now() from done d where c.id=d.case_id and ${!result.flagged} returning c.id), logged as (insert into audit_events(event_type,entity_type,entity_id,request_id,reason,new_value) select ${result.flagged?'post_edit_held_for_review':'post_edited_and_published'},'public_post',${id},${requestId},${result.flagged?'OpenAI flagged the edited text for review':'Required OpenAI check passed'},jsonb_build_object('provider',${result.provider}::text,'model',${result.model}::text,'flagged',${result.flagged}::boolean) returning id) select (select id from published limit 1) published_id`;
+    const published=!!checked[0]?.published_id;
+    return json({post:{id,status:published?'published':'held'},message:published?'Post updated and published after its text check.':'Your edit is saved but held for reviewer assessment.'},published?200:202);
+  }catch(error){
+    const code=String(error?.code||'detector_failed').replace(/[^a-z0-9_-]/gi,'_').slice(0,80);
+    await sql`with failed as (update detector_runs set state='failed',result_code=${code},safe_summary='Required edit safety check unavailable; post remains unpublished',completed_at=now() where case_id=${rows[0].case_id} and provider='openai' and state='pending' returning case_id), logged as (insert into audit_events(event_type,entity_type,entity_id,request_id,reason,new_value) values ('post_edit_moderation_failed','public_post',${id},${requestId},${code},jsonb_build_object('publicationState','held')) returning id) select 1`;
+    return json({post:{id,status:'held'},message:'Your edit is saved but held because its required moderation check is unavailable.'},202);
+  }
+}
+
+export async function deletePublicPost(request,id){
+  const account=await publicSession(request);await rateLimit(request,account.id,30);if(!uuid.test(id))throw Object.assign(new Error('Post ID is invalid'),{status:400,code:'invalid_post'});
+  const rows=await database()`with deleted as (delete from public_posts where id=${id} and account_id=${account.id} returning id), cleared_text as (delete from moderation_text_targets t using deleted d where t.target_kind='post' and t.target_id=d.id returning t.target_id), resolved as (update moderation_cases c set status='resolved',outcome='rejected',publication_state='removed',reason='Post deleted by its author',resolved_at=now(),updated_at=now(),version=version+1 from deleted d where c.target_kind='post' and c.target_id=d.id and c.status<>'resolved' returning c.id,c.target_id), case_logs as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) select ${account.id}::text,'post_case_closed_by_author_delete','moderation_case',resolved.id::text,${randomUUID()},'Post deleted by its author',jsonb_build_object('publicationState','removed') from resolved returning id), logged as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) select ${account.id}::text,'post_deleted','public_post',deleted.id::text,${randomUUID()},'Post deleted by its author',jsonb_build_object('repliesCascadeDeleted',true) from deleted left join cleared_text on cleared_text.target_id=deleted.id returning id) select deleted.id from deleted join logged on true`;
+  if(!rows.length)throw Object.assign(new Error('Post not found'),{status:404,code:'post_not_found'});
+  return json({deleted:true,id:rows[0].id});
 }
