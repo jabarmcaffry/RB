@@ -30,7 +30,7 @@ Set secrets in Render’s environment manager. Do not place populated secrets in
 | `PUBLIC_APP_ORIGIN` | `https://www.rebur.co` |
 | `ADMIN_ORIGIN` | `https://admin.rebur.co` |
 | `DATABASE_URL` | Neon pooled connection for runtime and worker |
-| `DATABASE_MIGRATION_URL` | Neon direct connection used only by migrations |
+| `DATABASE_MIGRATION_URL` | Neon direct connection used by the startup migration runner; keep the migration identity limited to this purpose |
 | `ADMIN_OIDC_ISSUER` | Exact issuer URL advertised by the OIDC discovery document |
 | `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET` | Confidential OIDC web client credentials |
 | `ADMIN_OIDC_CLIENT_AUTH_METHOD` | `basic` by default, or `post` if required by the provider |
@@ -61,7 +61,7 @@ The account must use a verified sender domain in Resend. Rebur Admin provisions 
 
 ## Neon setup
 
-Run `npm run migrate` as a deployment step with `DATABASE_MIGRATION_URL` set to a direct Neon connection. The migration runner takes an advisory lock and applies the checked-in SQL in a transaction. Use a separate runtime database role for `DATABASE_URL`; grant it only the table/sequence access required by the API and worker. Audit records are append-only. The web and worker services must not use the DDL migration identity.
+`npm start` runs `npm run migrate` before starting the web server, which supports Render plans without a Pre-Deploy Command. Set `DATABASE_MIGRATION_URL` to a direct Neon connection on the web service; the migration runner takes an advisory lock and applies checked-in SQL in a transaction, skipping versions already applied. For a paid Pre-Deploy Command or a separate migration job, run `npm run migrate` there and keep the DDL connection out of the web and worker environments. Prefer a separate runtime database role for `DATABASE_URL`, with only the table/sequence access required by the API and worker. Audit records are append-only.
 
 Provision the initial OIDC subject using a reviewed Neon console operation after checking the issuer and immutable subject value:
 

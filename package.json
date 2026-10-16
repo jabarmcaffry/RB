@@ -12,7 +12,7 @@
     "migrate": "node scripts/migrate.mjs",
     "media-worker": "node --import tsx scripts/media-worker.mjs",
     "production": "node server.mjs",
-    "start": "npm run production"
+    "start": "npm run migrate && npm run production"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1152.0",
