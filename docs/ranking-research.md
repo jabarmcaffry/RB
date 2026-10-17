@@ -1,6 +1,6 @@
 # Evidence behind Rebur ranking v2
 
-Researched October 11, 2026. The goal is useful human perspectives, successful searches, and worthwhile discovery for readers and contributors. Optimizing minutes spent or clicks alone would not establish any of those outcomes. Research informs design choices; it does not validate our exact coefficients, prove causal benefits on Rebur, or certify factual accuracy.
+Researched October 11, 2026. The goal is relevant search results, useful discussions, and effective discovery for readers and contributors. Optimizing minutes spent or clicks alone would not establish those outcomes. Research informs design choices; it does not validate our exact coefficients, prove causal benefits on Rebur, or certify factual accuracy.
 
 ## Evidence and practical decisions
 
@@ -39,7 +39,7 @@ The automated tests establish behavior and invariants, not improved human satisf
 
 | Goal | Measurement | Guardrail |
 | --- | --- | --- |
-| Find useful perspectives | Human relevance grades and nDCG@10 on a fixed query set; optional “Did you find what you needed?” responses | Include narrow, broad, timeless and current queries, short posts and late body matches; do not reward extra time spent as success. |
+| Find relevant information | Human relevance grades and nDCG@10 on a fixed query set; optional “Did you find what you needed?” responses | Include narrow, broad, timeless and current queries, short posts and late body matches; do not reward extra time spent as success. |
 | Worthwhile discovery | Optional usefulness judgments, saves after reading, qualified visits | Record position and exposure; evaluate beyond raw CTR. A copied link is not evidence anyone received or liked it. |
 | Contributor opportunity | Unique eligible authors shown, new-author exposure, distribution of exposure | Track relevance alongside exposure. Do not promise equal exposure regardless of relevance. |
 | Variety with continuity | Adjacent duplicate rate, unique authors/topics per session, repeat-exposure rate | Verify followed people remain represented; do not inject weak posts simply to meet a diversity quota. |

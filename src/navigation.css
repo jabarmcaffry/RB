@@ -398,7 +398,7 @@ dialog:has(.create-post-composer) .plain-dialog-close{left:10px;right:auto;top:1
 .create-post-composer .composer-media-item{border-radius:14px}
 @media(max-width:600px){.create-post-composer{padding:52px 14px 10px!important}.create-post-composer .composer-toolbar{flex-direction:column;align-items:stretch}.create-post-composer .composer-bottom{justify-content:space-between}}
 
-/* Edit post/reply: simple and clean (visual only). */
+/* Edit post/reply layout. */
 .edit-composer{display:flex;flex-direction:column;gap:12px;padding:0}
 .edit-composer textarea{min-height:160px;padding:4px 0 12px;border:0;border-bottom:1px solid var(--border);font-size:16px;line-height:1.5;resize:none}
 .edit-composer-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px}

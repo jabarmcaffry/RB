@@ -30,7 +30,7 @@ test('muted words match whole words or phrases case-insensitively and ignore bla
 test('muted words hide matching posts, their quoted reposts, and matching replies only from visible content',()=>{
  const d=fixture(),original={id:'muted',author:'maya',text:'Spoilers inside',topic:'',created:1};
  d.posts=[original,{id:'quoted',author:'sam',text:'Worth discussing',quotedPost:original.id,topic:'',created:2},{id:'visible',author:'eli',text:'A book review',topic:'',created:3}];
- d.replies=[{id:'muted-reply',post:'visible',author:'sam',text:'More spoilers',created:4},{id:'visible-reply',post:'visible',author:'maya',text:'A thoughtful reply',created:5}];
+ d.replies=[{id:'muted-reply',post:'visible',author:'sam',text:'More spoilers',created:4},{id:'visible-reply',post:'visible',author:'maya',text:'A detailed reply',created:5}];
  const filtered=filterMutedContent(d,'spoilers');
  assert.deepEqual(filtered.posts.map(post=>post.id),['visible']);
  assert.deepEqual(filtered.replies.map(reply=>reply.id),['visible-reply']);
@@ -113,7 +113,7 @@ test('resetting activity-based feed signals clears only the current profile tele
  const signedOut={...d,current:null};assert.equal(clearFeedActivity(signedOut),signedOut);
 });
 test('profile deletion removes owned content and interactions while preserving other profiles and quoted posts',()=>{
- const d=fixture(),original=d.posts[0].id;d.posts[0].viewDays={'person:reader':'2026-10-11','person:sam':'2026-10-11'};d.posts.push({id:'owned',author:'reader',text:'My post',topic:'',created:1},{id:'quote',author:'sam',text:'Another perspective',quotedPost:'owned',topic:'',created:2});
+ const d=fixture(),original=d.posts[0].id;d.posts[0].viewDays={'person:reader':'2026-10-11','person:sam':'2026-10-11'};d.posts.push({id:'owned',author:'reader',text:'My post',topic:'',created:1},{id:'quote',author:'sam',text:'Another post',quotedPost:'owned',topic:'',created:2});
  d.replies.push({id:'own-reply',post:original,author:'reader',text:'Reply',created:1},{id:'on-owned',post:'owned',author:'sam',text:'Reply',created:2});
  d.likes={owned:['sam'],[original]:['reader','sam'],'own-reply':['sam']};d.dislikes={[original]:['reader']};d.saves={reader:[original],sam:['owned',original]};d.follows={reader:['sam'],sam:['reader','maya']};d.blocks={sam:['reader']};d.preferences={reader:'for-you',sam:'home'};d.settings={reader:{theme:'dark'},sam:{theme:'light'}};
  d.engagement=[{post:original,viewer:'person:reader',context:'feed',kind:'click',at:1},{post:original,viewer:'person:sam',context:'feed',kind:'click',at:1}];

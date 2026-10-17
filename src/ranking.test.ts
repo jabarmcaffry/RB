@@ -69,7 +69,7 @@ test('For You gently favors the content length a person likes and engages with',
   let feed=personalizedFeed(d,now);
   assert.ok(feed.findIndex(post=>post.id==='b-short')<feed.findIndex(post=>post.id==='a-long'));
   d.likes={};
-  d.replies=[{id:'long-reply',post:'a-long',author:'reader',text:'Useful perspective.',created:now}];
+  d.replies=[{id:'long-reply',post:'a-long',author:'reader',text:'Useful information.',created:now}];
   feed=personalizedFeed(d,now);
   assert.ok(feed.findIndex(post=>post.id==='a-long')<feed.findIndex(post=>post.id==='b-short'));
   d.replies=[];
@@ -130,7 +130,7 @@ test('freshness and recent distinct discussion participants refine equal text ma
   const d=fixture();d.posts[0].text=d.posts[1].text='repair guide';d.posts[0].created=now-90*86400000;
   assert.equal(searchPosts(d,'repair guide')[0].id,'late');
   d.posts[0].created=d.posts[1].created;
-  d.replies=[{id:'a',post:'first',author:'reader',text:'Experience',created:now},{id:'b',post:'first',author:'sam',text:'Another perspective',created:now}];
+ d.replies=[{id:'a',post:'first',author:'reader',text:'Experience',created:now},{id:'b',post:'first',author:'sam',text:'Another response',created:now}];
   assert.equal(searchPosts(d,'repair guide')[0].id,'first');
   const score=searchMultiplier(d,d.posts[0],['repair'],'search:repair',now);
   d.replies.push({id:'c',post:'first',author:'reader',text:'Again',created:now});
