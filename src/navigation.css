@@ -131,13 +131,13 @@ html[data-theme="dark"] :is(.brand-logo,.admin-brand img,.admin-auth img){filter
 .header-create-button{width:36px;height:36px;padding:0!important;margin:0}
 .account-panel{min-width:270px}
 .account-notifications{margin:7px 0}
-.account-notifications-trigger{display:flex!important;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:11px 12px!important;color:#747474;font-size:12px;text-align:left}
+.account-notifications-trigger{display:flex!important;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:11px 12px!important;color:var(--muted);font-size:12px;text-align:left}
 .account-notifications-trigger:hover{background:#f5f5f5}
 .account-notifications-trigger>span{display:flex;align-items:center;gap:10px;min-width:0}
 .unread-notice-count{padding:2px 6px;border-radius:999px;background:#111;color:#fff;font-size:9px;font-weight:600;white-space:nowrap}
 .account-notification-panel{max-height:340px;overflow:auto;margin:3px 0 7px;border:1px solid var(--border);border-radius:7px;background:var(--paper)}
 .account-notification-panel .panel-title{padding:11px 10px 12px}
-.account-notification-panel .notice{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border-radius:0;color:#747474;font-size:12px;text-align:left}
+.account-notification-panel .notice{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border-radius:0;color:var(--muted);font-size:12px;text-align:left}
 .account-notification-panel .notice:hover{background:#f5f5f5}
 .account-notification-panel .panel-empty{padding:20px 16px 24px}
 
