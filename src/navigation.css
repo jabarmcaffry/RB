@@ -20,7 +20,7 @@
 
 .wordmark{display:inline-flex;align-items:center;gap:8px;flex-shrink:0}
 .brand-logo{display:block;width:36px;height:36px;border-radius:7px}
-html[data-theme="dark"] .brand-logo{filter:invert(1)}
+html[data-theme="dark"] :is(.brand-logo,.admin-brand img,.admin-auth img){filter:invert(1)}
 
 .comment-repost-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .repost-identity{display:flex;align-items:center;gap:10px;min-width:0}
