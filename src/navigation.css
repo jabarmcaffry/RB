@@ -1,4 +1,4 @@
-.primary-tabs{height:42px;border-bottom:1px solid var(--border);background:var(--paper)}
+.primary-tabs{height:42px;flex:0 0 42px;border-bottom:1px solid var(--border);background:var(--paper)}
 .primary-tabs-inner{display:flex;align-items:stretch;justify-content:flex-start;gap:30px;width:100%;max-width:1150px;height:100%;margin:0 auto;padding:0 36px}
 .primary-tabs button{position:relative;padding:0 2px;border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:500}
 .primary-tabs button:hover,.primary-tabs button.active{color:var(--ink)}
@@ -493,12 +493,14 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 /* Profile header: one compact identity block with a consistent circular avatar. */
 .profile-page{display:grid;grid-template-columns:104px minmax(0,1fr) auto;column-gap:22px;row-gap:0}
 .profile-page>.back-link{grid-column:1/-1;margin-bottom:14px}
-.profile-page>.profile-top{display:contents}
-.profile-page>.profile-top>.avatar{grid-column:1;grid-row:2/5;align-self:start;width:104px;height:104px;border-radius:50%;font-size:29px}
-.profile-page>.profile-top>.profile-buttons{grid-column:3;grid-row:2/5;align-self:start;margin-top:2px}
-.profile-page>h1{grid-column:2;grid-row:2;align-self:end;margin:0 0 3px;font-size:30px;line-height:1.2;letter-spacing:-1px}
-.profile-page>.profile-username{grid-column:2;grid-row:3;align-self:start;gap:8px}
-.profile-page>.profile-bio{grid-column:2;grid-row:4;margin:11px 0 0}
+.profile-page>.profile-top{grid-column:1/-1;display:grid;grid-template-columns:80px minmax(0,1fr) auto;align-items:start;column-gap:18px;row-gap:0}
+.profile-page>.profile-top>.avatar{grid-column:1;grid-row:1/3;align-self:start;width:80px;height:80px;border-radius:50%;font-size:23px}
+.profile-page>.profile-top>.profile-identity{grid-column:2;grid-row:1/3;min-width:0;padding-top:5px}
+.profile-page .profile-name-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px}
+.profile-page .profile-name-line h1{margin:0;font-size:25px;line-height:1.25;letter-spacing:-.65px;overflow-wrap:anywhere}
+.profile-page>.profile-top .profile-username{display:inline-flex;align-items:center;font-size:13px;line-height:1.4;color:var(--text-muted)}
+.profile-page>.profile-top .profile-bio{margin:10px 0 0;color:var(--text-secondary);font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.profile-page>.profile-top>.profile-buttons{grid-column:3;grid-row:1/3;align-self:start;margin-top:2px}
 .profile-page>.profile-counts{grid-column:1/-1;grid-row:5;gap:28px;margin:27px 0 0;padding:18px 0 22px;border-top:1px solid var(--border);font-size:12px}
 .profile-page>.profile-counts strong{color:var(--ink);font-weight:600}
 .profile-page>.profile-tabs,.profile-page>[role="tabpanel"]{grid-column:1/-1}
@@ -513,12 +515,22 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 .search-actions{margin-top:16px}
 .search-actions .button{border-radius:999px}
 @media(max-width:600px){
-  .profile-page{grid-template-columns:68px minmax(0,1fr);column-gap:16px}
-  .profile-page>.profile-top>.avatar{grid-column:1;grid-row:2/5;width:68px;height:68px;font-size:20px}
-  .profile-page>.profile-top>.profile-buttons{grid-column:2;grid-row:5;justify-self:start;margin-top:18px;flex-wrap:wrap}
-  .profile-page>h1{font-size:24px;letter-spacing:-.6px}
-  .profile-page>.profile-username{font-size:11px}
-  .profile-page>.profile-counts{grid-row:6;gap:20px;margin-top:21px;padding:16px 0 19px}
+  .profile-page{grid-template-columns:minmax(0,1fr);column-gap:0}
+  .profile-page>.profile-top{grid-template-columns:64px minmax(0,1fr);column-gap:14px;row-gap:14px}
+  .profile-page>.profile-top>.avatar{grid-column:1;grid-row:1/3;width:64px;height:64px;font-size:19px}
+  .profile-page>.profile-top>.profile-identity{grid-column:2;grid-row:1;align-self:center;padding-top:0}
+  .profile-page .profile-name-line{gap:4px 9px}
+  .profile-page .profile-name-line h1{font-size:21px;letter-spacing:-.45px}
+  .profile-page>.profile-top .profile-username{font-size:12px}
+  .profile-page>.profile-top>.profile-buttons{grid-column:2;grid-row:2;justify-self:start;display:flex;flex-wrap:wrap;margin:0}
+  .profile-page>.profile-top .profile-bio{margin-top:8px;font-size:12px}
+  .profile-page>.profile-counts{grid-row:auto;gap:20px;margin-top:20px;padding:16px 0 19px}
   .profile-page>.profile-tabs{gap:24px}
   .profile-page .profile-tabs button{font-size:12px}
 }
+
+/* Keep text roles clear: content stays bright, metadata uses a readable neutral. */
+.profile-page>.profile-counts{grid-row:auto}
+.result-preview,.post-body,.reply p,.profile-reply p,.profile-bio,.prose,.dialog-description,.quoted-post-body{color:var(--text-secondary)}
+.profile-page .profile-counts,.profile-reply small,.author-line,.author-button,.text-action,.topic-label,.footer,.footer nav button,.local-badge,.home-note,.profile-username,.settings-note,.settings-save-note{color:var(--text-muted)}
+.footer{flex:0 0 auto;min-height:77px;margin-top:auto}
