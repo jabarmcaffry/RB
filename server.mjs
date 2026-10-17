@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { existsSync, readFileSync } from 'node:fs';
@@ -9,7 +10,8 @@ import { handleAdminApi } from './server/admin-api.mjs';
 import { handlePublicAuth } from './server/public-auth.mjs';
 import { handleInboundEmail } from './server/inbound-email.mjs';
 import { submitReport } from './server/public-reports.mjs';
-import { completePublicUpload, startPublicUpload } from './server/public-media.mjs';
+import { completePublicUpload, startPublicUpload, publicUploadStatus } from './server/public-media.mjs';
+import { readPublicMedia } from './server/public-media-read.mjs';
 import { createPublicPost, deletePublicPost, listPublicPosts, updatePublicPost } from './server/public-posts.mjs';
 import { handlePublicSocial } from './server/public-social.mjs';
 import { handlePublicContent } from './server/public-content.mjs';
@@ -18,9 +20,20 @@ import { handlePublicNotifications } from './server/public-notifications.mjs';
 import { getPublicPostAnalytics } from './server/public-analytics.mjs';
 import { handlePublicAccount } from './server/public-account.mjs';
 
+
 // Apply versioned schema changes before accepting requests. This also supports
 // Render's free tier, which does not provide a separate pre-deploy command.
 await import('./scripts/migrate.mjs');
+
+// Run media processing with the web service by default, so uploads do not depend
+// on a separately provisioned worker. Set MEDIA_WORKER_MODE=external when one is
+// already running as a Render Background Worker.
+if(process.env.MEDIA_WORKER_MODE!=='external'){
+  let stopping=false,mediaWorker;
+  const startMediaWorker=()=>{mediaWorker=spawn(process.execPath,['--import','tsx',fileURLToPath(new URL('./scripts/media-worker.mjs',import.meta.url))],{stdio:'inherit',env:process.env});mediaWorker.on('error',error=>console.error('Media worker could not start:',error.message));mediaWorker.on('exit',(code,signal)=>{if(!stopping){if(code!==0)console.error('Media worker exited unexpectedly.',code,signal||'');setTimeout(startMediaWorker,2000).unref();}});};
+  const stopMediaWorker=()=>{stopping=true;mediaWorker?.kill('SIGTERM');};
+  startMediaWorker();process.once('SIGTERM',stopMediaWorker);process.once('SIGINT',stopMediaWorker);
+}
 
 const publicDirectory = fileURLToPath(new URL('./build/client/', import.meta.url));
 if (!existsSync(`${publicDirectory}/index.html`)) throw new Error('Production build missing. Run npm run build before starting.');
@@ -68,6 +81,8 @@ const server = createServer(async (request, response) => {
       else if (isPublic&&(requestUrl.pathname.match(/^\/api\/posts\/([0-9a-f-]+)$/i))&&['PATCH','DELETE'].includes(request.method)) { const id=requestUrl.pathname.match(/^\/api\/posts\/([0-9a-f-]+)$/i)[1]; result=request.method==='PATCH'?await updatePublicPost(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}),id):await deletePublicPost(new Request(requestUrl,{method:request.method,headers:request.headers}),id); }
       else if (isPublic&&requestUrl.pathname==='/api/media/uploads'&&request.method==='POST') result=await startPublicUpload(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,8192),duplex:'half'}));
       else if (isPublic&&requestUrl.pathname==='/api/media/uploads/complete'&&request.method==='POST') result=await completePublicUpload(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,8192),duplex:'half'}));
+      else if (isPublic&&(requestUrl.pathname.match(/^\/api\/media\/uploads\/([0-9a-f-]+)$/i))&&request.method==='GET') result=await publicUploadStatus(new Request(requestUrl,{headers:request.headers}),requestUrl.pathname.split('/')[4]);
+      else if (isPublic&&(requestUrl.pathname.match(/^\/api\/media\/([0-9a-f-]+)$/i))&&request.method==='GET') result=await readPublicMedia(new Request(requestUrl,{headers:request.headers}),requestUrl.pathname.split('/')[3]);
       else if (!isAdmin) result = Response.json({ error:'Not found' }, { status:404, headers:{'cache-control':'no-store'} });
       else if (requestUrl.pathname === '/api/admin/auth/login' && request.method === 'POST') result = await beginLogin(new Request(requestUrl, { method:request.method, headers:request.headers, body:requestBody(request,16_384), duplex:'half' }));
       else if (requestUrl.pathname === '/api/admin/auth/login/verify-code' && request.method === 'POST') result = await verifyAdminLoginCode(new Request(requestUrl, { method:request.method, headers:request.headers, body:requestBody(request,16_384), duplex:'half' }));

@@ -166,6 +166,8 @@
 .admin-modal > p { color: var(--admin-muted); font-size: 11px; line-height: 1.6; }
 .admin-modal label span { color: var(--admin-muted); font-weight: 400; }
 .admin-modal-actions { margin-top: 14px; }
+.admin-media-attestation { display:flex; align-items:flex-start; gap:8px; margin-top:10px; color:var(--admin-ink,#171717); font-size:12px; line-height:1.5; }
+.admin-media-attestation input { flex:0 0 auto; margin:2px 0 0; accent-color:var(--admin-accent,#293c35); }
 .admin-toast { position: fixed; z-index: 110; right: 20px; bottom: 20px; max-width: calc(100vw - 40px); padding: 11px 13px; border: 1px solid var(--admin-line); border-radius: 6px; background: var(--admin-paper); color: var(--admin-ink); box-shadow: 0 4px 18px #0002; font-size: 11px; }
 .admin-toast button { margin-left: 9px; border: 0; background: transparent; color: inherit; cursor: pointer; }
 

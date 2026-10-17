@@ -32,7 +32,8 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
     const load=async()=>{
       try{
         const source=file||blob;
-        if(!source){if(attachment&&!ready)return;if(!attachment||ready)setUnavailable(true);return;}
+        if(!source&&attachment){if(!ready)return;setUrl(`/api/media/${encodeURIComponent(attachment.id)}`);return;}
+        if(!source){setUnavailable(true);return;}
         if(cancelled)return;
         objectUrl=URL.createObjectURL(source);setUrl(objectUrl);
       }catch{if(!cancelled)setUnavailable(true);}
