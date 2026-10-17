@@ -4,7 +4,7 @@ import { publicSession, rateLimit } from './public-auth.mjs';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 const bad=(message,status=400)=>Object.assign(new Error(message),{status,code:'invalid_input'});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const settingsKeys=new Set(['theme','readingSize','reducedMotion','personalizeInterests','notifyReplies','notifyFollowedPosts','notifyLikes','notifyMentions','notifyReposts','notifyFollows','dataSaver','autoplayVideos','mutedWords']);
+const settingsKeys=new Set(['theme','readingSize','reducedMotion','personalizeInterests','notifyReplies','notifyFollowedPosts','notifyLikes','notifyMentions','notifyReposts','notifyFollows','notifyEmail','notifyPush','loginAlerts','dataSaver','autoplayVideos','mutedWords']);
 const settingsValid=(value)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.entries(value).every(([key,item])=>settingsKeys.has(key)&&(
   key==='theme'?['system','light','dark'].includes(item):key==='readingSize'?['normal','large'].includes(item):key==='mutedWords'?typeof item==='string'&&item.length<=4000:typeof item==='boolean'));
 function normalize(value){

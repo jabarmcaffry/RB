@@ -16,6 +16,7 @@ import { handlePublicContent } from './server/public-content.mjs';
 import { handlePublicState } from './server/public-state.mjs';
 import { handlePublicNotifications } from './server/public-notifications.mjs';
 import { getPublicPostAnalytics } from './server/public-analytics.mjs';
+import { handlePublicAccount } from './server/public-account.mjs';
 
 // Apply versioned schema changes before accepting requests. This also supports
 // Render's free tier, which does not provide a separate pre-deploy command.
@@ -56,6 +57,7 @@ const server = createServer(async (request, response) => {
       else if (isPublic&&requestUrl.pathname==='/api/email/inbound') result=await handleInboundEmail(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,1_000_000),duplex:'half'}));
       else if (isPublic&&requestUrl.pathname.startsWith('/api/auth/')) result=await handlePublicAuth(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/account/state') result=await handlePublicState(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,1_000_000),duplex:'half'}));
+      else if (isPublic&&requestUrl.pathname.startsWith('/api/account/')) result=await handlePublicAccount(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&['/api/notifications','/api/notifications/read'].includes(requestUrl.pathname)) result=await handlePublicNotifications(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/reports'&&request.method==='POST') result=await submitReport(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}));
       else if (isPublic&&(requestUrl.pathname==='/api/replies'||/^\/api\/(posts|replies)\/[0-9a-f-]+(?:\/likes)?$/i.test(requestUrl.pathname))) result=await handlePublicContent(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);

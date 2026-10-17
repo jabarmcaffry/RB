@@ -2,14 +2,14 @@ import type {Data} from './model';
 export type UserSettings={
   theme:'system'|'light'|'dark';readingSize:'normal'|'large';
   reducedMotion:boolean;personalizeInterests:boolean;notifyReplies:boolean;
-  notifyFollowedPosts:boolean;notifyLikes:boolean;notifyMentions:boolean;notifyReposts:boolean;notifyFollows:boolean;
+  notifyFollowedPosts:boolean;notifyLikes:boolean;notifyMentions:boolean;notifyReposts:boolean;notifyFollows:boolean;notifyEmail:boolean;notifyPush:boolean;loginAlerts:boolean;
   dataSaver:boolean;autoplayVideos:boolean;mutedWords:string;allowCrawling:boolean;
   postAudience:'everyone'|'followers';allowReplies:'everyone'|'following'|'mentioned';allowMentions:'everyone'|'following'|'none';privateAccount:boolean;
 };
 export const defaultSettings:UserSettings={
   theme:'system',readingSize:'normal',reducedMotion:false,
   personalizeInterests:true,notifyReplies:true,notifyFollowedPosts:true,notifyLikes:true,notifyMentions:true,
-  notifyReposts:true,notifyFollows:true,dataSaver:false,autoplayVideos:false,mutedWords:'',allowCrawling:true,
+  notifyReposts:true,notifyFollows:true,notifyEmail:false,notifyPush:false,loginAlerts:false,dataSaver:false,autoplayVideos:false,mutedWords:'',allowCrawling:true,
   postAudience:'everyone',allowReplies:'everyone',allowMentions:'everyone',privateAccount:false
 };
 export const settingsKey=(data:Data,user=data.current)=>user||'_guest';

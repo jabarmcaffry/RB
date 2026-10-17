@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { database } from './db.mjs';
 import { publicSession, rateLimit } from './public-auth.mjs';
+import { deliverNotification } from './notification-delivery.mjs';
 
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -8,8 +9,7 @@ const bad=(message,status=400)=>Object.assign(new Error(message),{status,code:'i
 async function body(request){try{const value=await request.json();if(!value||typeof value!=='object'||Array.isArray(value))throw 0;return value;}catch{throw bad('Expected a JSON object');}}
 function publicProfile(row){return {id:row.id,username:row.username,name:row.display_name,bio:row.bio||'',privateAccount:!!row.private_account,allowCrawling:!!row.allow_crawling,allowReplies:row.allow_replies||'everyone',allowMentions:row.allow_mentions||'everyone',postAudience:row.post_audience||'everyone',followers:Number(row.followers||0),following:Number(row.following||0),posts:Number(row.posts||0)};}
 async function notify(sql,recipient,actor,targetKind,targetId,kind,text,setting){
-  if(recipient===actor)return;
-  await sql`insert into public_notifications(recipient_id,actor_id,target_kind,target_id,kind,body) select ${recipient},${actor},${targetKind},${targetId},${kind},${text} where coalesce((select state->'settings'->>${setting} from public_account_state where account_id=${recipient}),'true')<>'false'`;
+  await deliverNotification(recipient,actor,targetKind,targetId,kind,text,setting);
 }
 
 export async function handlePublicSocial(request,url){

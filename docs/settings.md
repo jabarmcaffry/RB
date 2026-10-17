@@ -5,14 +5,14 @@ Open Settings from the account menu. Use `/settings/<section>` to link directly 
 | Section | Available controls |
 | --- | --- |
 | Account | Edit profile, choose the default page, switch account, and sign out. |
-| Security | Require a one-time code sent to the verified email address at sign-in. |
+| Security | Require email verification codes at sign-in, receive new-browser login alerts, and review or end active sessions. |
 | Privacy & safety | Control search visibility and private-account access, review follow requests, and manage blocked accounts. |
 | Audience & interactions | Set the default post audience and choose who can reply to or mention the account. |
-| Notifications | Configure in-app alerts for replies, followed accounts, likes, mentions, reposts, and new followers. |
+| Notifications | Configure in-app and email alerts, enable browser push, and mark in-app notifications as read. |
 | Content preferences | Manage For You personalization, video loading, and muted words. |
 | Accessibility & display | Set the theme, text size, and reduced-motion preference. |
-| Your data | Download currently loaded account data as JSON and clear activity used for recommendations. Media files are excluded. |
+| Your data | Download a server-generated JSON export of account and profile data, posts, replies, follows, blocks, notifications, reports, and uploaded-media metadata. Media files are excluded. |
 
-Profile, privacy, and audience settings are stored in Neon. Account preferences, saved posts, muted words, and recommendation activity are stored with the account. Changes save automatically.
+Profile, privacy, and audience settings are stored in Neon. Account preferences, saved posts, muted words, and recommendation activity are also stored with the account. Changes save automatically. Browser push key material is generated on first use and retained server-side in Neon. Push subscriptions are scoped to the signed-in account and removed when the browser reports that they have expired.
 
-The export contains data currently loaded in the app; it is not a complete server-side export of every account record or post. A full account export workflow is not available yet. Email and push notifications, active-session management, direct messages, and profile recommendations are also not available.
+Email notifications use the configured Resend account. The site does not expose controls for features that are not implemented, such as direct messaging, photo tags, or post translations.

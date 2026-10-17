@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { database } from './db.mjs';
 import { publicSession, rateLimit } from './public-auth.mjs';
+import { deliverNotification } from './notification-delivery.mjs';
 import { moderateTextAndImages } from './detectors.mjs';
 
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
@@ -8,9 +9,9 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const invalid=(message,status=400)=>Object.assign(new Error(message),{status,code:'invalid_input'});
 async function notify(sql,recipient,actor,targetKind,targetId,text){
   if(recipient===actor)return;
-  await sql`insert into public_notifications(recipient_id,actor_id,target_kind,target_id,kind,body) select ${recipient},${actor},${targetKind},${targetId},'like',${text} where coalesce((select state->'settings'->>'notifyLikes' from public_account_state where account_id=${recipient}),'true')<>'false'`;
+  await deliverNotification(recipient,actor,targetKind,targetId,'like',text,'notifyLikes');
 }
-async function notifyReply(sql,recipient,actor,targetId,kind,text,setting){if(recipient===actor)return;await sql`insert into public_notifications(recipient_id,actor_id,target_kind,target_id,kind,body) select ${recipient},${actor},'post',${targetId},${kind},${text} where coalesce((select state->'settings'->>${setting} from public_account_state where account_id=${recipient}),'true')<>'false'`;}
+async function notifyReply(sql,recipient,actor,targetId,kind,text,setting){await deliverNotification(recipient,actor,'post',targetId,kind,text,setting);}
 async function input(request){try{const value=await request.json();if(!value||typeof value!=='object'||Array.isArray(value))throw 0;return value;}catch{throw invalid('Expected a JSON request.');}}
 async function visiblePost(sql,postId,viewer){const rows=await sql`select p.id,p.account_id,p.body,p.audience,profile.private_account,profile.allow_replies,a.username from public_posts p join user_accounts a on a.id=p.account_id join public_profiles profile on profile.account_id=a.id where p.id=${postId} and p.publication_state='published' and a.status in ('active','warned') and (not profile.private_account and p.audience='everyone' or p.account_id=${viewer.id} or exists(select 1 from public_follows f where f.requester_id=${viewer.id} and f.recipient_id=p.account_id)) and not exists(select 1 from public_blocks b where (b.blocker_id=${viewer.id} and b.blocked_id=p.account_id) or (b.blocker_id=p.account_id and b.blocked_id=${viewer.id})) limit 1`;return rows[0];}
 

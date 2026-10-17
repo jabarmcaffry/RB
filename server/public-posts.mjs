@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { database } from './db.mjs';
 import { publicSession, rateLimit } from './public-auth.mjs';
+import { deliverNotification } from './notification-delivery.mjs';
 import { moderateTextAndImages } from './detectors.mjs';
 
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-async function notify(sql,recipient,actor,targetId,kind,text,setting){if(recipient===actor)return;await sql`insert into public_notifications(recipient_id,actor_id,target_kind,target_id,kind,body) select ${recipient},${actor},'post',${targetId},${kind},${text} where coalesce((select state->'settings'->>${setting} from public_account_state where account_id=${recipient}),'true')<>'false'`;}
+async function notify(sql,recipient,actor,targetId,kind,text,setting){await deliverNotification(recipient,actor,'post',targetId,kind,text,setting);}
 
 export async function listPublicPosts(request){
   const limit=Math.min(100,Math.max(1,Number(new URL(request.url).searchParams.get('limit')||50)));

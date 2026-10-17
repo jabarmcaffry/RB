@@ -27,7 +27,8 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router": "^8.4.0",
-    "serve-handler": "^6.1.7"
+    "serve-handler": "^6.1.7",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@react-router/dev": "^8.4.0",
