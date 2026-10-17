@@ -14,6 +14,8 @@ import { createPublicPost, deletePublicPost, listPublicPosts, updatePublicPost }
 import { handlePublicSocial } from './server/public-social.mjs';
 import { handlePublicContent } from './server/public-content.mjs';
 import { handlePublicState } from './server/public-state.mjs';
+import { handlePublicNotifications } from './server/public-notifications.mjs';
+import { getPublicPostAnalytics } from './server/public-analytics.mjs';
 
 // Apply versioned schema changes before accepting requests. This also supports
 // Render's free tier, which does not provide a separate pre-deploy command.
@@ -54,10 +56,12 @@ const server = createServer(async (request, response) => {
       else if (isPublic&&requestUrl.pathname==='/api/email/inbound') result=await handleInboundEmail(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,1_000_000),duplex:'half'}));
       else if (isPublic&&requestUrl.pathname.startsWith('/api/auth/')) result=await handlePublicAuth(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/account/state') result=await handlePublicState(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,1_000_000),duplex:'half'}));
+      else if (isPublic&&['/api/notifications','/api/notifications/read'].includes(requestUrl.pathname)) result=await handlePublicNotifications(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/reports'&&request.method==='POST') result=await submitReport(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}));
-      else if (isPublic&&(requestUrl.pathname==='/api/replies'||/^\/api\/(posts|replies)\/[0-9a-f-]+\/likes$/i.test(requestUrl.pathname))) result=await handlePublicContent(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
+      else if (isPublic&&(requestUrl.pathname==='/api/replies'||/^\/api\/(posts|replies)\/[0-9a-f-]+(?:\/likes)?$/i.test(requestUrl.pathname))) result=await handlePublicContent(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&['/api/profiles','/api/profile','/api/social'].includes(requestUrl.pathname)||isPublic&&/^\/api\/(profiles|follows|follow-requests|blocks)\//.test(requestUrl.pathname)) result=await handlePublicSocial(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/posts'&&request.method==='GET') result=await listPublicPosts(new Request(requestUrl,{headers:request.headers}));
+      else if (isPublic&&requestUrl.pathname.match(/^\/api\/posts\/[0-9a-f-]+\/analytics$/i)&&request.method==='GET') result=await getPublicPostAnalytics(new Request(requestUrl,{headers:request.headers}),requestUrl.pathname.split('/')[3]);
       else if (isPublic&&requestUrl.pathname==='/api/posts'&&request.method==='POST') result=await createPublicPost(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}));
       else if (isPublic&&(requestUrl.pathname.match(/^\/api\/posts\/([0-9a-f-]+)$/i))&&['PATCH','DELETE'].includes(request.method)) { const id=requestUrl.pathname.match(/^\/api\/posts\/([0-9a-f-]+)$/i)[1]; result=request.method==='PATCH'?await updatePublicPost(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}),id):await deletePublicPost(new Request(requestUrl,{method:request.method,headers:request.headers}),id); }
       else if (isPublic&&requestUrl.pathname==='/api/media/uploads'&&request.method==='POST') result=await startPublicUpload(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,8192),duplex:'half'}));

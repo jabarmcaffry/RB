@@ -49,6 +49,6 @@ New users get freshness/engagement plus author diversity; zero-history posts are
 
 ## Current limits and next evaluation
 
-All accounts, votes and analytics remain browser-local. Collective scores feed into ranking for every eligible viewer, including people who have never interacted; personal interests and fatigue belong to the current viewer. This does not yet aggregate real users or synchronize across devices. A future backend must validate events, enforce identity/rate limits and deduplicate centrally before treating these as trustworthy public signals. No new database or media service is connected by this change.
+Profiles, votes, posts, replies, follows, reposts, and creator analytics use the server APIs. Feed activity is validated and deduplicated in Neon. Feed ordering and personal-interest calculations still run in the client using server-supplied content and the signed-in viewer's own preferences and activity. This shared activity is useful for measurement, but it is not a reliability or safety signal, and per-account limits cannot eliminate coordinated manipulation.
 
 Evaluate relevance judgments, query success, position-adjusted CTR, useful reading, saves, author diversity and discovery coverage together. Popular engagement is not factual reliability; do not optimize solely for clicks, time spent, or agreement. Tune coefficients using real examples and controlled experiments rather than treating this first formula as final.

@@ -23,13 +23,13 @@ Use the repository `Dockerfile` for the Render web service and background worker
 - Email/password account signup and login with verified email, Resend verification/reset messages, expiring single-use action tokens, secure cookies, and Neon sessions.
 - Admin OIDC/PKCE login, role-checked APIs, moderation queue, reports, enforcement, appeals, restricted case metadata, audit logs, and health reporting.
 - Authenticated report intake and private R2 upload reservations with held moderation cases.
-- Shared public text feed and prepublication OpenAI text moderation.
+- Shared public text feed, profiles, follow requests, blocks, replies, likes, reposts, reports, notifications, and creator analytics backed by Neon; OpenAI text checks run before publication.
 - Neon-backed job outbox and a Render worker for quarantined uploads and FFmpeg Fast Start video processing with `ffprobe` verification.
 - OpenAI Moderation on server submitted text posts, with held cases for flags or service failures; restricted child-safety material is rejected before provider calls.
 
 ## Boundaries
 
-Shared text posts are stored server-side and released only after OpenAI Moderation returns a clear result. Profiles, follows, replies, and feed interactions still use browser-local state. Media uploads stay held in private quarantine until approved detectors and publication delivery are connected. Follower-only publishing is blocked by the API until follow privacy is server-backed. Google Content Safety and CSAI Match remain unavailable pending approval and approved integration details; their missing results never count as a pass.
+Public accounts and social content are stored in Neon and are not restored from browser storage. Text posts, reply text, and repost comments remain unpublished until OpenAI Moderation returns a clear result. Media uploads stay held in private quarantine until Google Content Safety and CSAI Match are approved and connected and public media delivery is completed; missing detector results never count as a pass. Paid promotion stays unavailable until a billing provider and campaign delivery are configured. Personalized ranking remains a client-side calculation over server-supplied content and the signed-in viewer's saved preferences and activity.
 
 ## Repository layout
 

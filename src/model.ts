@@ -5,7 +5,7 @@ import {validEngagement, type Engagement} from './ranking';
 export type Person = { id: string; name: string; username: string; bio: string; color: string; sample?: boolean; followers?:number; followingCount?:number; postCount?:number };
 export type PostBlock = { type: 'text'; text: string } | { type: 'media'; attachment: Attachment };
 export type PostGroup = { type: 'text'; text: string } | { type: 'media'; attachments: Attachment[] };
-export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; serverBacked?: boolean; serverLikeCount?:number; serverLiked?:boolean; quotedPost?: string; audience?:'everyone'|'followers'; views?: number; viewDays?: Record<string,string>; attachment?: Attachment; attachments?: Attachment[]; blocks?: PostBlock[] };
+export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; serverBacked?: boolean; serverLikeCount?:number; serverLiked?:boolean; serverRepostCount?:number; serverRepostedByViewer?:boolean; serverRepostId?:string; quotedPost?: string; audience?:'everyone'|'followers'; views?: number; viewDays?: Record<string,string>; attachment?: Attachment; attachments?: Attachment[]; blocks?: PostBlock[] };
 export const attachmentsOf=(post:Pick<Post,'attachment'|'attachments'>):Attachment[]=>post.attachments?.length?post.attachments:post.attachment?[post.attachment]:[];
 export type DraftBlock={id:string;type:'text';text:string;keep?:boolean}|{id:string;type:'media';file:File};
 export const PREVIEW_LINES=6;

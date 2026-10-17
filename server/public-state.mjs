@@ -29,6 +29,10 @@ export async function handlePublicState(request){
   if(request.method!=='PUT')return json({error:'Not found'},404);
   let input;try{input=await request.json();}catch{throw bad('Expected a JSON object.');}
   const state=normalize(input);
-  const rows=await database()`insert into public_account_state(account_id,state,updated_at) values (${viewer.id},${JSON.stringify(state)}::jsonb,now()) on conflict(account_id) do update set state=excluded.state,updated_at=now() returning updated_at`;
+  state.engagement=state.engagement.map(event=>({...event,viewer:`person:${viewer.id}`}));
+  state.reposts=state.reposts.filter(repost=>repost.user===viewer.id).map(repost=>({...repost,user:viewer.id}));
+  const sql=database();
+  const rows=await sql`insert into public_account_state(account_id,state,updated_at) values (${viewer.id},${JSON.stringify(state)}::jsonb,now()) on conflict(account_id) do update set state=excluded.state,updated_at=now() returning updated_at`;
+  if(state.engagement.length)await sql`with events as (select (event->>'post')::uuid post_id,event->>'kind' kind,event->>'context' context,nullif(event->>'position','')::integer position,to_timestamp((event->>'at')::double precision/1000)::date event_day from jsonb_array_elements(${JSON.stringify(state.engagement)}::jsonb) event),visible as (select e.* from events e join public_posts p on p.id=e.post_id join user_accounts author on author.id=p.account_id join public_profiles profile on profile.account_id=author.id where p.publication_state='published' and author.status in ('active','warned') and (p.account_id=${viewer.id} or (not profile.private_account and p.audience='everyone') or exists(select 1 from public_follows f where f.requester_id=${viewer.id} and f.recipient_id=p.account_id)) and not exists(select 1 from public_blocks b where (b.blocker_id=${viewer.id} and b.blocked_id=p.account_id) or (b.blocker_id=p.account_id and b.blocked_id=${viewer.id})) and e.event_day<=current_date and e.event_day>=current_date-interval '180 days') insert into public_post_engagement(post_id,account_id,kind,context,position,event_day) select post_id,${viewer.id},kind,context,position,event_day from visible on conflict(post_id,account_id,kind,context,event_day) do nothing`;
   return json({saved:true,updatedAt:rows[0].updated_at});
 }

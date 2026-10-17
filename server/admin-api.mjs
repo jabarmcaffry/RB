@@ -133,7 +133,7 @@ export async function handleAdminApi(request, url) {
   if (path === '/api/admin/health' && request.method === 'GET') {
     await adminSession(request, roleMap.health);
     const [db, r2, jobs] = await Promise.all([import('./db.mjs').then(m => m.healthDatabase()), healthR2(), sql`select state,count(*)::int count from job_outbox group by state`]);
-    const integrations = { openai:process.env.OPENAI_API_KEY?'configured':'not configured', google:'approval pending · adapter not connected', csai:'approval pending · adapter not connected', ffmpeg:process.env.FFMPEG_PATH||'not configured', notifications:'not configured' };
+    const integrations = { openai:process.env.OPENAI_API_KEY?'configured':'not configured', google:'approval pending · adapter not connected', csai:'approval pending · adapter not connected', ffmpeg:process.env.FFMPEG_PATH||'worker PATH', notifications:'in-app · Neon-backed' };
     return json({ services: { database: db, storage: r2, jobs: jobs[0], integrations } });
   }
   if (path === '/api/admin/child-safety/cases' && request.method === 'GET') {
