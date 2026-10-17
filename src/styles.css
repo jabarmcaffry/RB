@@ -68,3 +68,57 @@ dialog::backdrop{background:#0005;backdrop-filter:none}
 .footer,.footer nav button,.local-badge{font-size:11px;color:#666}
 @media(max-width:760px){.home-content{padding-top:100px}.header{min-height:83px}.wordmark{font-size:29px}}
 @media(max-width:440px){.home-content{padding-top:85px;padding-left:22px;padding-right:22px}.home-intro h1{font-size:32px;letter-spacing:-.8px}.home-intro p{font-size:14px}.search-box.large input{font-size:12px}.search-actions .button{min-width:0;font-size:12px;padding:11px 17px}.topic-suggestions{flex-direction:column;gap:8px;margin-top:28px}.topic-suggestions>div{gap:16px}.topic-suggestions button{font-size:11px}.footer,.footer nav button,.local-badge{font-size:10px}}
+
+/* Keep secondary text and controls readable across light and dark themes. */
+:root { --surface-subtle: #f5f5f5; --text-secondary: #555; --text-muted: #666; --line: #dedede; }
+html[data-theme="dark"] {
+  --surface-subtle: #262626;
+  --text-secondary: #d0d0d0;
+  --text-muted: #aaa;
+  --line: #383838;
+}
+.footer, .footer nav button, .local-badge, .home-note, .topic-suggestions > span,
+.results-heading p, .author-line, .author-button, .text-action, .back-link,
+.result-preview, .empty-state p, .page-subtitle, .profile-username,
+.profile-counts, .profile-reply small, .person-result small, .attachment-caption,
+.media-gallery-caption, .media-unavailable, .fine-print, .field-label,
+.settings-row small, .settings-note { color: var(--text-muted); }
+.topic-label, .ai-label, .avatar, .empty-icon, .reply-context,
+.post-votes, .account-notification-panel, .account-notification-panel .notice,
+.dropdown, .notification-panel, .apps-panel, .quoted-post, .legal-consent,
+.search-box, .composer, .reply-composer, .aside-card,
+.stack-form input:not([type="checkbox"]), .stack-form select,
+.stack-form textarea, .composer textarea, .composer select, .username-input {
+  border-color: var(--line);
+}
+html[data-theme="dark"] :is(.topic-label, .ai-label, .avatar, .empty-icon,
+  .reply-context, .post-votes, .account-notification-panel,
+  .account-notification-panel .notice, .dropdown, .notification-panel,
+  .apps-panel, .quoted-post, .legal-consent, .aside-card, .username-input,
+  .topic-suggestions button, .settings-category-icon, .settings-detail-heading > span) {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+html[data-theme="dark"] :is(.dropdown, .notification-panel, .apps-panel,
+  .account-notification-panel, .quoted-post, .legal-consent, .aside-card,
+  .search-box, .composer, .reply-composer, .settings-shell, .settings-detail,
+  .stack-form input:not([type="checkbox"]), .stack-form select,
+  .stack-form textarea, .composer textarea, .composer select, .username-input) {
+  border-color: var(--line);
+}
+html[data-theme="dark"] :is(.legal-document, .legal-consent > label,
+  .legal-section h3, .legal-document a, .stack-form label, .settings-row strong,
+  .settings-category small, .preference-row strong, .settings-field strong) {
+  color: var(--text-secondary);
+}
+html[data-theme="dark"] :is(.legal-document .legal-updated,
+  .legal-document p, .dialog-description, .prose, .stack-form label small,
+  .stack-form > small, .fine-print, .settings-row small, .settings-note) {
+  color: var(--text-muted);
+}
+html[data-theme="dark"] .legal-consent { background: var(--surface-subtle); }
+html[data-theme="dark"] .aside-card button { border-color: var(--line); color: var(--text-secondary); }
+html[data-theme="dark"] .dropdown > button:hover,
+html[data-theme="dark"] .account-notification-panel .notice:hover,
+html[data-theme="dark"] .aside-card button:hover { background: #303030; color: var(--ink); }
+html[data-theme="dark"] .storage-warning { background: #262626; color: var(--text-secondary); }
