@@ -77,7 +77,7 @@ html[data-reading-size="large"] :is(.result .result-body,.quoted-post-body,.post
 }
 @media(prefers-reduced-motion:reduce){.settings-detail,.settings-home{animation-duration:.01s;transition-duration:.01s}}
 html[data-reduced-motion="true"] .settings-detail,html[data-reduced-motion="true"] .settings-home{animation-duration:.01s;transition-duration:.01s}
-html[data-theme="dark"]{--ink:#f1f1f1;--ink-hover:#fff;--muted:#b0b0b0;--border:#383838;--paper:#171717;--soft:#262626;background:var(--paper);color:#e8e8e8;color-scheme:dark}
+html[data-theme="dark"]{--ink:#fff;--ink-hover:#fff;--muted:#b0b0b0;--border:#383838;--paper:#171717;--soft:#262626;background:var(--paper);color:#e8e8e8;color-scheme:dark}
 html[data-theme="dark"] body{background:var(--paper);color:#e8e8e8}
 html[data-theme="dark"] :is(.app,.header,.footer,.search-box,.dropdown,dialog,.composer,.reply-composer,.aside-card,.settings-panel,.settings-shell,.settings-detail){background:var(--paper);border-color:var(--border)}
 html[data-theme="dark"] :is(h1,h2,h3,.wordmark span,.repost-person strong,.account-info strong,.person-result strong,.result-title,.settings-category strong,.settings-detail-heading h2){color:var(--ink)}
