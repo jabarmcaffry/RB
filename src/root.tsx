@@ -10,7 +10,7 @@ export function links() {
 export function meta() {
   return [
     { title: 'Rebur' },
-    { name: 'description', content: 'Search public posts and profiles, follow accounts, and join discussions on Rebur.' },
+    { name: 'description', content: 'Find posts and accounts, share updates, follow people, and join conversations on Rebur.' },
   ];
 }
 

@@ -95,7 +95,7 @@ html[data-theme="dark"] :is(.topic-label, .ai-label, .avatar, .empty-icon,
   .reply-context, .post-votes, .account-notification-panel,
   .account-notification-panel .notice, .dropdown, .notification-panel,
   .apps-panel, .quoted-post, .legal-consent, .aside-card, .username-input,
-  .topic-suggestions button, .settings-category-icon, .settings-detail-heading > span) {
+  .topic-suggestions button) {
   background: var(--surface-subtle);
   color: var(--text-secondary);
 }
