@@ -77,7 +77,7 @@ html[data-reading-size="large"] :is(.result .result-body,.quoted-post-body,.post
 }
 @media(prefers-reduced-motion:reduce){.settings-detail,.settings-home{animation-duration:.01s;transition-duration:.01s}}
 html[data-reduced-motion="true"] .settings-detail,html[data-reduced-motion="true"] .settings-home{animation-duration:.01s;transition-duration:.01s}
-html[data-theme="dark"]{--ink:#f5f5f5;--ink-hover:#fff;--muted:#969696;--border:#272727;--paper:#0b0b0b;--soft:#141414;background:var(--paper);color:#f2f2f2;color-scheme:dark}
+html[data-theme="dark"]{--ink:#f5f5f5;--ink-hover:#fff;--muted:#969696;--border:#272727;--paper:#0b0b0b;--soft:#141414;--hover-surface:#171717;--hover-border:#383838;--hover-text:#dedede;--primary-hover:#e7e7e7;background:var(--paper);color:#f2f2f2;color-scheme:dark}
 html[data-theme="dark"] body{background:var(--paper);color:#f2f2f2}
 html[data-theme="dark"] :is(.app,.header,.footer,.search-box,.dropdown,dialog,.composer,.reply-composer,.aside-card,.settings-panel,.settings-shell,.settings-detail){background:var(--paper);border-color:var(--border)}
 html[data-theme="dark"] :is(h1,h2,h3,.wordmark span,.repost-person strong,.account-info strong,.person-result strong,.result-title,.settings-category strong,.settings-detail-heading h2){color:var(--ink)}
@@ -86,14 +86,18 @@ html[data-theme="dark"] :is(input,textarea,select){background:var(--soft);border
 html[data-theme="dark"] :is(.search-box,.search-box input){background:var(--paper);color:var(--ink)}
 html[data-theme="dark"] :is(.primary,.search-submit){background:var(--ink);color:var(--paper)}
 html[data-theme="dark"] :is(.secondary,.action-pill){background:var(--paper);border-color:var(--border);color:#dedede}
-html[data-theme="dark"] :is(.icon-button:hover,.icon-button.selected,.dropdown button:hover,.action-pill:hover,.topic-suggestions button:hover,.person-result:hover,.settings-category:hover,.settings-back:hover){background:var(--soft);color:var(--ink)}
+html[data-theme="dark"] :is(.icon-button:hover,.icon-button.selected,.dropdown button:hover,.action-pill:hover,.topic-suggestions button:hover,.person-result:hover,.settings-category:hover,.settings-back:hover){background:var(--hover-surface);color:var(--hover-text)}
+html[data-theme="dark"] .secondary:hover:not(:disabled){background:var(--hover-surface);border-color:var(--hover-border);color:var(--hover-text)}
+html[data-theme="dark"] .primary:hover:not(:disabled){background:var(--primary-hover);color:var(--paper);box-shadow:none}
+html[data-theme="dark"] .join-button:hover:not(:disabled){background:var(--hover-surface);border-color:var(--hover-border);color:var(--hover-text)}
 html[data-theme="dark"] :is(.dropdown.account-panel>button,.account-notifications-trigger,.account-notification-panel .notice){color:#c2c2c2}
 html[data-theme="dark"] :is(.quoted-post,.repost-composer-quote){background:var(--soft);border-color:var(--border)}
 html[data-theme="dark"] :is(.topic-label,.ai-label,.topic-suggestions button,.username-input,.notification-panel,.apps-panel){background:var(--soft);border-color:var(--border);color:#ccc}
 html[data-theme="dark"] :is(.post-votes,.reply-context){background:var(--soft);border-color:var(--border);color:#aaa}
 html[data-theme="dark"] :is(.vote-button,.post-action-row .post-action,.text-action,.back-link,.icon-button,.settings-back){color:#a3a3a3}
 html[data-theme="dark"] :is(.vote-button.active,.post-action-row .post-action.active,.text-action.active){color:var(--ink)}
-html[data-theme="dark"] .vote-button:hover{background:#202020;color:var(--ink)}
+html[data-theme="dark"] .vote-button:hover{background:var(--hover-surface);color:var(--hover-text)}
+html[data-theme="dark"] :is(.primary-tabs button:hover,.author-button:hover,.text-action:hover,.back-link:hover,.footer nav button:hover,.quoted-post-body:hover,.quoted-post-link:hover,.post-action-row .post-action:hover,.result-title:hover){color:var(--hover-text)}
 html[data-theme="dark"] :is(.primary-tabs,.result,.reply,.profile-reply,.discussion,.detail-footer,.section-heading,.notification-panel button,.menu-divider,.dropdown,.more-menu,.settings-category,.preference-row,.settings-field){border-color:var(--border)}
 html[data-theme="dark"] .preference-switch>span{background:#292929}
 html[data-theme="dark"] .preference-switch input:checked+span{background:#f2f2f2}

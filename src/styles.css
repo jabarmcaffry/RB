@@ -122,5 +122,6 @@ html[data-theme="dark"] .legal-consent { background: var(--surface-subtle); }
 html[data-theme="dark"] .aside-card button { border-color: var(--line); color: var(--text-secondary); }
 html[data-theme="dark"] .dropdown > button:hover,
 html[data-theme="dark"] .account-notification-panel .notice:hover,
-html[data-theme="dark"] .aside-card button:hover { background: #202020; color: var(--ink); }
+html[data-theme="dark"] .aside-card button:hover { background: var(--hover-surface); color: var(--hover-text); }
+.button:active:not(:disabled),.icon-button:active:not(:disabled),.action-pill:active:not(:disabled),.post-action:active:not(:disabled){transform:scale(.98)}
 html[data-theme="dark"] .storage-warning { background: #121212; color: var(--text-secondary); }
