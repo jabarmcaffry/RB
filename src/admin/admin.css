@@ -59,7 +59,6 @@
 .admin-sidebar nav button.active { background: var(--admin-soft); color: var(--admin-ink); }
 .admin-nav-lock { margin-left: auto; }
 .admin-sidebar-bottom { display: flex; align-items: center; gap: 9px; margin-top: auto; padding: 15px 2px 0; border-top: 1px solid var(--admin-line); }
-.admin-avatar { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border-radius: 50%; background: var(--admin-soft); font-weight: 700; }
 .admin-account { flex: 1; }
 .admin-account strong { overflow: hidden; font-size: 11px; text-overflow: ellipsis; }
 .admin-account small { color: var(--admin-muted); font-size: 10px; }

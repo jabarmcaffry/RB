@@ -45,7 +45,7 @@
 .settings-profile>span:nth-child(2){flex:1;min-width:0}
 .settings-profile strong,.settings-blocked strong{display:block;font-size:13px;overflow-wrap:anywhere}
 .settings-profile small,.settings-blocked small{display:block;margin-top:4px;color:var(--muted);font-size:11px}
-.settings-profile .avatar{width:38px;height:38px;flex-shrink:0}
+.settings-profile .avatar{flex-shrink:0}
 .settings-blocked>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
 .settings-request-actions{display:flex;flex-shrink:0;gap:8px}
 .settings-danger{margin-top:18px}
