@@ -181,7 +181,7 @@ test('ranking prioritizes query coverage and useful relevance over recency and r
   assert.deepEqual(searchPosts(d,'orbital orbital').map(p=>p.id),searchPosts(d,'orbital').map(p=>p.id));
 });
 
-test('surprise candidates are questions from visible posts and deduplicate repeated authors',()=>{
+test('surprise candidates come from visible post openings and deduplicate repeated authors',()=>{
   const d=structuredClone(seed);d.current='local';d.blocks.local=['alex'];
   const question='What small habit made your mornings better?';
   d.posts=[{id:'new',author:'sam',text:question,topic:'Old category',created:2},{id:'repeat',author:'sam',text:`${question} ${question}`,topic:'',created:2},{id:'other',author:'eli',text:question,topic:'',created:2},{id:'blocked',author:'alex',text:'What is your favorite volcano?',topic:'Education',created:1}];
@@ -201,23 +201,17 @@ test('surprise weighting favors questions shared by distinct authors',()=>{
   const choices=surpriseCandidates(d);
   assert.equal(chooseSurpriseCandidate(d,choices,()=>.5,100),'Where can I find a quiet reading spot?');
 });
-test('Surprise Me gives a small author-balanced preference to questions near the top or middle',()=>{
-  const d=structuredClone(seed),questions=[
-    'What should I cook this weekend?',
-    'Where can I find a quiet reading spot?',
-    'Which small project should I try next?',
-  ];
-  const padding='A little more context from this post helps place its question in the overall conversation. '.repeat(4);
+test('Surprise Me uses an opening statement or question and ignores later lines',()=>{
+  const d=structuredClone(seed);
   d.posts=[
-    {id:'bottom',author:'maya',text:`${padding}${questions[0]}`,topic:'',created:100},
-    {id:'middle',author:'sam',text:`${padding}${questions[1]} ${padding}`,topic:'',created:100},
-    {id:'top',author:'eli',text:`${questions[2]} ${padding}`,topic:'',created:100},
+    {id:'statement',author:'maya',text:'Climate Change and Its Effects\nA detailed explanation follows here.',topic:'',created:100},
+    {id:'question',author:'sam',text:'What makes a neighborhood feel welcoming?\nMore details follow on the next line.',topic:'',created:100},
+    {id:'duplicate',author:'eli',text:'Climate Change and Its Effects\nA different explanation follows.',topic:'',created:100},
   ];
   const choices=surpriseCandidates(d);
-  assert.equal(chooseSurpriseCandidate(d,choices,()=>0,100),questions[0]);
-  assert.equal(chooseSurpriseCandidate(d,choices,()=>.38,100),questions[1]);
-  const reordered=[questions[1],questions[2],questions[0]];
-  assert.equal(chooseSurpriseCandidate(d,reordered,()=>.38,100),questions[2]);
+  assert.deepEqual(choices,['Climate Change and Its Effects','What makes a neighborhood feel welcoming?']);
+  assert.equal(chooseSurpriseCandidate(d,choices,()=>0,100),choices[0]);
+  assert.deepEqual(surpriseCandidates(d,choices[0]),[choices[1]]);
 });
 
 test('new post URLs use the known author before the post state commits',()=>{
