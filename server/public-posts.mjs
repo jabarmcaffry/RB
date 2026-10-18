@@ -83,7 +83,7 @@ export async function listPublicPosts(request){
           and ((b.blocker_id=v.id and b.blocked_id=p.account_id)
             or (b.blocker_id=p.account_id and b.blocked_id=v.id))
       )
-      and (p.quoted_post_id is null or exists(select 1 from public_posts original join user_accounts oa on oa.id=original.account_id join public_profiles op on op.account_id=oa.id where original.id=p.quoted_post_id and original.publication_state='published' and oa.status in ('active','warned') and oa.email_verified_at is not null and ((not op.private_account and original.audience='everyone') or (v.id is not null and (original.account_id=v.id or exists(select 1 from public_follows f where f.requester_id=v.id and f.recipient_id=original.account_id)))) and not exists(select 1 from public_blocks b where v.id is not null and ((b.blocker_id=v.id and b.blocked_id=original.account_id) or (b.blocker_id=original.account_id and b.blocked_id=v.id))))
+      and (p.quoted_post_id is null or exists(select 1 from public_posts original join user_accounts oa on oa.id=original.account_id join public_profiles op on op.account_id=oa.id where original.id=p.quoted_post_id and original.publication_state='published' and oa.status in ('active','warned') and oa.email_verified_at is not null and ((not op.private_account and original.audience='everyone') or (v.id is not null and (original.account_id=v.id or exists(select 1 from public_follows f where f.requester_id=v.id and f.recipient_id=original.account_id)))) and not exists(select 1 from public_blocks b where v.id is not null and ((b.blocker_id=v.id and b.blocked_id=original.account_id) or (b.blocker_id=original.account_id and b.blocked_id=v.id)))))
     order by p.published_at desc
     limit ${limit}`;
   return json({posts:rows});
