@@ -8,7 +8,7 @@
 .search-results-heading h1{font-size:22px;font-weight:400;letter-spacing:-.4px}
 .settings-row select{min-width:140px;max-width:48%;padding:9px 30px 9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--paper);color:var(--ink)}
 
-.feed-app .header{flex-wrap:wrap;height:auto;min-height:100px;padding-top:20px;padding-bottom:20px;row-gap:16px}
+.feed-app .header{flex-wrap:wrap;height:auto;min-height:80px;padding-top:20px;padding-bottom:20px;row-gap:16px}
 .feed-search-form{flex:1 0 100%;width:100%;order:3}
 .feed-search-form .search-box{width:100%;max-width:720px;height:44px;margin:0 auto;min-width:0;padding:0 12px;gap:8px}
 .feed-search-form .search-box input{width:100%;min-width:0}
