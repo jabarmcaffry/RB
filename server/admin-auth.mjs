@@ -12,7 +12,7 @@ function origin(){const value=process.env.ADMIN_ORIGIN;if(!value)throw Object.as
 function requireAdminHost(request){if(new URL(request.url).host.toLowerCase()!==new URL(origin()).host.toLowerCase())throw Object.assign(new Error('Admin API is only available on the configured admin host'),{status:404,code:'not_found'});}
 function cookies(request){return Object.fromEntries((request.headers.get('cookie')||'').split(';').map(part=>part.trim().split(/=(.*)/s,2)).filter(([key,value])=>key&&value!==undefined).map(([key,value])=>[key,decodeURIComponent(value)]));}
 function cookie(value,request,maxAge){const secure=new URL(origin()).protocol==='https:'?'; Secure':'';return `${cookieName}=${encodeURIComponent(value)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure}`;}
-async function denied(request,subject,action,reason){try{await database()`insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) values (${subject},'access_denied','admin_api',${new URL(request.url).pathname},${randomBytes(16).toString('hex')},${reason},jsonb_build_object('method',${request.method}))`;}catch{/* Access stays denied if the audit store is unavailable. */}}
+async function denied(request,subject,action,reason){try{await database()`insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) values (${subject},'access_denied','admin_api',${new URL(request.url).pathname},${randomBytes(16).toString('hex')},${reason},jsonb_build_object('method',${request.method}::text))`;}catch{/* Access stays denied if the audit store is unavailable. */}}
 
 export async function beginLogin(request){
   requireAdminHost(request);
