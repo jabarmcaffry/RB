@@ -510,7 +510,7 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 .avatar{border-radius:50%}
 .home-intro h1{margin:0 0 12px;font-size:clamp(34px,4.1vw,52px);line-height:1.15;letter-spacing:-2.1px;font-weight:550}
 .home-intro p{font-size:14px;line-height:1.7;color:var(--text-secondary)}
-.home-search{margin-top:32px}
+.home-search{margin-top:20px}
 .search-box.large{height:62px;border-radius:999px;padding:0 23px;box-shadow:none}
 .search-actions{margin-top:16px}
 .search-actions .button{border-radius:999px}
