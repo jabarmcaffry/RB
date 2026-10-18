@@ -47,9 +47,12 @@ const adminOrigin = process.env.ADMIN_ORIGIN ? new URL(process.env.ADMIN_ORIGIN)
 const r2ConnectOrigin = (()=>{try{const endpoint=new URL(process.env.R2_ENDPOINT_URL||'');return endpoint.protocol==='https:'?endpoint.origin:'';}catch{return '';}})();
 // React Router's static SPA shell uses inline bootstrap scripts. Allow only those exact build-time scripts by hash.
 const securityHeaders = { 'x-content-type-options':'nosniff', 'referrer-policy':'strict-origin-when-cross-origin', 'x-frame-options':'DENY', 'permissions-policy':'camera=(), microphone=(), geolocation=()', 'content-security-policy':`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src ${scriptPolicy}; connect-src 'self' ${r2ConnectOrigin}; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:` };
-const sendError = (response, error) => {
+const sendError = (response, error, request) => {
   const status = Number(error?.status) || 500;
-  if (status >= 500) console.error('Request failed:', error?.code || error?.message || 'internal error');
+  if (status >= 500) {
+    const code=error?.code||'internal_error';
+    console.error('Request failed:', JSON.stringify({method:request?.method,path:request?.url?.split('?')[0],code,message:['42601','42P18'].includes(code)?error?.message:undefined,position:['42601','42P18'].includes(code)?error?.position:undefined}));
+  }
   response.writeHead(status, { 'content-type':'application/json; charset=utf-8', 'cache-control':'no-store', 'x-content-type-options':'nosniff' });
   response.end(JSON.stringify({ error: status >= 500 ? 'Service is temporarily unavailable' : error.message, code: error?.code || 'internal_error' }));
 };
@@ -94,7 +97,7 @@ const server = createServer(async (request, response) => {
       for (const [name,value] of result.headers) if(name.toLowerCase()!=='set-cookie')response.setHeader(name,value);
       if(typeof result.headers.getSetCookie==='function'&&result.headers.getSetCookie().length)response.setHeader('set-cookie',result.headers.getSetCookie());
       response.end(Buffer.from(await result.arrayBuffer()));
-    } catch (error) { sendError(response,error); }
+    } catch (error) { sendError(response,error,request); }
     return;
   }
   if (!isAdmin && (requestUrl.pathname === '/admin'||requestUrl.pathname.startsWith('/admin/'))) {
