@@ -14,7 +14,7 @@ async function claim(){
   const rows=await sql`with candidate as (select id from job_outbox where job_type='process_upload' and state in ('queued','retry') and available_at<=now() order by created_at for update skip locked limit 1), claimed as (update job_outbox j set state='running',attempts=j.attempts+1,locked_at=now(),updated_at=now() from candidate c where j.id=c.id returning j.id,j.aggregate_id,j.attempts) select * from claimed`;
   return rows[0];
 }
-async function process(job){
+async function processUpload(job){
   const rows=await sql`select m.id,m.quarantine_key,m.content_type,m.byte_size,m.state from media_assets m where m.id=${job.aggregate_id} limit 1`;
   if(!rows.length)throw Object.assign(new Error('Media record missing'),{code:'media_missing'});const media=rows[0];if(!['uploaded','processing'].includes(media.state))throw Object.assign(new Error('Media is not ready for processing'),{code:'invalid_media_state'});
   const dir=await mkdtemp(join(tmpdir(),'rebur-media-'));const source=join(dir,'source'),output=join(dir,'processed.mp4');
@@ -31,4 +31,4 @@ async function fail(job,error){const code=String(error?.code||'processing_failed
 const once=process.argv.includes('--once');
 if(!process.env.DATABASE_URL||!process.env.R2_ENDPOINT_URL)throw new Error('DATABASE_URL and R2 configuration are required for the media worker');
 console.log(`Rebur media worker ${workerId} starting`);
-do{const job=await claim();if(!job){if(once)break;await delay(2000);continue;}try{await process(job);}catch(error){console.error('Media job failed',job.id,error?.code||error?.message||'processing_failed');await fail(job,error);}}while(!once);
+do{const job=await claim();if(!job){if(once)break;await delay(2000);continue;}try{await processUpload(job);}catch(error){console.error('Media job failed',job.id,error?.code||error?.message||'processing_failed');await fail(job,error);}}while(!once);

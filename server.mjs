@@ -44,8 +44,9 @@ const inlineScriptHashes = [...appHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/s
 const scriptPolicy = ["'self'", ...inlineScriptHashes].join(' ');
 const port = Number(process.env.PORT || 3000);
 const adminOrigin = process.env.ADMIN_ORIGIN ? new URL(process.env.ADMIN_ORIGIN).host.toLowerCase() : '';
+const r2ConnectOrigin = (()=>{try{const endpoint=new URL(process.env.R2_ENDPOINT_URL||'');return endpoint.protocol==='https:'?endpoint.origin:'';}catch{return '';}})();
 // React Router's static SPA shell uses inline bootstrap scripts. Allow only those exact build-time scripts by hash.
-const securityHeaders = { 'x-content-type-options':'nosniff', 'referrer-policy':'strict-origin-when-cross-origin', 'x-frame-options':'DENY', 'permissions-policy':'camera=(), microphone=(), geolocation=()', 'content-security-policy':`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src ${scriptPolicy}; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:` };
+const securityHeaders = { 'x-content-type-options':'nosniff', 'referrer-policy':'strict-origin-when-cross-origin', 'x-frame-options':'DENY', 'permissions-policy':'camera=(), microphone=(), geolocation=()', 'content-security-policy':`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src ${scriptPolicy}; connect-src 'self' ${r2ConnectOrigin}; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:` };
 const sendError = (response, error) => {
   const status = Number(error?.status) || 500;
   if (status >= 500) console.error('Request failed:', error?.code || error?.message || 'internal error');
