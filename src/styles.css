@@ -67,7 +67,7 @@ dialog::backdrop{background:#0005;backdrop-filter:none}
 .footer{border-top:1px solid #eee}
 .footer,.footer nav button,.local-badge{font-size:11px;color:#666}
 @media(max-width:760px){.home-content{padding-top:100px}.header{min-height:83px}.wordmark{font-size:29px}}
-@media(max-height:660px) and (min-width:761px){.home-content{padding-bottom:4px}}
+@media(max-height:660px) and (min-width:761px){.home-content{padding-top:clamp(64px,12vh,80px);padding-bottom:4px}}
 @media(max-height:580px) and (min-width:761px){.home-content{padding-top:clamp(44px,12vh,70px);padding-bottom:16px}}
 @media(max-width:440px){.home-content{padding-top:85px;padding-left:22px;padding-right:22px}.home-intro h1{font-size:32px;letter-spacing:-.8px}.home-intro p{font-size:14px}.search-box.large input{font-size:12px}.search-actions .button{min-width:0;font-size:12px;padding:11px 17px}.topic-suggestions{flex-direction:column;gap:8px;margin-top:28px}.topic-suggestions>div{gap:16px}.topic-suggestions button{font-size:11px}.footer,.footer nav button,.local-badge{font-size:10px}}
 
