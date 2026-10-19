@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {Pause,Play,Volume2,VolumeX} from 'lucide-react';
 
 export type Attachment={id:string;name:string;kind:'image'|'video'};
 type MediaItem={attachment?:Attachment;file?:File};
@@ -22,11 +23,11 @@ export async function purgeLegacyMedia():Promise<void>{
 export async function saveMedia(_file:File):Promise<Attachment>{throw new Error('Media uploads require the server safety and storage workflow.');}
 export async function removeMedia(_id?:string):Promise<void>{}
 export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSaver=false,autoplay=false}:{dataSaver?:boolean;autoplay?:boolean;attachment?:Attachment;file?:File;blob?:Blob;ready?:boolean;preview?:boolean}){
-  const [url,setUrl]=useState(''),[unavailable,setUnavailable]=useState(false);
+  const [url,setUrl]=useState(''),[unavailable,setUnavailable]=useState(false),[playing,setPlaying]=useState(false),[muted,setMuted]=useState(true),[currentTime,setCurrentTime]=useState(0),[duration,setDuration]=useState(0);
   const videoRef=useRef<HTMLVideoElement>(null),autoStarted=useRef(false);
   useEffect(()=>{
     let cancelled=false,objectUrl='';
-    setUrl('');setUnavailable(false);
+    setUrl('');setUnavailable(false);setPlaying(false);setCurrentTime(0);setDuration(0);
     const load=async()=>{
       try{
         const source=file||blob;
@@ -44,7 +45,9 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
   useEffect(()=>{if(!shouldAutoplay&&autoStarted.current){videoRef.current?.pause();autoStarted.current=false;}},[shouldAutoplay,url]);
   if(unavailable)return <span className="media-unavailable">Attachment unavailable in this browser.</span>;
   if(!url)return <span className="media-loading" aria-hidden="true"/>;
-  return <span className="post-media">{kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'} loading="eager" decoding="async"/>:<video ref={videoRef} src={url} autoPlay={shouldAutoplay} muted={shouldAutoplay} onPlay={()=>{if(shouldAutoplay)autoStarted.current=true;}} controls={!preview} preload={preview||dataSaver?'none':'metadata'} playsInline aria-label={attachment?.name||file?.name||'Attached video'}/>}</span>;
+  const formatTime=(value:number)=>`${Math.floor(value/60)}:${Math.floor(value%60).toString().padStart(2,'0')}`;
+  const togglePlayback=()=>{const video=videoRef.current;if(!video)return;if(video.paused)void video.play().catch(()=>setPlaying(false));else video.pause();};
+  return <span className={`post-media${kind==='video'?' has-video':''}`}>{kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'} loading="eager" decoding="async"/>:<><video ref={videoRef} src={url} autoPlay={shouldAutoplay} muted={muted} onPlay={()=>{setPlaying(true);if(shouldAutoplay)autoStarted.current=true;}} onPause={()=>setPlaying(false)} onTimeUpdate={event=>setCurrentTime(event.currentTarget.currentTime)} onLoadedMetadata={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} onDurationChange={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} controls={false} preload={preview||dataSaver?'none':'metadata'} playsInline aria-label={attachment?.name||file?.name||'Attached video'}/><div className="video-controls" aria-label="Video controls"><button type="button" className="video-control-button" aria-label={playing?'Pause video':'Play video'} onClick={togglePlayback}>{playing?<Pause size={17} fill="currentColor"/>:<Play size={17} fill="currentColor"/>}</button><input className="video-seek" type="range" min={0} max={duration||0} step="0.1" value={Math.min(currentTime,duration||0)} aria-label="Seek video" aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`} disabled={!duration} onChange={event=>{const video=videoRef.current;if(video){video.currentTime=Number(event.currentTarget.value);setCurrentTime(video.currentTime);}}}/><span className="video-time" aria-live="off">{formatTime(currentTime)} / {formatTime(duration)}</span><button type="button" className="video-control-button" aria-label={muted?'Unmute video':'Mute video'} aria-pressed={!muted} onClick={()=>{const next=!muted;setMuted(next);if(videoRef.current)videoRef.current.muted=next;}}>{muted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button></div></>}</span>;
 }
 
 export function MediaSet({attachments,files,dataSaver=false,autoplay=false,preview=false}:{attachments?:Attachment[];files?:File[];dataSaver?:boolean;autoplay?:boolean;preview?:boolean}){

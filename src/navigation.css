@@ -78,6 +78,15 @@ html[data-theme="dark"] .clickable-quote .preview-follow,html[data-theme="dark"]
 .composer-options{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .post-media{display:block;margin:14px 0;overflow:hidden;border-radius:10px;background:var(--soft,#f8f8f8)}
 .post-media img,.post-media video{display:block;width:100%;max-height:480px;object-fit:contain}
+.post-media.has-video{position:relative}
+.post-media.has-video>video{background:#080808}
+.video-controls{position:absolute;right:0;bottom:0;left:0;display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 12px;color:#fff;background:linear-gradient(0deg,#000d,#0008 68%,transparent);z-index:1}
+.video-control-button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:#fff;cursor:pointer}
+.video-control-button:hover{background:#ffffff24;color:#fff}
+.video-control-button:focus-visible,.video-seek:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.video-seek{flex:1 1 auto;min-width:24px;height:4px;margin:0;accent-color:#fff;cursor:pointer}
+.video-seek:disabled{opacity:.5;cursor:default}
+.video-time{flex:0 0 auto;color:#fff;font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .quoted-post .post-media img,.quoted-post .post-media video{max-height:240px}
 .media-post-link{display:block}
 .attachment-caption{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted)}

@@ -9,7 +9,7 @@ export type UserSettings={
 export const defaultSettings:UserSettings={
   theme:'system',readingSize:'normal',reducedMotion:false,
   personalizeInterests:true,notifyReplies:true,notifyFollowedPosts:true,notifyLikes:true,notifyMentions:true,
-  notifyReposts:true,notifyFollows:true,notifyEmail:false,notifyPush:false,loginAlerts:false,dataSaver:false,autoplayVideos:false,mutedWords:'',allowCrawling:true,
+  notifyReposts:true,notifyFollows:true,notifyEmail:false,notifyPush:false,loginAlerts:false,dataSaver:false,autoplayVideos:true,mutedWords:'',allowCrawling:true,
   postAudience:'everyone',allowReplies:'everyone',allowMentions:'everyone',privateAccount:false
 };
 export const settingsKey=(data:Data,user=data.current)=>user||'_guest';
