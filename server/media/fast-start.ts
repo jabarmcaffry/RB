@@ -45,14 +45,17 @@ export async function hasFastStart(path:string):Promise<boolean>{
   }finally{await file.close();}
 }
 
-async function assertValidMp4(path:string,ffprobePath:string):Promise<void>{
-  const metadata=await run(ffprobePath,['-v','error','-show_entries','format=format_name','-show_entries','stream=codec_type','-of','json',path],30_000);
-  let parsed:{format?:{format_name?:string};streams?:{codec_type?:string}[]};
+async function assertValidMp4(path:string,ffprobePath:string):Promise<boolean>{
+  const metadata=await run(ffprobePath,['-v','error','-show_entries','format=format_name','-show_entries','stream=codec_type,codec_name,pix_fmt','-of','json',path],30_000);
+  let parsed:{format?:{format_name?:string};streams?:{codec_type?:string;codec_name?:string;pix_fmt?:string}[]};
   try{parsed=JSON.parse(metadata) as typeof parsed;}catch{throw new Error('ffprobe returned invalid metadata');}
-  if(!parsed.format?.format_name?.split(',').some(format=>format==='mp4'||format==='mov')||!parsed.streams?.some(stream=>stream.codec_type==='video')){
+  const video=parsed.streams?.find(stream=>stream.codec_type==='video');
+  if(!parsed.format?.format_name?.split(',').some(format=>format==='mp4'||format==='mov')||!video){
     throw new Error('Processed output is not a playable MP4 video');
   }
   if(!(await hasFastStart(path)))throw new Error('Processed MP4 did not place the MOOV atom before media data');
+  const audio=parsed.streams?.filter(stream=>stream.codec_type==='audio')||[];
+  return video.codec_name==='h264'&&video.pix_fmt==='yuv420p'&&audio.every(stream=>stream.codec_name==='aac');
 }
 
 export async function processVideoFastStart(inputPath:string,outputPath:string,options:{ffmpegPath?:string;ffprobePath?:string;timeoutMs?:number}={}):Promise<{path:string;bytes:number;fastStart:true}>{
@@ -64,11 +67,11 @@ export async function processVideoFastStart(inputPath:string,outputPath:string,o
     let remuxError:unknown;
     try{
       await run(ffmpeg,fastStartArgs(inputPath,temporary),timeoutMs);
-      await assertValidMp4(temporary,ffprobe);
+      if(!(await assertValidMp4(temporary,ffprobe)))throw new Error('Video codec is not broadly supported; converting to H.264/AAC');
     }catch(error){remuxError=error;await rm(temporary,{force:true});
       try{
         await run(ffmpeg,fastStartTranscodeArgs(inputPath,temporary),timeoutMs);
-        await assertValidMp4(temporary,ffprobe);
+        if(!(await assertValidMp4(temporary,ffprobe)))throw new Error('Transcoded video did not meet H.264/AAC playback requirements');
       }catch(transcodeError){
         throw new Error(`Video remux and fallback transcode both failed. Remux: ${remuxError instanceof Error?remuxError.message:String(remuxError)}; transcode: ${transcodeError instanceof Error?transcodeError.message:String(transcodeError)}`);
       }
