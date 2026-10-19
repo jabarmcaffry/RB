@@ -3,15 +3,37 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { database } from '../server/db.mjs';
-import { readQuarantinedObject, storeQuarantinedObject } from '../server/storage.mjs';
+import { readQuarantinedObject, storeApprovedObject, storeQuarantinedObject } from '../server/storage.mjs';
 import { processVideoFastStart } from '../server/media/fast-start.ts';
 
 const sql=database();
 const workerId=`render-media-${randomUUID()}`;
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function enqueueLegacyVideoRepairs(){
+  const rows=await sql`insert into job_outbox(job_type,aggregate_id,idempotency_key,payload) select 'process_upload',m.id,'repair-mobile-video:'||m.id::text,jsonb_build_object('repairApproved',true) from media_assets m where m.state='published' and m.content_type like 'video/%' and m.approved_key is not null and m.processing_version is distinct from 'ffmpeg-faststart-mobile-v2' and not exists(select 1 from job_outbox j where j.idempotency_key='repair-mobile-video:'||m.id::text) on conflict(idempotency_key) do nothing returning id`;
+  if(rows.length)console.log(`Queued ${rows.length} previously approved video${rows.length===1?'':'s'} for mobile playback repair`);
+}
 async function claim(){
-  const rows=await sql`with candidate as (select id from job_outbox where job_type='process_upload' and ((state in ('queued','retry') and available_at<=now()) or (state='running' and locked_at<now()-interval '10 minutes')) order by created_at for update skip locked limit 1), claimed as (update job_outbox j set state='running',attempts=j.attempts+1,locked_at=now(),updated_at=now() from candidate c where j.id=c.id returning j.id,j.aggregate_id,j.attempts) select * from claimed`;
+  const rows=await sql`with candidate as (select id from job_outbox where job_type='process_upload' and ((state in ('queued','retry') and available_at<=now()) or (state='running' and locked_at<now()-interval '10 minutes')) order by created_at for update skip locked limit 1), claimed as (update job_outbox j set state='running',attempts=j.attempts+1,locked_at=now(),updated_at=now() from candidate c where j.id=c.id returning j.id,j.aggregate_id,j.attempts,j.payload) select * from claimed`;
   return rows[0];
+}
+async function repairPublishedVideo(job){
+  const rows=await sql`select id,account_id,quarantine_key,content_type,byte_size,derivative_key,approved_key from media_assets where id=${job.aggregate_id} and state='published' and content_type like 'video/%' and approved_key is not null limit 1`;
+  if(!rows.length){await sql`update job_outbox set state='done',locked_at=null,updated_at=now() where id=${job.id}`;return;}
+  const media=rows[0],dir=await mkdtemp(join(tmpdir(),'rebur-video-repair-')),source=join(dir,'source'),output=join(dir,'mobile.mp4');
+  const derivativeKey=`quarantine/processed/${media.id}/mobile-v2.mp4`,approvedKey=`approved/${media.id}/mobile-v2.mp4`;
+  try{
+    const object=await readQuarantinedObject(media.quarantine_key),bytes=await object.Body.transformToByteArray();
+    if(bytes.byteLength!==Number(media.byte_size))throw Object.assign(new Error('Stored original video size did not match its media record'),{code:'repair_source_size_mismatch'});
+    await writeFile(source,bytes,{flag:'wx'});
+    await processVideoFastStart(source,output);
+    const processed=await readFile(output);
+    await storeQuarantinedObject(derivativeKey,processed,'video/mp4',processed.byteLength);
+    await storeApprovedObject(approvedKey,processed,'video/mp4',processed.byteLength);
+    const updated=await sql`with prior as materialized(select approved_key from media_assets where id=${media.id} and state='published' for update), changed as (update media_assets m set derivative_key=${derivativeKey},approved_key=${approvedKey},fast_start_verified_at=now(),processing_version='ffmpeg-faststart-mobile-v2',updated_at=now() from prior where m.id=${media.id} and m.state='published' and m.approved_key=prior.approved_key returning m.id,prior.approved_key previous_key,m.approved_key), logged as (insert into audit_events(event_type,entity_type,entity_id,request_id,reason,previous_value,new_value) select 'approved_video_mobile_playback_repaired','media_asset',id::text,${randomUUID()},'Re-encoded the existing approved video to mobile-compatible H.264/AAC with Fast Start',jsonb_build_object('approvedKey',previous_key),jsonb_build_object('approvedKey',approved_key,'processingVersion','ffmpeg-faststart-mobile-v2') from changed returning id), finished as (update job_outbox set state='done',locked_at=null,last_error_code=null,updated_at=now() where id=${job.id} returning id) select changed.id from finished left join changed on true left join logged on logged.id=changed.id`;
+    if(!updated[0]?.id)console.log(`Skipped video repair ${media.id}: media was no longer published`);
+    else console.log(`Repaired approved video for mobile playback ${media.id}`);
+  }finally{await rm(dir,{recursive:true,force:true});}
 }
 async function processUpload(job){
   const rows=await sql`select m.id,m.quarantine_key,m.content_type,m.byte_size,m.state from media_assets m where m.id=${job.aggregate_id} limit 1`;
@@ -25,9 +47,10 @@ async function processUpload(job){
     }else{const result=await sql`with media as (update media_assets set state='held',processing_version='image-upload-verified-v1',updated_at=now() where id=${media.id} returning id), check_result as (update detector_runs set state='passed',result_code='upload_size_verified',safe_summary='Private image verified and ready for first manual review',completed_at=now() where case_id in(select id from moderation_cases where media_id=${media.id}) and provider='upload_processor' returning id), openai as (update detector_runs set state='pending',result_code='awaiting_precheck',safe_summary='OpenAI image check waits for moderator pre-approval' where case_id in(select id from moderation_cases where media_id=${media.id}) and provider='openai' returning id), job as (update job_outbox set state='done',locked_at=null,updated_at=now() where id=${job.id} returning id) select media.id from media join check_result on true join openai on true join job on true`;if(!result.length)throw new Error('Could not record image processing result');}
   }finally{await rm(dir,{recursive:true,force:true});}
 }
-async function fail(job,error){const code=String(error?.code||'processing_failed').replace(/[^a-z0-9_-]/gi,'_').slice(0,80);await sql`with failed as (update job_outbox set state=case when attempts>=5 then 'dead' else 'retry' end,available_at=now()+make_interval(secs=>least(3600,15*(2^least(attempts,8)))),locked_at=null,last_error_code=${code},updated_at=now() where id=${job.id} returning aggregate_id,id,state), detector as (update detector_runs d set state='failed',result_code=${code},safe_summary='Upload processing failed; media remains held',completed_at=now() where d.provider='upload_processor' and d.case_id in(select c.id from moderation_cases c join failed f on f.aggregate_id=c.media_id) returning d.id), media as (update media_assets m set state=case when (select state from failed)='dead' then 'failed' else 'held' end,updated_at=now() where m.id=${job.aggregate_id} returning m.id), logged as (insert into audit_events(event_type,entity_type,entity_id,request_id,reason,new_value) values ('upload_processing_failed','media_asset',${job.aggregate_id}::text,${randomUUID()},${code},jsonb_build_object('worker',${workerId}::text,'attempt',${job.attempts}::integer)) returning id) select 1`;
+async function fail(job,error,repairApproved=false){const code=String(error?.code||'processing_failed').replace(/[^a-z0-9_-]/gi,'_').slice(0,80);await sql`with failed as (update job_outbox set state=case when attempts>=5 then 'dead' else 'retry' end,available_at=now()+make_interval(secs=>least(3600,15*(2^least(attempts,8)))),locked_at=null,last_error_code=${code},updated_at=now() where id=${job.id} returning aggregate_id,id,state), detector as (update detector_runs d set state='failed',result_code=${code},safe_summary='Upload processing failed; media remains held',completed_at=now() where not ${repairApproved} and d.provider='upload_processor' and d.case_id in(select c.id from moderation_cases c join failed f on f.aggregate_id=c.media_id) returning d.id), media as (update media_assets m set state=case when (select state from failed)='dead' then 'failed' else 'held' end,updated_at=now() where not ${repairApproved} and m.id=${job.aggregate_id} returning m.id), logged as (insert into audit_events(event_type,entity_type,entity_id,request_id,reason,new_value) values (${repairApproved?'approved_video_mobile_repair_failed':'upload_processing_failed'},'media_asset',${job.aggregate_id}::text,${randomUUID()},${code},jsonb_build_object('worker',${workerId}::text,'attempt',${job.attempts}::integer,'repairApproved',${repairApproved}::boolean)) returning id) select 1`;
 }
 const once=process.argv.includes('--once');
 if(!process.env.DATABASE_URL||!process.env.R2_ENDPOINT_URL)throw new Error('DATABASE_URL and R2 configuration are required for the media worker');
 console.log(`Rebur media worker ${workerId} starting`);
-do{const job=await claim();if(!job){if(once)break;await delay(2000);continue;}try{await processUpload(job);}catch(error){console.error('Media job failed',job.id,error?.code||error?.message||'processing_failed');try{await fail(job,error);}catch(failure){console.error('Could not record media job failure',job.id,failure?.code||'failure_recording_failed');}}}while(!once);
+await enqueueLegacyVideoRepairs();
+do{const job=await claim();if(!job){if(once)break;await delay(2000);continue;}const repairApproved=job.payload?.repairApproved===true;try{if(repairApproved)await repairPublishedVideo(job);else await processUpload(job);}catch(error){console.error('Media job failed',job.id,error?.code||error?.message||'processing_failed');try{await fail(job,error,repairApproved);}catch(failure){console.error('Could not record media job failure',job.id,failure?.code||'failure_recording_failed');}}}while(!once);
