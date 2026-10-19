@@ -79,7 +79,9 @@ html[data-theme="dark"] .clickable-quote .preview-follow,html[data-theme="dark"]
 .post-media{display:block;margin:14px 0;overflow:hidden;border-radius:10px;background:var(--soft,#f8f8f8)}
 .post-media img,.post-media video,.post-media .video-frame{display:block;width:100%;max-height:480px;object-fit:contain}
 .post-media.has-video{position:relative}
-.video-surface{position:relative;display:block;flex:0 1 auto;width:100%;max-height:100%}
+.video-surface{position:relative;display:block;flex:0 1 auto;width:100%;max-height:100%;overflow:hidden;background:#080808}
+.video-surface:fullscreen,.video-surface.is-fullscreen:not(:fullscreen){position:fixed;inset:0;z-index:1000;display:flex;width:100vw;height:100vh;height:100dvh;max-height:none;align-items:center;justify-content:center;overflow:hidden;border-radius:0;background:#000}
+.video-surface:fullscreen .video-frame,.video-surface.is-fullscreen:not(:fullscreen) .video-frame{width:100%;height:100%;max-height:none;object-fit:contain}
 .post-media.has-video .video-frame{background:#080808}
 .post-media.has-video .video-source{position:absolute;top:0;left:0;width:1px;height:1px;max-height:none;opacity:0;overflow:hidden;clip-path:inset(50%);pointer-events:none}
 .post-media.has-video .video-source::-webkit-media-controls,
@@ -94,10 +96,15 @@ html[data-theme="dark"] .clickable-quote .preview-follow,html[data-theme="dark"]
 .post-media.has-video .video-source::-webkit-media-controls-mute-button,
 .post-media.has-video .video-source::-webkit-media-controls-volume-slider,
 .post-media.has-video .video-source::-webkit-media-controls-fullscreen-button{display:none!important;visibility:hidden!important;-webkit-appearance:none}
-.video-interaction-shield{position:absolute;inset:0;z-index:1;background:transparent;touch-action:pan-x pan-y}
+.video-interaction-shield{position:absolute;inset:0;z-index:1;background:transparent;touch-action:pan-x pan-y;cursor:pointer}
 .video-center-control{position:absolute;top:50%;left:50%;z-index:2;display:flex;align-items:center;justify-content:center;width:52px;height:52px;padding:0;border:1px solid #ffffff85;border-radius:50%;background:#080808ed;color:#fff;transform:translate(-50%,-50%);cursor:pointer}
 .video-center-control:hover{background:#222;color:#fff}
-.video-controls{position:absolute;right:0;bottom:0;left:0;z-index:3;display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 12px;color:#fff;background:#080808ed}
+.video-top-controls{position:absolute;top:8px;right:8px;z-index:4;display:flex;align-items:center;gap:4px;padding:3px 5px;border:1px solid #ffffff1c;border-radius:999px;color:#fff;background:#080808d9;transition:opacity .16s ease}
+.video-controls{position:absolute;right:0;bottom:0;left:0;z-index:3;display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 12px;color:#fff;background:linear-gradient(transparent,#080808ed 24%);transition:opacity .16s ease}
+.video-controls.is-hidden,.video-top-controls.is-hidden{opacity:0;pointer-events:none}
+.video-speed-control{display:flex;align-items:center}
+.video-speed-control select{height:30px;padding:0 5px;border:0;border-radius:6px;outline-offset:2px;color:#fff;background:transparent;font:inherit;font-size:12px;cursor:pointer}
+.video-speed-control select option{color:#111;background:#fff}
 .video-control-button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:#fff;cursor:pointer}
 .video-control-button:hover{background:#ffffff24;color:#fff}
 .video-control-button:focus-visible,.video-seek:focus-visible{outline:2px solid #fff;outline-offset:2px}

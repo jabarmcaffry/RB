@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {Pause,Play,Volume2,VolumeX} from 'lucide-react';
+import {Maximize2,Minimize2,Pause,Play,Repeat,Volume2,VolumeX} from 'lucide-react';
 
 export type Attachment={id:string;name:string;kind:'image'|'video'};
 type MediaItem={attachment?:Attachment;file?:File};
@@ -23,11 +23,11 @@ export async function purgeLegacyMedia():Promise<void>{
 export async function saveMedia(_file:File):Promise<Attachment>{throw new Error('Media uploads require the server safety and storage workflow.');}
 export async function removeMedia(_id?:string):Promise<void>{}
 export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSaver=false,autoplay=false}:{dataSaver?:boolean;autoplay?:boolean;attachment?:Attachment;file?:File;blob?:Blob;ready?:boolean;preview?:boolean}){
-  const [url,setUrl]=useState(''),[unavailable,setUnavailable]=useState(false),[playing,setPlaying]=useState(false),[muted,setMuted]=useState(true),[currentTime,setCurrentTime]=useState(0),[duration,setDuration]=useState(0);
-  const videoRef=useRef<HTMLVideoElement>(null),canvasRef=useRef<HTMLCanvasElement>(null),autoStarted=useRef(false);
+  const [url,setUrl]=useState(''),[unavailable,setUnavailable]=useState(false),[playing,setPlaying]=useState(false),[muted,setMuted]=useState(true),[loopVideo,setLoopVideo]=useState(true),[controlsVisible,setControlsVisible]=useState(true),[playbackRate,setPlaybackRate]=useState(1),[fullscreen,setFullscreen]=useState(false),[currentTime,setCurrentTime]=useState(0),[duration,setDuration]=useState(0);
+  const videoRef=useRef<HTMLVideoElement>(null),canvasRef=useRef<HTMLCanvasElement>(null),surfaceRef=useRef<HTMLSpanElement>(null),autoStarted=useRef(false),hideControlsTimer=useRef<number|undefined>(undefined),holdTimer=useRef<number|undefined>(undefined),holdTriggered=useRef(false);
   useEffect(()=>{
     let cancelled=false,objectUrl='';
-    setUrl('');setUnavailable(false);setPlaying(false);setCurrentTime(0);setDuration(0);
+    setUrl('');setUnavailable(false);setPlaying(false);setLoopVideo(true);setControlsVisible(true);setPlaybackRate(1);setFullscreen(false);setCurrentTime(0);setDuration(0);
     const load=async()=>{
       try{
         const source=file||blob;
@@ -43,6 +43,20 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
   const kind=attachment?.kind||(file&&isVideoFile(file)?'video':'image');
   const shouldAutoplay=autoplay&&!dataSaver;
   useEffect(()=>{if(!shouldAutoplay&&autoStarted.current){videoRef.current?.pause();autoStarted.current=false;}},[shouldAutoplay,url]);
+  useEffect(()=>{
+    if(hideControlsTimer.current!==undefined)window.clearTimeout(hideControlsTimer.current);
+    if(!playing){setControlsVisible(true);return;}
+    if(!controlsVisible)return;
+    hideControlsTimer.current=window.setTimeout(()=>setControlsVisible(false),2400);
+    return()=>{if(hideControlsTimer.current!==undefined)window.clearTimeout(hideControlsTimer.current);};
+  },[playing,controlsVisible]);
+  useEffect(()=>()=>{if(hideControlsTimer.current!==undefined)window.clearTimeout(hideControlsTimer.current);if(holdTimer.current!==undefined)window.clearTimeout(holdTimer.current);},[]);
+  useEffect(()=>{
+    const updateFullscreen=()=>setFullscreen(document.fullscreenElement===surfaceRef.current);
+    const onKeyDown=(event:KeyboardEvent)=>{if(event.key==='Escape'&&fullscreen&&document.fullscreenElement!==surfaceRef.current)setFullscreen(false);};
+    document.addEventListener('fullscreenchange',updateFullscreen);document.addEventListener('keydown',onKeyDown);
+    return()=>{document.removeEventListener('fullscreenchange',updateFullscreen);document.removeEventListener('keydown',onKeyDown);};
+  },[fullscreen]);
   useEffect(()=>{
     const video=videoRef.current,canvas=canvasRef.current,context=canvas?.getContext('2d');
     if(kind!=='video'||!video||!canvas||!context)return;
@@ -67,7 +81,33 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
   if(!url)return <span className="media-loading" aria-hidden="true"/>;
   const formatTime=(value:number)=>`${Math.floor(value/60)}:${Math.floor(value%60).toString().padStart(2,'0')}`;
   const togglePlayback=()=>{const video=videoRef.current;if(!video)return;if(video.paused)void video.play().catch(()=>setPlaying(false));else video.pause();};
-  return <span className={`post-media${kind==='video'?' has-video':''}`}>{kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'} loading="eager" decoding="async"/>:<><span className="video-surface"><canvas ref={canvasRef} className="video-frame" role="img" aria-label={attachment?.name||file?.name||'Attached video'}/><video className="video-source" ref={videoRef} src={url} autoPlay={shouldAutoplay} loop muted={muted} onPlay={()=>{setPlaying(true);if(shouldAutoplay)autoStarted.current=true;}} onPause={()=>setPlaying(false)} onTimeUpdate={event=>setCurrentTime(event.currentTarget.currentTime)} onLoadedMetadata={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} onDurationChange={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} controls={false} preload={preview||dataSaver?'none':'metadata'} playsInline disablePictureInPicture disableRemotePlayback controlsList="nodownload noplaybackrate noremoteplayback" aria-hidden="true" tabIndex={-1}/><div className="video-interaction-shield" aria-hidden="true" onClick={event=>{event.preventDefault();event.stopPropagation();togglePlayback();}} onContextMenu={event=>{event.preventDefault();event.stopPropagation();}}/>{!playing&&<button type="button" className="video-center-control" aria-label="Play video" onClick={togglePlayback}><Play size={22} fill="currentColor"/></button>}<div className="video-controls" aria-label="Video controls"><button type="button" className="video-control-button" aria-label={playing?'Pause video':'Play video'} onClick={togglePlayback}>{playing?<Pause size={17} fill="currentColor"/>:<Play size={17} fill="currentColor"/>}</button><div className="video-seek" role="slider" tabIndex={duration?0:-1} aria-label="Seek video" aria-valuemin={0} aria-valuemax={duration} aria-valuenow={Math.min(currentTime,duration||0)} aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`} aria-disabled={!duration} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);const rect=event.currentTarget.getBoundingClientRect(),video=videoRef.current;if(video&&duration){video.currentTime=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width))*duration;setCurrentTime(video.currentTime);}}} onPointerMove={event=>{if(!event.currentTarget.hasPointerCapture(event.pointerId))return;const rect=event.currentTarget.getBoundingClientRect(),video=videoRef.current;if(video&&duration){video.currentTime=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width))*duration;setCurrentTime(video.currentTime);}}} onKeyDown={event=>{const video=videoRef.current;if(!video||!duration)return;let next=video.currentTime;if(event.key==='ArrowLeft')next-=5;else if(event.key==='ArrowRight')next+=5;else if(event.key==='Home')next=0;else if(event.key==='End')next=duration;else return;event.preventDefault();video.currentTime=Math.max(0,Math.min(duration,next));setCurrentTime(video.currentTime);}}><span className="video-seek-track"><span className="video-seek-progress" style={{width:`${duration?Math.min(100,(currentTime/duration)*100):0}%`}}/><span className="video-seek-thumb" style={{left:`${duration?Math.min(100,(currentTime/duration)*100):0}%`}}/></span></div><span className="video-time" aria-live="off">{formatTime(currentTime)} / {formatTime(duration)}</span><button type="button" className="video-control-button" aria-label={muted?'Unmute video':'Mute video'} aria-pressed={!muted} onClick={()=>{const next=!muted;setMuted(next);if(videoRef.current)videoRef.current.muted=next;}}>{muted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button></div></span></>}</span>;
+  const revealControls=()=>{setControlsVisible(true);if(hideControlsTimer.current!==undefined)window.clearTimeout(hideControlsTimer.current);if(playing)hideControlsTimer.current=window.setTimeout(()=>setControlsVisible(false),2400);};
+  const startHold=()=>{if(holdTimer.current!==undefined)window.clearTimeout(holdTimer.current);holdTriggered.current=false;holdTimer.current=window.setTimeout(()=>{holdTriggered.current=true;revealControls();},420);};
+  const endHold=()=>{if(holdTimer.current!==undefined){window.clearTimeout(holdTimer.current);holdTimer.current=undefined;}};
+  const handleSurfaceClick=(event:React.MouseEvent)=>{event.preventDefault();event.stopPropagation();if(holdTriggered.current){holdTriggered.current=false;return;}if(!controlsVisible){revealControls();return;}togglePlayback();revealControls();};
+  const toggleFullscreen=async()=>{const surface=surfaceRef.current;if(!surface)return;if(document.fullscreenElement===surface){if(document.exitFullscreen)await document.exitFullscreen().catch(()=>undefined);else setFullscreen(false);return;}if(fullscreen){setFullscreen(false);return;}try{if(surface.requestFullscreen){await surface.requestFullscreen();return;}const safariSurface=surface as HTMLSpanElement&{webkitRequestFullscreen?:()=>Promise<void>};if(safariSurface.webkitRequestFullscreen){await safariSurface.webkitRequestFullscreen();return;}}catch{}setFullscreen(true);};
+  const changePlaybackRate=(value:string)=>{const rate=Number(value);setPlaybackRate(rate);if(videoRef.current)videoRef.current.playbackRate=rate;revealControls();};
+  return <span className={`post-media${kind==='video'?' has-video':''}`}>
+    {kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'} loading="eager" decoding="async"/>:<>
+      <span ref={surfaceRef} className={`video-surface${fullscreen?' is-fullscreen':''}`} onPointerMove={revealControls}>
+        <canvas ref={canvasRef} className="video-frame" role="img" aria-label={attachment?.name||file?.name||'Attached video'}/>
+        <video className="video-source" ref={videoRef} src={url} autoPlay={shouldAutoplay} loop={loopVideo} muted={muted} onPlay={()=>{setPlaying(true);if(shouldAutoplay)autoStarted.current=true;}} onPause={()=>setPlaying(false)} onTimeUpdate={event=>setCurrentTime(event.currentTarget.currentTime)} onLoadedMetadata={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} onDurationChange={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} controls={false} preload={preview||dataSaver?'none':'metadata'} playsInline disablePictureInPicture disableRemotePlayback controlsList="nodownload noplaybackrate noremoteplayback" aria-hidden="true" tabIndex={-1}/>
+        <div className="video-interaction-shield" aria-hidden="true" onClick={handleSurfaceClick} onPointerDown={startHold} onPointerUp={endHold} onPointerCancel={endHold} onPointerLeave={endHold} onContextMenu={event=>{event.preventDefault();event.stopPropagation();}}/>
+        <div className={`video-top-controls${controlsVisible?'':' is-hidden'}`} aria-label="Video options" onClick={event=>event.stopPropagation()}>
+          <button type="button" className="video-control-button" aria-label={muted?'Unmute video':'Mute video'} aria-pressed={!muted} onClick={()=>{const next=!muted;setMuted(next);if(videoRef.current)videoRef.current.muted=next;revealControls();}}>{muted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button>
+          <button type="button" className="video-control-button" aria-label={loopVideo?'Turn looping off':'Turn looping on'} aria-pressed={loopVideo} title={loopVideo?'Looping on':'Looping off'} onClick={()=>{setLoopVideo(value=>!value);revealControls();}}><Repeat size={17}/></button>
+          <label className="video-speed-control"><span className="sr-only">Playback speed</span><select aria-label="Playback speed" value={playbackRate} onChange={event=>changePlaybackRate(event.target.value)}><option value={0.5}>0.5×</option><option value={0.75}>0.75×</option><option value={1}>1×</option><option value={1.25}>1.25×</option><option value={1.5}>1.5×</option><option value={2}>2×</option></select></label>
+          <button type="button" className="video-control-button" aria-label={fullscreen?'Exit fullscreen':'Enter fullscreen'} onClick={()=>void toggleFullscreen()}>{fullscreen?<Minimize2 size={17}/>:<Maximize2 size={17}/>}</button>
+        </div>
+        {!playing&&<button type="button" className="video-center-control" aria-label="Play video" onClick={event=>{event.stopPropagation();togglePlayback();revealControls();}}><Play size={22} fill="currentColor"/></button>}
+        <div className={`video-controls${controlsVisible?'':' is-hidden'}`} aria-label="Video controls" onClick={event=>event.stopPropagation()}>
+          <button type="button" className="video-control-button" aria-label={playing?'Pause video':'Play video'} onClick={()=>{togglePlayback();revealControls();}}>{playing?<Pause size={17} fill="currentColor"/>:<Play size={17} fill="currentColor"/>}</button>
+          <div className="video-seek" role="slider" tabIndex={duration?0:-1} aria-label="Seek video" aria-valuemin={0} aria-valuemax={duration} aria-valuenow={Math.min(currentTime,duration||0)} aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`} aria-disabled={!duration} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);const rect=event.currentTarget.getBoundingClientRect(),video=videoRef.current;if(video&&duration){video.currentTime=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width))*duration;setCurrentTime(video.currentTime);}}} onPointerMove={event=>{if(!event.currentTarget.hasPointerCapture(event.pointerId))return;const rect=event.currentTarget.getBoundingClientRect(),video=videoRef.current;if(video&&duration){video.currentTime=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width))*duration;setCurrentTime(video.currentTime);}}} onKeyDown={event=>{const video=videoRef.current;if(!video||!duration)return;let next=video.currentTime;if(event.key==='ArrowLeft')next-=5;else if(event.key==='ArrowRight')next+=5;else if(event.key==='Home')next=0;else if(event.key==='End')next=duration;else return;event.preventDefault();video.currentTime=Math.max(0,Math.min(duration,next));setCurrentTime(video.currentTime);}}><span className="video-seek-track"><span className="video-seek-progress" style={{width:`${duration?Math.min(100,(currentTime/duration)*100):0}%`}}/><span className="video-seek-thumb" style={{left:`${duration?Math.min(100,(currentTime/duration)*100):0}%`}}/></span></div>
+          <span className="video-time" aria-live="off">{formatTime(currentTime)} / {formatTime(duration)}</span>
+        </div>
+      </span>
+    </>}
+  </span>;
 }
 
 export function MediaSet({attachments,files,dataSaver=false,autoplay=false,preview=false}:{attachments?:Attachment[];files?:File[];dataSaver?:boolean;autoplay?:boolean;preview?:boolean}){
