@@ -16,6 +16,9 @@ test('Fast Start command remuxes streams and asks FFmpeg to move MOOV before med
   const fallback=fastStartTranscodeArgs('quarantine/input.mov','work/fallback.mp4');
   assert.ok(fallback.includes('+faststart'));
   assert.ok(fallback.includes('libx264')&&fallback.includes('aac'));
+  assert.equal(fallback[fallback.indexOf('-threads')+1],'1');
+  assert.equal(fallback[fallback.indexOf('-threads:v')+1],'1');
+  assert.ok(fallback.includes("scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"));
 });
 
 test('MP4 validation checks atom order and rejects malformed boxes',async()=>{

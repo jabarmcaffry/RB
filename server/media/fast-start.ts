@@ -6,7 +6,7 @@ export function fastStartArgs(inputPath:string,outputPath:string):string[]{
   return ['-nostdin','-hide_banner','-loglevel','error','-y','-i',inputPath,'-map','0','-c','copy','-movflags','+faststart','-f','mp4',outputPath];
 }
 export function fastStartTranscodeArgs(inputPath:string,outputPath:string):string[]{
-  return ['-nostdin','-hide_banner','-loglevel','error','-y','-i',inputPath,'-map','0:v:0','-map','0:a?','-sn','-dn','-c:v','libx264','-preset','veryfast','-crf','23','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart','-f','mp4',outputPath];
+  return ['-nostdin','-hide_banner','-loglevel','error','-y','-filter_threads','1','-threads','1','-i',inputPath,'-map','0:v:0','-map','0:a?','-sn','-dn','-vf',"scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",'-c:v','libx264','-threads:v','1','-preset','veryfast','-crf','23','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart','-f','mp4',outputPath];
 }
 
 function run(binary:string,args:string[],timeoutMs:number):Promise<string>{
@@ -46,8 +46,8 @@ export async function hasFastStart(path:string):Promise<boolean>{
 }
 
 async function assertValidMp4(path:string,ffprobePath:string):Promise<boolean>{
-  const metadata=await run(ffprobePath,['-v','error','-show_entries','format=format_name','-show_entries','stream=codec_type,codec_name,pix_fmt','-of','json',path],30_000);
-  let parsed:{format?:{format_name?:string};streams?:{codec_type?:string;codec_name?:string;pix_fmt?:string}[]};
+  const metadata=await run(ffprobePath,['-v','error','-show_entries','format=format_name','-show_entries','stream=codec_type,codec_name,pix_fmt,width,height','-of','json',path],30_000);
+  let parsed:{format?:{format_name?:string};streams?:{codec_type?:string;codec_name?:string;pix_fmt?:string;width?:number;height?:number}[]};
   try{parsed=JSON.parse(metadata) as typeof parsed;}catch{throw new Error('ffprobe returned invalid metadata');}
   const video=parsed.streams?.find(stream=>stream.codec_type==='video');
   if(!parsed.format?.format_name?.split(',').some(format=>format==='mp4'||format==='mov')||!video){
@@ -55,7 +55,7 @@ async function assertValidMp4(path:string,ffprobePath:string):Promise<boolean>{
   }
   if(!(await hasFastStart(path)))throw new Error('Processed MP4 did not place the MOOV atom before media data');
   const audio=parsed.streams?.filter(stream=>stream.codec_type==='audio')||[];
-  return video.codec_name==='h264'&&video.pix_fmt==='yuv420p'&&audio.every(stream=>stream.codec_name==='aac');
+  return video.codec_name==='h264'&&video.pix_fmt==='yuv420p'&&Number(video.width)>0&&Number(video.height)>0&&Math.max(video.width!,video.height!)<=1280&&audio.every(stream=>stream.codec_name==='aac');
 }
 
 export async function processVideoFastStart(inputPath:string,outputPath:string,options:{ffmpegPath?:string;ffprobePath?:string;timeoutMs?:number}={}):Promise<{path:string;bytes:number;fastStart:true}>{
