@@ -80,6 +80,18 @@ html[data-theme="dark"] .clickable-quote .preview-follow,html[data-theme="dark"]
 .post-media img,.post-media video{display:block;width:100%;max-height:480px;object-fit:contain}
 .post-media.has-video{position:relative}
 .post-media.has-video>video{background:#080808}
+.post-media.has-video>video::-webkit-media-controls,
+.post-media.has-video>video::-webkit-media-controls-enclosure,
+.post-media.has-video>video::-webkit-media-controls-panel,
+.post-media.has-video>video::-webkit-media-controls-overlay-play-button,
+.post-media.has-video>video::-webkit-media-controls-start-playback-button,
+.post-media.has-video>video::-webkit-media-controls-play-button,
+.post-media.has-video>video::-webkit-media-controls-timeline,
+.post-media.has-video>video::-webkit-media-controls-current-time-display,
+.post-media.has-video>video::-webkit-media-controls-time-remaining-display,
+.post-media.has-video>video::-webkit-media-controls-mute-button,
+.post-media.has-video>video::-webkit-media-controls-volume-slider,
+.post-media.has-video>video::-webkit-media-controls-fullscreen-button{display:none!important;visibility:hidden!important;-webkit-appearance:none}
 .video-controls{position:absolute;right:0;bottom:0;left:0;display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 12px;color:#fff;background:linear-gradient(0deg,#000d,#0008 68%,transparent);z-index:1}
 .video-control-button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:#fff;cursor:pointer}
 .video-control-button:hover{background:#ffffff24;color:#fff}
