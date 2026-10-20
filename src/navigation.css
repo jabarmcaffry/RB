@@ -79,11 +79,13 @@ html[data-theme="dark"] .clickable-quote .preview-follow,html[data-theme="dark"]
 .post-media{display:block;margin:14px 0;overflow:hidden;border-radius:10px;background:var(--soft,#f8f8f8)}
 .post-media img,.post-media video,.post-media .video-frame{display:block;width:100%;max-height:480px;object-fit:contain}
 .post-media.has-video{position:relative}
-.post-media.has-video .video-poster-loading{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
-.post-media.has-video .video-poster{position:relative;z-index:0;width:100%;height:auto;max-height:480px;object-fit:contain;pointer-events:none}
+.post-media.has-video .video-poster-frame{position:relative;z-index:0;display:block;width:100%;height:auto;max-height:480px;line-height:0;pointer-events:none}
+.post-media.has-video .video-poster{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
+.post-media.has-video.has-played .video-poster-frame{visibility:hidden}
 .post-media.has-video .video-frame{position:absolute;inset:0;z-index:1;width:100%;height:100%;max-height:none}
 .post-media.has-video:fullscreen,.post-media.has-video.is-fullscreen:not(:fullscreen){position:fixed;inset:0;z-index:1000;display:flex;width:100vw;height:100vh;height:100dvh;max-height:none;align-items:center;justify-content:center;overflow:hidden;margin:0;border-radius:0;background:#000}
-.post-media.has-video:fullscreen .video-poster,.post-media.has-video.is-fullscreen:not(:fullscreen) .video-poster{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain}
+.post-media.has-video:fullscreen .video-poster-frame,.post-media.has-video.is-fullscreen:not(:fullscreen) .video-poster-frame{position:absolute;inset:0;width:100%;height:100%;max-height:none}
+.post-media.has-video:fullscreen .video-poster,.post-media.has-video.is-fullscreen:not(:fullscreen) .video-poster{width:100%;height:100%;max-height:none;object-fit:contain}
 .post-media.has-video:fullscreen .video-frame,.post-media.has-video.is-fullscreen:not(:fullscreen) .video-frame{width:100%;height:100%;max-height:none;object-fit:contain}
 .post-media.has-video .video-source{position:absolute;top:0;left:0;width:1px;height:1px;max-height:none;opacity:0;overflow:hidden;clip-path:inset(50%);pointer-events:none}
 .post-media.has-video .video-source::-webkit-media-controls,
@@ -308,6 +310,8 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 .media-carousel-frame{display:flex;align-items:center;justify-content:center;width:100%;height:360px;border-radius:10px;background:var(--soft,#f2f2f2);overflow:hidden}
 .media-carousel-frame .post-media{display:flex;align-items:center;justify-content:center;width:100%;height:100%;margin:0;background:transparent;border-radius:0;overflow:hidden}
 .media-carousel-frame .post-media .media-loading{width:100%;height:100%;min-height:0;border-radius:0}
+.media-carousel-frame .post-media.has-video .video-poster-frame{flex:1 1 auto;width:100%;height:100%;max-height:none}
+.media-carousel-frame .post-media.has-video .video-poster{width:100%;height:100%;max-height:none;object-fit:contain}
 .media-carousel-frame .post-media img,.media-carousel-frame .post-media video{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
 .media-carousel-frame .post-media .video-frame{height:100%;max-height:100%}
 @media(max-width:600px){.media-carousel-frame{height:280px}}
