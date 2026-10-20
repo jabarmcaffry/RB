@@ -7,7 +7,7 @@ export const searchContext=(query:string)=>`search:${normalizedWords(query).join
 const DAY=86_400_000;
 const bounded=(n:number,scale:number)=>Math.max(0,n)/(Math.max(0,n)+scale);
 export function validEngagement(value:unknown):value is Engagement[]{
-  return Array.isArray(value)&&value.length<=5000&&value.every(e=>e&&typeof e.post==='string'&&typeof e.viewer==='string'&&typeof e.context==='string'&&e.context.length<=500&&['impression','click','read','share','dwell'].includes(e.kind)&&Number.isFinite(e.at)&&(e.position===undefined||(Number.isSafeInteger(e.position)&&e.position>=0))&&(e.kind==='dwell'?Number.isSafeInteger(e.durationMs)&&e.durationMs!>=1000&&e.durationMs!<=1_800_000:e.durationMs===undefined));
+  return Array.isArray(value)&&value.length<=5000&&value.every(e=>e&&typeof e.post==='string'&&typeof e.viewer==='string'&&typeof e.context==='string'&&e.context.length<=500&&['impression','click','read','share','dwell'].includes(e.kind)&&Number.isFinite(e.at)&&(e.position===undefined||(Number.isSafeInteger(e.position)&&e.position>=0))&&(e.kind==='dwell'?Number.isSafeInteger(e.durationMs)&&e.durationMs!>=1000:e.durationMs===undefined));
 }
 // A viewer can contribute each signal once per post/context/UTC day. Retain a
 // bounded recent window rather than growing local storage forever.
