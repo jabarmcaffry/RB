@@ -45,17 +45,32 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
   useEffect(()=>{if(!shouldAutoplay&&autoStarted.current){videoRef.current?.pause();autoStarted.current=false;}},[shouldAutoplay,url]);
   useEffect(()=>{
     const video=videoRef.current;
-    if(!shouldAutoplay||kind!=='video'||!video||!url)return;
+    const surface=surfaceRef.current;
+    if(!shouldAutoplay||kind!=='video'||!video||!surface||!url)return;
     let cancelled=false;
+    let inView=typeof IntersectionObserver==='undefined';
     const startPlayback=()=>{
-      if(cancelled||!video.paused)return;
+      if(cancelled||!inView||document.visibilityState!=='visible'||!video.paused)return;
       video.muted=true;
+      video.defaultMuted=true;
+      video.playsInline=true;
       void video.play().then(()=>{if(!cancelled)autoStarted.current=true;}).catch(()=>undefined);
     };
+    const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
+      inView=entries.some(entry=>entry.isIntersecting&&entry.intersectionRatio>=0.1);
+      if(inView)startPlayback();
+      else if(autoStarted.current){video.pause();autoStarted.current=false;}
+    },{threshold:[0,0.1]});
+    const onVisibilityChange=()=>{
+      if(document.visibilityState==='visible')startPlayback();
+      else if(autoStarted.current){video.pause();autoStarted.current=false;}
+    };
+    observer?.observe(surface);
     video.addEventListener('loadeddata',startPlayback);
     video.addEventListener('canplay',startPlayback);
-    startPlayback();
-    return()=>{cancelled=true;video.removeEventListener('loadeddata',startPlayback);video.removeEventListener('canplay',startPlayback);};
+    document.addEventListener('visibilitychange',onVisibilityChange);
+    if(!observer)startPlayback();
+    return()=>{cancelled=true;observer?.disconnect();document.removeEventListener('visibilitychange',onVisibilityChange);video.removeEventListener('loadeddata',startPlayback);video.removeEventListener('canplay',startPlayback);};
   },[shouldAutoplay,kind,url]);
   useEffect(()=>{
     if(hideControlsTimer.current!==undefined)window.clearTimeout(hideControlsTimer.current);
@@ -104,7 +119,7 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
   return <span ref={kind==='video'?surfaceRef:undefined} className={`post-media${kind==='video'?' has-video':''}${fullscreen?' is-fullscreen':''}`} onPointerMove={kind==='video'?revealControls:undefined}>
     {kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'} loading="eager" decoding="async"/>:<>
         <canvas ref={canvasRef} className="video-frame" role="img" aria-label={attachment?.name||file?.name||'Attached video'}/>
-        <video className="video-source" ref={videoRef} src={url} autoPlay={shouldAutoplay} loop={loopVideo} muted={muted} onPlay={()=>{setPlaying(true);if(shouldAutoplay)autoStarted.current=true;}} onPause={()=>setPlaying(false)} onTimeUpdate={event=>setCurrentTime(event.currentTarget.currentTime)} onLoadedMetadata={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} onDurationChange={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} controls={false} preload={dataSaver?'none':shouldAutoplay?'auto':preview?'none':'metadata'} playsInline disablePictureInPicture disableRemotePlayback controlsList="nodownload noplaybackrate noremoteplayback" aria-hidden="true" tabIndex={-1}/>
+        <video className="video-source" ref={videoRef} src={url} loop={loopVideo} muted={muted} playsInline onPlay={()=>{setPlaying(true);if(shouldAutoplay)autoStarted.current=true;}} onPause={()=>setPlaying(false)} onTimeUpdate={event=>setCurrentTime(event.currentTarget.currentTime)} onLoadedMetadata={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} onDurationChange={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} controls={false} preload={dataSaver?'none':shouldAutoplay?'auto':preview?'none':'metadata'} disablePictureInPicture disableRemotePlayback controlsList="nodownload noplaybackrate noremoteplayback" aria-hidden="true" tabIndex={-1}/>
         <div className="video-interaction-shield" aria-hidden="true" onClick={handleSurfaceClick} onPointerDown={startHold} onPointerUp={endHold} onPointerCancel={endHold} onPointerLeave={endHold} onContextMenu={event=>{event.preventDefault();event.stopPropagation();}}/>
         <div className={`video-top-controls${controlsVisible?'':' is-hidden'}`} aria-label="Video options" onClick={event=>event.stopPropagation()}>
           <button type="button" className="video-control-button" aria-label={muted?'Unmute video':'Mute video'} aria-pressed={!muted} onClick={()=>{const next=!muted;setMuted(next);if(videoRef.current)videoRef.current.muted=next;revealControls();}}>{muted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button>
