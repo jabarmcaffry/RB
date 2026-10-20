@@ -44,6 +44,20 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
   const shouldAutoplay=autoplay&&!dataSaver;
   useEffect(()=>{if(!shouldAutoplay&&autoStarted.current){videoRef.current?.pause();autoStarted.current=false;}},[shouldAutoplay,url]);
   useEffect(()=>{
+    const video=videoRef.current;
+    if(!shouldAutoplay||kind!=='video'||!video||!url)return;
+    let cancelled=false;
+    const startPlayback=()=>{
+      if(cancelled||!video.paused)return;
+      video.muted=true;
+      void video.play().then(()=>{if(!cancelled)autoStarted.current=true;}).catch(()=>undefined);
+    };
+    video.addEventListener('loadeddata',startPlayback);
+    video.addEventListener('canplay',startPlayback);
+    startPlayback();
+    return()=>{cancelled=true;video.removeEventListener('loadeddata',startPlayback);video.removeEventListener('canplay',startPlayback);};
+  },[shouldAutoplay,kind,url]);
+  useEffect(()=>{
     if(hideControlsTimer.current!==undefined)window.clearTimeout(hideControlsTimer.current);
     if(!playing){setControlsVisible(true);return;}
     if(!controlsVisible)return;
