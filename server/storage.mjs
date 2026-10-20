@@ -20,6 +20,7 @@ export async function presignPrivateRead(bucket, key) {
 }
 export async function headQuarantinedObject(key) { return configured().send(new HeadObjectCommand({ Bucket: quarantineBucket(), Key: key })); }
 export async function readQuarantinedObject(key) { return configured().send(new GetObjectCommand({ Bucket: quarantineBucket(), Key: key })); }
+export async function readApprovedObject(key) { return configured().send(new GetObjectCommand({ Bucket: approvedBucket(), Key: key })); }
 export async function headRestrictedEvidenceObject(key) { return configured().send(new HeadObjectCommand({ Bucket: restrictedEvidenceBucket(), Key: key })); }
 export async function storeRestrictedEvidenceObject(key, source, contentType, contentLength, sha256, caseId) { return configured().send(new PutObjectCommand({ Bucket: restrictedEvidenceBucket(), Key: key, Body: source, ContentType: contentType, ContentLength: contentLength, CacheControl: 'private, no-store', Metadata: { 'case-id': caseId, 'source-sha256': sha256 } })); }
 export async function storeQuarantinedObject(key, source, contentType, contentLength) { return configured().send(new PutObjectCommand({ Bucket: quarantineBucket(), Key: key, Body: source, ContentType: contentType, ContentLength: contentLength, CacheControl: 'private, no-store' })); }

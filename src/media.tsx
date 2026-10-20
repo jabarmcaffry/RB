@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Maximize2,Minimize2,Pause,Play,Repeat,Volume2,VolumeX} from 'lucide-react';
 
-export type Attachment={id:string;name:string;kind:'image'|'video'};
+export type Attachment={id:string;name:string;kind:'image'|'video';posterUrl?:string|null};
 type MediaItem={attachment?:Attachment;file?:File};
 const VIDEO_FILE_EXTENSIONS=/\.(avi|m4v|mkv|mov|mp4|mpeg|mpg|ogv|webm|wmv)$/i;
 
@@ -107,7 +107,8 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
     return()=>{stopped=true;video.removeEventListener('loadeddata',draw);video.removeEventListener('play',draw);video.removeEventListener('pause',draw);video.removeEventListener('seeked',draw);cancelAnimationFrame(animationFrame);if(videoFrame!==undefined)frameVideo.cancelVideoFrameCallback?.(videoFrame);};
   },[url,kind]);
   if(unavailable)return <span className="media-unavailable">Attachment unavailable in this browser.</span>;
-  if(!url)return <span className={`post-media${kind==='video'?' has-video':''}`}><span className="media-loading" aria-hidden="true"/></span>;
+  const posterUrl=attachment?.posterUrl||(kind==='video'&&attachment?.id?`/api/media/${encodeURIComponent(attachment.id)}/thumbnail`:undefined);
+  if(!url)return <span className={`post-media${kind==='video'?' has-video':''}`}>{kind==='video'&&posterUrl?<img className="video-poster-loading" src={posterUrl} alt="" aria-hidden="true" decoding="async"/>:<span className="media-loading" aria-hidden="true"/>}</span>;
   const formatTime=(value:number)=>`${Math.floor(value/60)}:${Math.floor(value%60).toString().padStart(2,'0')}`;
   const togglePlayback=()=>{const video=videoRef.current;if(!video)return;if(video.paused)void video.play().catch(()=>setPlaying(false));else video.pause();};
   const revealControls=()=>{setControlsVisible(true);if(hideControlsTimer.current!==undefined)window.clearTimeout(hideControlsTimer.current);if(playing)hideControlsTimer.current=window.setTimeout(()=>setControlsVisible(false),2400);};
@@ -118,6 +119,7 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
   const changePlaybackRate=(value:string)=>{const rate=Number(value);setPlaybackRate(rate);if(videoRef.current)videoRef.current.playbackRate=rate;revealControls();};
   return <span ref={kind==='video'?surfaceRef:undefined} className={`post-media${kind==='video'?' has-video':''}${fullscreen?' is-fullscreen':''}`} onPointerMove={kind==='video'?revealControls:undefined}>
     {kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'} loading="eager" decoding="async"/>:<>
+        {posterUrl&&<img className="video-poster" src={posterUrl} alt="" aria-hidden="true" decoding="async"/>}
         <canvas ref={canvasRef} className="video-frame" role="img" aria-label={attachment?.name||file?.name||'Attached video'}/>
         <video className="video-source" ref={videoRef} src={url} loop={loopVideo} muted={muted} playsInline onPlay={()=>{setPlaying(true);if(shouldAutoplay)autoStarted.current=true;}} onPause={()=>setPlaying(false)} onTimeUpdate={event=>setCurrentTime(event.currentTarget.currentTime)} onLoadedMetadata={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} onDurationChange={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} controls={false} preload={dataSaver?'none':shouldAutoplay?'auto':preview?'none':'metadata'} disablePictureInPicture disableRemotePlayback controlsList="nodownload noplaybackrate noremoteplayback" aria-hidden="true" tabIndex={-1}/>
         <div className="video-interaction-shield" aria-hidden="true" onClick={handleSurfaceClick} onPointerDown={startHold} onPointerUp={endHold} onPointerCancel={endHold} onPointerLeave={endHold} onContextMenu={event=>{event.preventDefault();event.stopPropagation();}}/>

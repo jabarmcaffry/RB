@@ -39,7 +39,7 @@ export async function listPublicPosts(request){
     cross join viewer v
     left join public_posts qp on qp.id=p.quoted_post_id and qp.publication_state='published'
     left join user_accounts qa on qa.id=qp.account_id
-    left join lateral (select jsonb_agg(jsonb_build_object('id',m.id,'name',pm.display_name,'kind',case when m.content_type like 'video/%' then 'video' else 'image' end) order by pm.position) attachments from public_post_media pm join media_assets m on m.id=pm.media_id where pm.post_id=p.id and m.state='published') media_data on true
+    left join lateral (select jsonb_agg(jsonb_build_object('id',m.id,'name',pm.display_name,'kind',case when m.content_type like 'video/%' then 'video' else 'image' end,'posterUrl',case when m.poster_key is not null then '/api/media/'||m.id::text||'/thumbnail' else null end) order by pm.position) attachments from public_post_media pm join media_assets m on m.id=pm.media_id where pm.post_id=p.id and m.state='published') media_data on true
     left join lateral (
       select jsonb_agg(jsonb_build_object(
         'id',r.id,

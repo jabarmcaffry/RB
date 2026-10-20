@@ -11,7 +11,7 @@ import { handlePublicAuth } from './server/public-auth.mjs';
 import { handleInboundEmail } from './server/inbound-email.mjs';
 import { submitReport } from './server/public-reports.mjs';
 import { completePublicUpload, startPublicUpload, publicUploadStatus } from './server/public-media.mjs';
-import { readPublicMedia } from './server/public-media-read.mjs';
+import { readPublicMedia, readPublicMediaThumbnail } from './server/public-media-read.mjs';
 import { createPublicPost, deletePublicPost, listPublicPosts, updatePublicPost } from './server/public-posts.mjs';
 import { handlePublicSocial } from './server/public-social.mjs';
 import { handlePublicContent } from './server/public-content.mjs';
@@ -86,6 +86,7 @@ const server = createServer(async (request, response) => {
       else if (isPublic&&requestUrl.pathname==='/api/media/uploads'&&request.method==='POST') result=await startPublicUpload(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,8192),duplex:'half'}));
       else if (isPublic&&requestUrl.pathname==='/api/media/uploads/complete'&&request.method==='POST') result=await completePublicUpload(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,8192),duplex:'half'}));
       else if (isPublic&&(requestUrl.pathname.match(/^\/api\/media\/uploads\/([0-9a-f-]+)$/i))&&request.method==='GET') result=await publicUploadStatus(new Request(requestUrl,{headers:request.headers}),requestUrl.pathname.split('/')[4]);
+      else if (isPublic&&(requestUrl.pathname.match(/^\/api\/media\/([0-9a-f-]+)\/thumbnail$/i))&&request.method==='GET') result=await readPublicMediaThumbnail(new Request(requestUrl,{headers:request.headers}),requestUrl.pathname.split('/')[3]);
       else if (isPublic&&(requestUrl.pathname.match(/^\/api\/media\/([0-9a-f-]+)$/i))&&request.method==='GET') result=await readPublicMedia(new Request(requestUrl,{headers:request.headers}),requestUrl.pathname.split('/')[3]);
       else if (!isAdmin) result = Response.json({ error:'Not found' }, { status:404, headers:{'cache-control':'no-store'} });
       else if (requestUrl.pathname === '/api/admin/auth/login' && request.method === 'POST') result = await beginLogin(new Request(requestUrl, { method:request.method, headers:request.headers, body:requestBody(request,16_384), duplex:'half' }));
