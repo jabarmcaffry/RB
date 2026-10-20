@@ -4,9 +4,11 @@
 
 Authors can open `/analytics/<post-id>` from Analytics beside their own post's views or its options menu. The analytics API enforces authenticated ownership and reads server-side activity from Neon.
 
-Available metrics: public view count, result impressions, clicks, people who clicked, click-through rate, likes/dislikes, replies, participants, saves, reposts, and tracked shares. Traffic has 7-day, 30-day and all-retained filters. Views and current votes/replies/saves/reposts are lifetime/current counters, not historical snapshots.
+Available metrics: public view count, result impressions, clicks, people who clicked, click-through rate, average active time on the full post page, likes/dislikes, replies, participants, saves, reposts, and tracked shares. Traffic has 7-day, 30-day and all-retained filters. Views and current votes/replies/saves/reposts are lifetime/current counters, not historical snapshots.
 
 Clicks are paired to impressions from the same viewer, context and UTC day; duplicates and orphan activity do not inflate results. Creator traffic is excluded from recorded traffic, while the public view counter remains unchanged. Direct clicks are not result impressions and are excluded from CTR. No impressions means unavailable CTR, not a fabricated zero percent. Search query aggregates, traffic-source breakdowns and a seven-day tracked daily visitor chart are included. Data retention remains the existing bounded event log, so historical data can be incomplete.
+
+Active post time starts only on the full post page, pauses while the document is hidden, and is capped at 30 minutes per visit. Analytics reports each viewer's longest visit per UTC day, then averages those viewer-days; it does not measure attention, playback, or comprehension. Feed previews are excluded.
 
 Clicks are paired to a matching impression for traffic and click-through reporting. Shared links include successful copy/share actions, not confirmed recipient views. No demographic, purchase conversion, revenue, or delivered-share metrics are fabricated.
 

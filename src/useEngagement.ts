@@ -43,6 +43,6 @@ export function useEngagement({viewer,context,locationKey,listKey,postId,reading
     const visibility=()=>{tick();visible=document.visibilityState==='visible';};
     const timer=setInterval(tick,1000);
     document.addEventListener('visibilitychange',visibility);
-    return()=>{tick();clearInterval(timer);document.removeEventListener('visibilitychange',visibility);};
+    return()=>{tick();clearInterval(timer);document.removeEventListener('visibilitychange',visibility);if(elapsed>=1000)record.current({post:postId,viewer,...origin,kind:'dwell',durationMs:Math.min(1_800_000,Math.round(elapsed)),at:Date.now()});};
   },[postId,viewer,locationKey,readingMs,entry?.context,entry?.position]);
 }

@@ -11,10 +11,13 @@ export async function getPublicPostAnalytics(request,id){
   const owned=await sql`select id from public_posts where id=${id} and account_id=${account.id} limit 1`;
   if(!owned.length)return json({error:'Post not found.'},404);
   const daysValue=new URL(request.url).searchParams.get('days'),days=daysValue==='7'?7:daysValue==='30'?30:null;
-  const rows=await sql`select account_id,kind,context,event_day::text event_day from public_post_engagement where post_id=${id} and (${days}::int is null or event_day>=current_date-${Math.max(0,(days||1)-1)}::int) order by event_day,created_at`;
+  const rows=await sql`select account_id,kind,context,event_day::text event_day,duration_ms from public_post_engagement where post_id=${id} and (${days}::int is null or event_day>=current_date-${Math.max(0,(days||1)-1)}::int) order by event_day,created_at`;
   const clicks=new Map(),impressions=new Map(),reads=new Map(),shares=new Map();
   const eventKey=row=>`${row.account_id}|${row.context}|${row.event_day}`;
   for(const row of rows){const key=eventKey(row),event={viewer:row.account_id,context:row.context,date:row.event_day};if(row.kind==='click')clicks.set(key,event);if(row.kind==='impression')impressions.set(key,event);if(row.kind==='read')reads.set(key,event);if(row.kind==='share')shares.set(key,event);}
+  const dwellByViewerDay=new Map();
+  for(const row of rows.filter(event=>event.kind==='dwell')){const key=`${row.account_id}|${row.event_day}`;dwellByViewerDay.set(key,Math.max(dwellByViewerDay.get(key)||0,row.duration_ms||0));}
+  const dwellSamples=[...dwellByViewerDay.values()].filter(duration=>duration>=1000);
   const listing=context=>context==='feed'||context.startsWith('search:')||context.startsWith('boost:');
   const listedImpressions=[...impressions.values()].filter(event=>listing(event.context));
   const listedClicks=[...clicks.values()].filter(event=>listing(event.context));
@@ -31,5 +34,5 @@ export async function getPublicPostAnalytics(request,id){
     sql`select count(*)::int count from public_posts where quoted_post_id=${id} and publication_state='published'`
   ]);
   const impressionsCount=listedImpressions.length,clickCount=listedClicks.length;
-  return json({stats:{views:lifetimeViews[0]?.count||0,impressions:impressionsCount,opens:clicks.size,uniqueReaders:new Set([...clicks.values()].map(event=>event.viewer)).size,resultClicks:clickCount,rate:impressionsCount?clickCount/impressionsCount:null,reads:reads.size,likes:counts[0]?.likes||0,dislikes:counts[0]?.dislikes||0,saves:counts[0]?.saves||0,reposts:reposts[0]?.count||0,replies:replyCounts[0]?.replies||0,participants:replyCounts[0]?.participants||0,shares:new Set([...shares.values()].map(event=>event.viewer)).size,sources,queries:[...queryMap.values()].sort((a,b)=>b.clicks-a.clicks||b.impressions-a.impressions).slice(0,10),recent}});
+  return json({stats:{views:lifetimeViews[0]?.count||0,impressions:impressionsCount,opens:clicks.size,uniqueReaders:new Set([...clicks.values()].map(event=>event.viewer)).size,resultClicks:clickCount,rate:impressionsCount?clickCount/impressionsCount:null,reads:reads.size,avgDwellMs:dwellSamples.length?Math.round(dwellSamples.reduce((sum,duration)=>sum+duration,0)/dwellSamples.length):null,dwellSamples:dwellSamples.length,likes:counts[0]?.likes||0,dislikes:counts[0]?.dislikes||0,saves:counts[0]?.saves||0,reposts:reposts[0]?.count||0,replies:replyCounts[0]?.replies||0,participants:replyCounts[0]?.participants||0,shares:new Set([...shares.values()].map(event=>event.viewer)).size,sources,queries:[...queryMap.values()].sort((a,b)=>b.clicks-a.clicks||b.impressions-a.impressions).slice(0,10),recent}});
 }
