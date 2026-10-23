@@ -102,6 +102,20 @@ export async function handleAdminApi(request, url) {
     const rows=await sql`select p.id,p.account_id,a.username,left(p.body,600) body,p.quoted_post_id,p.created_at,p.published_at,count(pm.media_id)::int media_count from public_posts p join user_accounts a on a.id=p.account_id left join public_post_media pm on pm.post_id=p.id where p.publication_state='published' and (${q}='' or p.id::text=${q} or a.username ilike ${'%'+q+'%'} or p.body ilike ${'%'+q+'%'}) group by p.id,a.username order by p.published_at desc limit 100`;
     return json({posts:rows});
   }
+  if(path==='/api/admin/cleanup-inventory'&&request.method==='GET'){
+    await adminSession(request,['admin']);
+    const username=(url.searchParams.get('username')||'').trim().replace(/^@/,'').slice(0,64);
+    if(!username)return json({error:'A username is required.'},400);
+    const accounts=await sql`select id,username from user_accounts where lower(username)=lower(${username}) limit 1`;
+    if(!accounts.length)return json({error:'Account not found.'},404);
+    const accountId=accounts[0].id;
+    const [posts,orphaned,protectedRows]=await Promise.all([
+      sql`select p.id,p.publication_state,left(p.body,180) body,p.created_at,p.published_at,count(pm.media_id)::int media_count,coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'state',m.state,'contentType',m.content_type,'byteSize',m.byte_size) order by pm2.position) from public_post_media pm2 join media_assets m on m.id=pm2.media_id where pm2.post_id=p.id),'[]'::jsonb) media,exists(select 1 from moderation_cases c where c.restricted and c.status<>'resolved' and (c.target_kind='post' and c.target_id=p.id or c.media_id in(select media_id from public_post_media where post_id=p.id))) restricted_protection,coalesce((select jsonb_agg(jsonb_build_object('state',c.status,'outcome',c.outcome,'reasonCode',c.reason_code) order by c.created_at desc) from moderation_cases c where c.target_kind='post' and c.target_id=p.id),'[]'::jsonb) review from public_posts p left join public_post_media pm on pm.post_id=p.id where p.account_id=${accountId} and (p.publication_state in ('held','removed') or exists(select 1 from moderation_cases c where c.target_kind='post' and c.target_id=p.id and c.outcome='rejected') or exists(select 1 from public_post_media x join media_assets m on m.id=x.media_id where x.post_id=p.id and m.state in ('failed','rejected','held'))) group by p.id order by p.created_at desc limit 250`,
+      sql`select m.id,m.state,m.content_type,m.byte_size,m.created_at from media_assets m where m.account_id=${accountId} and m.state in ('failed','rejected') and not exists(select 1 from public_post_media pm where pm.media_id=m.id) and not exists(select 1 from moderation_cases c where c.media_id=m.id and c.restricted and c.status<>'resolved') order by m.created_at desc limit 500`,
+      sql`select count(distinct coalesce(c.target_id,c.media_id))::int count from moderation_cases c where c.account_id=${accountId} and c.restricted and c.status<>'resolved'`
+    ]);
+    return json({account:{username:accounts[0].username},posts,orphanedUploads:orphaned,protectedRestrictedCaseCount:protectedRows[0]?.count||0});
+  }
   const removePost=path.match(/^\/api\/admin\/posts\/([0-9a-f-]+)\/remove$/i);
   if(removePost&&request.method==='POST'){
     const actor=await adminSession(request,roleMap.queue);const input=await body(request);const reason=requiredText(input.reason,'Removal reason',2000);const postId=removePost[1];
