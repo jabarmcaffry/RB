@@ -25,6 +25,14 @@ export async function completePublicUpload(request){
   return json({uploadId:id,state:updated[0]?.state||'uploaded',publicationState:'held'});
 }
 
+export async function resumePublicUpload(request,id){
+  const account=await publicSession(request);if(!/^[0-9a-f-]{36}$/i.test(id))throw Object.assign(new Error('Invalid upload ID'),{status:400,code:'invalid_upload_id'});
+  const rows=await database()`select id,quarantine_key,content_type,state from media_assets where id=${id} and account_id=${account.id} limit 1`;
+  if(!rows.length)throw Object.assign(new Error('Upload not found'),{status:404,code:'upload_not_found'});
+  const asset=rows[0];if(asset.state!=='requested')return json({uploadId:id,state:asset.state});
+  return json({uploadId:id,state:asset.state,uploadUrl:await presignUpload(asset.quarantine_key,asset.content_type),requiredHeaders:{'content-type':asset.content_type},expiresIn:300});
+}
+
 export async function publicUploadStatus(request,id){
   const account=await publicSession(request);if(!/^[0-9a-f-]{36}$/i.test(id))throw Object.assign(new Error('Invalid upload ID'),{status:400,code:'invalid_upload_id'});
   const rows=await database()`select id,state,content_type from media_assets where id=${id} and account_id=${account.id} limit 1`;
