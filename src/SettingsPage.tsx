@@ -60,7 +60,6 @@ export function SettingsPage({data,section,storageError,onSection,onBack,onUpdat
     <header className="settings-topbar"><button className="settings-back" aria-label={selected?'Back to all settings':'Back'} title={selected?'Back to all settings':'Back'} onClick={navigateBack}><ArrowLeft size={18}/></button><h1>Settings</h1></header>
     <div className="settings-page-stack">
       <section className={`settings-home ${selected?'settings-home-covered':''}`}>
-        <p className="settings-home-intro">Manage your account, experience, privacy, and preferences.</p>
         <nav className="settings-categories" aria-label="Settings categories">{sections.map(([id,label,Icon,description])=><button className="settings-category" key={id} onClick={()=>onSection(id)}><span className="settings-category-icon"><Icon size={18}/></span><span><strong>{label}</strong><small>{description}</small></span><ChevronRight size={17}/></button>)}</nav>
         <p className="settings-save-note">Changes are saved automatically.</p>
       </section>
