@@ -1,5 +1,5 @@
 import {personalizedFeed,searchMultiplier,searchContext} from './ranking';
-import type { Data, Post, PostGroup } from './model';
+import type { Data, Post, PostGroup, Reply } from './model';
 
 const words = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 const terms = (text: string) => words(text);
@@ -47,6 +47,36 @@ export function searchPosts(data: Data, query: string, index = buildSearchIndex(
     const exactPhrase = tokens.length > 1 && doc.phrase.includes(phrase);
     return { post: doc.post, coverage: rank.matched, score: rank.score * (exactPhrase ? 1.3 : 1) * searchMultiplier(data,doc.post,tokens,searchContext(query)) };
   }).sort((a, b) => b.coverage - a.coverage || b.score - a.score || b.post.created - a.post.created || a.post.id.localeCompare(b.post.id)).map(result => result.post);
+}
+
+// Index conversations for retrieval, but return the original post for display.
+// Reply text never replaces the author's post or becomes a second post record.
+export function buildConversationIndex(data:Data) {
+  const blocked=new Set(data.current?data.blocks[data.current]||[]:[]);
+  const repliesByPost=new Map<string,Reply[]>();
+  for(const reply of data.replies){
+    if(blocked.has(reply.author))continue;
+    const replies=repliesByPost.get(reply.post)||[];
+    replies.push(reply);repliesByPost.set(reply.post,replies);
+  }
+  const documents=data.posts.map(post=>({...post,text:[post.text,(post.quotedReplyData||data.replies.find(reply=>reply.id===post.quotedReply))?.text||'',...(repliesByPost.get(post.id)||[]).map(reply=>reply.text)].join('\n\n')}));
+  return {index:buildSearchIndex(documents),posts:new Map(data.posts.map(post=>[post.id,post])),repliesByPost};
+}
+
+export function searchConversations(data:Data,query:string,conversation=buildConversationIndex(data)):Post[] {
+  return searchPosts(data,query,conversation.index).map(post=>conversation.posts.get(post.id)!);
+}
+
+export function matchingReply(data:Data,post:Post,query:string,conversation=buildConversationIndex(data)):Reply|undefined {
+  const tokens=[...new Set(terms(query))];
+  if(!tokens.length)return;
+  const coverage=(text:string)=>{const present=new Set(terms(text));return tokens.filter(token=>present.has(token)).length;};
+  const postTerms=new Set(terms(post.text));
+  const matches=(conversation.repliesByPost.get(post.id)||[]).map(reply=>{
+    const replyTerms=new Set(terms(reply.text));
+    return {reply,coverage:coverage(reply.text),additional:tokens.filter(token=>!postTerms.has(token)&&replyTerms.has(token)).length};
+  }).filter(match=>match.additional>0).sort((a,b)=>b.additional-a.additional||b.coverage-a.coverage||a.reply.created-b.reply.created||a.reply.id.localeCompare(b.reply.id));
+  return matches[0]?.reply;
 }
 
 type SurprisePrompt={text:string;authors:Set<string>;posts:Post[];postIds:Set<string>};

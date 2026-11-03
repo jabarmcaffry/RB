@@ -1,5 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Maximize2,Minimize2,Pause,Play,Repeat,Volume2,VolumeX} from 'lucide-react';
+import {isLocalMode} from './app-mode';
+import {readLocalMedia,removeLocalMedia,saveLocalMedia} from './local-media';
 
 export type Attachment={id:string;name:string;kind:'image'|'video';posterUrl?:string|null};
 type MediaItem={attachment?:Attachment;file?:File};
@@ -20,8 +22,8 @@ export async function purgeLegacyMedia():Promise<void>{
     request.onsuccess=()=>resolve();request.onerror=()=>resolve();request.onblocked=()=>resolve();
   });
 }
-export async function saveMedia(_file:File):Promise<Attachment>{throw new Error('Media uploads require the server safety and storage workflow.');}
-export async function removeMedia(_id?:string):Promise<void>{}
+export async function saveMedia(file:File):Promise<Attachment>{if(isLocalMode())return saveLocalMedia(file);throw new Error('Media uploads require the server safety and storage workflow.');}
+export async function removeMedia(id?:string):Promise<void>{if(isLocalMode()&&id?.startsWith('local-'))await removeLocalMedia(id);}
 export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSaver=false,autoplay=false}:{dataSaver?:boolean;autoplay?:boolean;attachment?:Attachment;file?:File;blob?:Blob;ready?:boolean;preview?:boolean}){
   const [url,setUrl]=useState(''),[unavailable,setUnavailable]=useState(false),[playing,setPlaying]=useState(false),[hasPlayed,setHasPlayed]=useState(false),[muted,setMuted]=useState(true),[loopVideo,setLoopVideo]=useState(true),[controlsVisible,setControlsVisible]=useState(true),[playbackRate,setPlaybackRate]=useState(1),[fullscreen,setFullscreen]=useState(false),[currentTime,setCurrentTime]=useState(0),[duration,setDuration]=useState(0);
   const videoRef=useRef<HTMLVideoElement>(null),canvasRef=useRef<HTMLCanvasElement>(null),surfaceRef=useRef<HTMLSpanElement>(null),autoStarted=useRef(false),hideControlsTimer=useRef<number|undefined>(undefined),holdTimer=useRef<number|undefined>(undefined),holdTriggered=useRef(false);
@@ -30,8 +32,9 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
     setUrl('');setUnavailable(false);setPlaying(false);setHasPlayed(false);setLoopVideo(true);setControlsVisible(true);setPlaybackRate(1);setFullscreen(false);setCurrentTime(0);setDuration(0);
     const load=async()=>{
       try{
-        const source=file||blob;
-        if(!source&&attachment){if(!ready)return;setUrl(`/api/media/${encodeURIComponent(attachment.id)}`);return;}
+        const local=isLocalMode();
+        const source=file||blob||(local&&attachment?await readLocalMedia(attachment.id):undefined);
+        if(!source&&attachment&&!local){if(!ready)return;setUrl(`/api/media/${encodeURIComponent(attachment.id)}`);return;}
         if(!source){setUnavailable(true);return;}
         if(cancelled)return;
         objectUrl=URL.createObjectURL(source);setUrl(objectUrl);
@@ -107,7 +110,7 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
     return()=>{stopped=true;video.removeEventListener('loadeddata',draw);video.removeEventListener('play',draw);video.removeEventListener('pause',draw);video.removeEventListener('seeked',draw);cancelAnimationFrame(animationFrame);if(videoFrame!==undefined)frameVideo.cancelVideoFrameCallback?.(videoFrame);};
   },[url,kind]);
   if(unavailable)return <span className="media-unavailable">Attachment unavailable in this browser.</span>;
-  const posterUrl=attachment?.posterUrl||(kind==='video'&&attachment?.id?`/api/media/${encodeURIComponent(attachment.id)}/thumbnail`:undefined);
+  const posterUrl=isLocalMode()?undefined:attachment?.posterUrl||(kind==='video'&&attachment?.id?`/api/media/${encodeURIComponent(attachment.id)}/thumbnail`:undefined);
   if(!url)return <span className={`post-media${kind==='video'?' has-video':''}`}>{kind==='video'&&posterUrl?<span className="video-poster-frame" aria-hidden="true"><img className="video-poster" src={posterUrl} alt="" decoding="async"/></span>:<span className="media-loading" aria-hidden="true"/>}</span>;
   const formatTime=(value:number)=>`${Math.floor(value/60)}:${Math.floor(value%60).toString().padStart(2,'0')}`;
   const togglePlayback=()=>{const video=videoRef.current;if(!video)return;if(video.paused)void video.play().catch(()=>setPlaying(false));else video.pause();};

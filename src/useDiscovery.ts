@@ -1,0 +1,46 @@
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {appFetch,isPublicServer} from './app-mode';
+
+type PageState={key:string;ids:string[];nextCursor:string|null;loading:boolean;error:string};
+
+export function useDiscovery({page,query,viewer,onContent}:{page:string;query:string;viewer:string|null;onContent:(payload:unknown)=>void}) {
+  const enabled=isPublicServer()&&(page==='for-you'||page==='following'||page==='search'&&!query.startsWith('@'));
+  const key=JSON.stringify([page,page==='search'?query:'',viewer]);
+  const [state,setState]=useState<PageState>({key:'',ids:[],nextCursor:null,loading:false,error:''});
+  const onContentRef=useRef(onContent);onContentRef.current=onContent;
+  const requestRef=useRef<{key:string;controller:AbortController;loading:boolean}|null>(null);
+
+  const request=useCallback(async(cursor:string|null)=>{
+    if(!enabled)return;
+    const previous=requestRef.current;
+    if(previous?.key===key&&previous.loading)return;
+    previous?.controller.abort();
+    const active={key,controller:new AbortController(),loading:true};requestRef.current=active;
+    setState(current=>({key,ids:cursor&&current.key===key?current.ids:[],nextCursor:cursor,loading:true,error:''}));
+    try{
+      const params=new URLSearchParams({limit:page==='search'?'30':'100'});
+      if(page==='search')params.set('q',query);
+      if(page==='following')params.set('feed','following');
+      if(cursor)params.set('cursor',cursor);
+      const response=await appFetch(`/api/posts?${params}`,{credentials:'same-origin',signal:active.controller.signal});
+      const payload=await response.json();
+      if(!response.ok)throw new Error(payload.error||'Could not load posts.');
+      if(requestRef.current!==active||active.controller.signal.aborted)return;
+      onContentRef.current(payload);
+      setState(current=>({key,ids:[...new Set([...(cursor&&current.key===key?current.ids:[]),...(payload.posts||[]).map((post:{id:string})=>post.id)])],nextCursor:payload.nextCursor||null,loading:false,error:''}));
+    }catch(error){
+      if(active.controller.signal.aborted||requestRef.current!==active)return;
+      setState(current=>({...current,key,loading:false,error:error instanceof Error?error.message:'Could not load posts.'}));
+    }finally{active.loading=false;}
+  },[enabled,key,page,query]);
+
+  useEffect(()=>{
+    if(!enabled){requestRef.current?.controller.abort();requestRef.current=null;return;}
+    void request(null);
+    return()=>{requestRef.current?.controller.abort();requestRef.current=null;};
+  },[enabled,key,request]);
+
+  const current=state.key===key?state:{key,ids:[],nextCursor:null,loading:enabled,error:''};
+  return {ids:enabled?current.ids:null,loading:enabled&&current.loading,error:enabled?current.error:'',hasMore:enabled&&!!current.nextCursor,
+    loadMore:()=>void request(current.nextCursor),retry:()=>void request(current.ids.length?current.nextCursor:null)};
+}

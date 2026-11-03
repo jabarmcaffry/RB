@@ -6,7 +6,7 @@ This is internal post discovery, not website SEO, a Google replica, or a factual
 
 ## Search
 
-Candidates must match a meaningful query word in the post body. Query coverage sorts first; among equal coverage, BM25 gives distinctive words more weight, saturates repetition, and normalizes document length. Exact multiword phrases get a 30% relevance boost. Existing search snippets and full posts stay unchanged.
+Candidates can match a query word in post text or published, visible reply text. The server retrieves authorized full-corpus candidates with PostgreSQL full-text search and cursor pagination; the client applies coverage and relevance refinements to loaded pages. Matching replies are shown with author attribution and links into their conversation. Query coverage sorts first; among equal coverage, BM25 gives distinctive words more weight, saturates repetition, and normalizes document length. Exact multiword phrases get a 30% relevance boost. Existing search snippets and full posts stay unchanged.
 
 Multiply that relevance score by these bounded adjustments:
 
@@ -37,7 +37,7 @@ Store at most 5,000 engagement events from the last 90 days. Existing daily view
 
 ## For You
 
-The Following tab is merged into For You; old Following links and default preferences resolve to For You. Search stays the initial guest entry point.
+For You includes Recommended and Following filters. Following is chronological and restricted to followed authors, and the filter is remembered per account. `/following` is a distinct route. Search stays the initial guest entry point. Following traffic uses a separate analytics context and does not train recommendation-feed CTR.
 
 Start from unblocked posts, including independent reposts. Infer interests from shared body vocabulary in liked, saved, reposted, successfully shared and meaningfully read posts. The ranking also uses aggregated topic activity from accounts with overlapping positive interests to help rank related posts for people with sparse histories. This is an internal ranking signal; the interface does not identify or list those accounts. Mutually blocked accounts and private accounts the reader does not follow are excluded, as are accounts that have disabled feed personalization. Dislikes lower the disliked post, but do not infer that its whole topic is unwanted. Reading/share interest uses at most one latest signal of each kind per post and decays with a 30-day half-life. Interest similarity uses normalized IDF-weighted word vectors and cosine similarity so common vocabulary and long posts do not dominate. Quoted original text can inform repost interests unless its author is blocked.
 
@@ -52,3 +52,6 @@ New users get freshness/engagement plus author diversity; zero-history posts are
 Profiles, votes, posts, replies, follows, reposts, and creator analytics use the server APIs. Feed activity is validated and deduplicated in Neon. Feed ordering and personal-interest calculations still run in the client using server-supplied content, the signed-in viewer's own preferences and activity, and eligible aggregated topic activity. These signals are useful for discovery, but they are not reliability or safety signals, and per-account limits cannot eliminate coordinated manipulation.
 
 Evaluate relevance judgments, query success, position-adjusted CTR, useful reading, saves, author diversity and discovery coverage together. Popular engagement is not factual reliability; do not optimize solely for clicks, time spent, or agreement. Tune coefficients using real examples and controlled experiments rather than treating this first formula as final.
+
+
+See [the November 2 discovery update](discovery.md) for full-corpus retrieval, page merging, live aggregate ranking inputs, media enablement, and current implementation limits.

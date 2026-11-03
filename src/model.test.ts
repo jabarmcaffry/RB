@@ -238,10 +238,19 @@ test('every default tab uses root while explicit tab URLs remain available',()=>
       assert.equal(routeHref(d,{page:tab,value:''}),tab===selected?'/':paths[tab]);
       assert.equal(at(paths[tab]).page,tab);
     }
-    assert.equal(at('/following').page,'for-you');
-    assert.equal(routeHref(d,{page:'following',value:''}),routeHref(d,{page:'for-you',value:''}));
+    assert.equal(at('/following').page,'following');
+    assert.equal(routeHref(d,{page:'following',value:''}),'/following');
     assert.deepEqual(at('/search','?q=orbital%20gardening'),{page:'search',value:'orbital gardening'});
   }
+});
+
+test('the Following filter is remembered per account when the feed is the default page',()=>{
+  const data=structuredClone(seed);data.current='maya';data.preferences={maya:'for-you',alex:'for-you'};
+  data.settings={maya:{followingFeed:true},alex:{followingFeed:false}};
+  assert.equal(readRoute(data,{pathname:'/',search:'',hash:''}).page,'following');
+  assert.equal(routeHref(data,{page:'following',value:''}),'/');
+  data.current='alex';
+  assert.equal(readRoute(data,{pathname:'/',search:'',hash:''}).page,'for-you');
 });
 
 

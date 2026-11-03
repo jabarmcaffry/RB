@@ -8,6 +8,37 @@
 .search-results-heading h1{font-size:22px;font-weight:400;letter-spacing:-.4px}
 .search-results-heading{margin:10px 0 14px}
 .search-result-count{margin:0!important;color:var(--muted);font-size:11px;font-weight:500}
+.feed-view-controls{display:flex;gap:6px;padding:18px 0 4px}
+.feed-view-controls button{min-height:36px;padding:8px 14px;border:1px solid var(--border);border-radius:20px;background:var(--paper);color:var(--muted);font-size:12px}
+.feed-view-controls button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.feed-view-description{margin:8px 0 18px;color:var(--muted);font-size:12px;line-height:1.5}
+.search-reply-match{display:block;width:100%;margin-top:16px;padding:14px;text-align:left;border:1px solid var(--border);border-radius:10px;background:var(--soft);color:var(--ink)}
+.search-reply-label,.search-reply-open{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:11px}
+.search-reply-excerpt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;line-height:1.7;margin:9px 0;font-size:13px}
+.search-reply-match:hover{border-color:var(--ink)}
+.reply-preview-card{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;min-width:0;text-align:left}
+.reply-preview-card.search-reply-match{display:grid;cursor:default}
+.reply-preview-avatar{display:block;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:transparent}
+.reply-preview-avatar .avatar{margin:0}
+.reply-preview-main{min-width:0}
+.reply-preview-byline{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 9px;min-height:28px}
+.reply-preview-person{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:4px 6px;padding:0;border:0;background:transparent;color:var(--ink);text-align:left;min-width:0}
+.reply-preview-person strong{font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.reply-preview-person span,.reply-preview-byline time{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.reply-preview-person:hover strong{text-decoration:underline;text-underline-offset:3px}
+.reply-preview-label{display:block;margin:0 0 5px;font-size:10px;color:var(--muted)}
+.reply-preview-content{display:block;width:100%;padding:0;border:0;background:transparent;color:var(--ink);font-size:13px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left}
+.reply-preview-content>span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.reply-preview-open{display:inline-flex;align-items:center;gap:6px;margin-top:8px;min-height:28px;font-size:11px}
+.post-reply-preview{padding:0 14px 12px}
+.reply-author-avatar{flex-shrink:0;display:block;padding:0;border:0;border-radius:50%;background:transparent}
+.reply-author-profile{padding:0;border:0;background:transparent;text-align:left;min-width:0}
+.reply-author-profile:hover strong{text-decoration:underline;text-underline-offset:3px}
+.replies-sheet-body .reply-header{flex-wrap:wrap;row-gap:4px}
+.replies-sheet-body .reply-header .reply-author-profile .repost-person{display:flex;flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:4px 6px}
+.replies-sheet-body .reply-header .reply-author-profile .repost-person>span{display:inline;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.discovery-controls{display:grid;justify-items:center;gap:12px;padding:24px 0;color:var(--muted);font-size:13px;text-align:center}
+.discovery-controls:empty{display:none}
 .settings-row select{min-width:140px;max-width:48%;padding:9px 30px 9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--paper);color:var(--ink)}
 
 .feed-app .header{flex-wrap:wrap;height:auto;min-height:80px;padding-top:20px;padding-bottom:20px;row-gap:16px}
@@ -593,3 +624,10 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 .avatar[data-avatar-size="large"]{width:76px;height:76px;font-size:23px;border-radius:50%}
 @media(max-width:600px){.avatar[data-avatar-size="large"]{width:64px;height:64px;font-size:19px}}
 .footer{flex:0 0 auto;min-height:77px;margin-top:auto}
+
+.reply-preview-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;margin-top:8px}
+.reply-preview-actions .reply-preview-open{margin-top:0}
+.reply-repost{display:inline-flex;align-items:center;gap:5px;min-height:28px;font-size:11px}
+.reply-repost.active{color:var(--ink);font-weight:600}
+.quoted-reply .reply-preview-card{padding:0}
+.reply-actions{flex-wrap:wrap}

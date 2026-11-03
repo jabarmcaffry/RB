@@ -9,12 +9,12 @@ export function postAnalytics(data:Data,post:Post,days:number|null=30,now=Date.n
  const dwellByViewerDay=new Map<string,number>();
  for(const event of events.filter(e=>e.kind==='dwell'&&Number.isFinite(e.durationMs))){const visit=JSON.stringify([event.viewer,Math.floor(event.at/86400000)]);dwellByViewerDay.set(visit,Math.max(dwellByViewerDay.get(visit)||0,event.durationMs||0));}
  const dwellSamples=[...dwellByViewerDay.values()].filter(duration=>duration>=1000);
- const listing=(context:string)=>context==='feed'||context.startsWith('search:')||context.startsWith('boost:');
+ const listing=(context:string)=>context==='feed'||context==='following'||context.startsWith('search:')||context.startsWith('boost:');
  const impressions=[...exposures.values()].filter(e=>listing(e.context));
  const resultClicks=[...clicks.values()].filter(e=>listing(e.context));
  const rate=impressions.length?resultClicks.length/impressions.length:null;
- const sources=['Search','For You','Direct','Boost preview'].map(label=>{
-  const matches=(context:string)=>label==='Search'?context.startsWith('search:'):label==='For You'?context==='feed':label==='Direct'?context==='direct':context.startsWith('boost:');
+ const sources=['Search','For You','Following','Direct','Boost preview'].map(label=>{
+  const matches=(context:string)=>label==='Search'?context.startsWith('search:'):label==='For You'?context==='feed':label==='Following'?context==='following':label==='Direct'?context==='direct':context.startsWith('boost:');
   const sourceImpressions=impressions.filter(e=>matches(e.context)),sourceClicks=[...clicks.values()].filter(e=>matches(e.context)),sourceReads=[...reads.values()].filter(e=>matches(e.context));
   return {label,impressions:sourceImpressions.length,opens:sourceClicks.length,uniqueReaders:new Set(sourceClicks.map(e=>e.viewer)).size,reads:sourceReads.length,rate:sourceImpressions.length?sourceClicks.length/sourceImpressions.length:null};
  });

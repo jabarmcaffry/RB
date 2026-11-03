@@ -18,10 +18,10 @@ export async function getPublicPostAnalytics(request,id){
   const dwellByViewerDay=new Map();
   for(const row of rows.filter(event=>event.kind==='dwell')){const key=`${row.account_id}|${row.event_day}`;dwellByViewerDay.set(key,Math.max(dwellByViewerDay.get(key)||0,row.duration_ms||0));}
   const dwellSamples=[...dwellByViewerDay.values()].filter(duration=>duration>=1000);
-  const listing=context=>context==='feed'||context.startsWith('search:')||context.startsWith('boost:');
+  const listing=context=>context==='feed'||context==='following'||context.startsWith('search:')||context.startsWith('boost:');
   const listedImpressions=[...impressions.values()].filter(event=>listing(event.context));
   const listedClicks=[...clicks.values()].filter(event=>listing(event.context));
-  const sourceDefinitions=[['Search',context=>context.startsWith('search:')],['For You',context=>context==='feed'],['Direct',context=>context==='direct'],['Boost preview',context=>context.startsWith('boost:')]];
+  const sourceDefinitions=[['Search',context=>context.startsWith('search:')],['For You',context=>context==='feed'],['Following',context=>context==='following'],['Direct',context=>context==='direct'],['Boost preview',context=>context.startsWith('boost:')]];
   const sources=sourceDefinitions.map(([label,matches])=>{const shown=listedImpressions.filter(event=>matches(event.context)),opened=listedClicks.filter(event=>matches(event.context)),read=rows.filter(event=>event.kind==='read'&&matches(event.context));return {label,impressions:shown.length,opens:opened.length,uniqueReaders:new Set(opened.map(event=>event.viewer)).size,reads:read.length,rate:shown.length?opened.length/shown.length:null};});
   const queryMap=new Map();
   for(const event of listedImpressions){const query=event.context.startsWith('search:')?event.context.slice(7):event.context.includes(':search:')?event.context.slice(event.context.indexOf(':search:')+8):null;if(query){const item=queryMap.get(query)||{query,impressions:0,clicks:0};item.impressions++;queryMap.set(query,item);}}

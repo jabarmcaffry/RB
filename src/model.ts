@@ -5,7 +5,7 @@ import {validEngagement, type Engagement} from './ranking';
 export type Person = { id: string; name: string; username: string; bio: string; color: string; sample?: boolean; followers?:number; followingCount?:number; postCount?:number };
 export type PostBlock = { type: 'text'; text: string } | { type: 'media'; attachment: Attachment };
 export type PostGroup = { type: 'text'; text: string } | { type: 'media'; attachments: Attachment[] };
-export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; serverBacked?: boolean; serverLikeCount?:number; serverLiked?:boolean; serverRepostCount?:number; serverRepostedByViewer?:boolean; serverRepostId?:string; quotedPost?: string; audience?:'everyone'|'followers'; views?: number; viewDays?: Record<string,string>; attachment?: Attachment; attachments?: Attachment[]; blocks?: PostBlock[] };
+export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; serverBacked?: boolean; serverLikeCount?:number; serverRankingLikeCount?:number; serverFollowedEndorsed?:boolean; serverLiked?:boolean; serverRepostCount?:number; serverRepostedByViewer?:boolean; serverRepostId?:string; quotedPost?: string; quotedReply?:string; quotedReplyData?:Reply; audience?:'everyone'|'followers'; views?: number; viewDays?: Record<string,string>; attachment?: Attachment; attachments?: Attachment[]; blocks?: PostBlock[] };
 export const attachmentsOf=(post:Pick<Post,'attachment'|'attachments'>):Attachment[]=>post.attachments?.length?post.attachments:post.attachment?[post.attachment]:[];
 export type DraftBlock={id:string;type:'text';text:string;keep?:boolean}|{id:string;type:'media';file:File;uploadId?:string};
 export const PREVIEW_LINES=6;
@@ -51,7 +51,7 @@ export function normalizeDraft(blocks:DraftBlock[]):DraftBlock[]{
 export function blocksSummary(blocks: PostBlock[]): { text: string; attachments: Attachment[] } {
   return {text:blocks.flatMap(block=>block.type==='text'&&block.text.trim()?[block.text.trim()]:[]).join('\n'),attachments:blocks.flatMap(block=>block.type==='media'?[block.attachment]:[])};
 }
-export type Reply = { id: string; post: string; author: string; text: string; created: number; parent?: string; edited?: boolean; serverBacked?:boolean; serverLikeCount?:number; serverLiked?:boolean };
+export type Reply = { id: string; post: string; author: string; text: string; created: number; parent?: string; edited?: boolean; serverBacked?:boolean; serverLikeCount?:number; serverLiked?:boolean; serverRepostCount?:number; serverRepostedByViewer?:boolean; serverRepostId?:string };
 export type FollowRequest={requester:string;recipient:string;created:number};
 export type Notice = { id: string; user: string; actor: string; post: string; text: string; read: boolean; created: number;kind?:'reply'|'post'|'like'|'mention'|'repost'|'follow'|'followRequest' };
 export type Report = { id: string; user: string; target: string; reason: string; created: number };
@@ -123,7 +123,7 @@ export const seed: Data = {
 };
 export const excerptOf = (post: Post) => {
   const text=post.text.replace(/\s+/g,' ').trim();
-  return text.length>100?text.slice(0,100)+'…':text||(post.quotedPost?'Repost':'Post');
+  return text.length>100?text.slice(0,100)+'…':text||((post.quotedPost||post.quotedReply)?'Repost':'Post');
 };
 export { searchPosts } from './search';
 export function toggle(map: Record<string,string[]>, key: string, value: string) {
@@ -204,6 +204,16 @@ export function toggleRepost(data: Data, postId: string, created = Date.now(), c
   const text=comment?.trim()||'';
   return {...data,posts:[{id,author:user,text,topic:'',created,quotedPost:postId,audience:getSettings(data,user).postAudience},...data.posts],reposts:[...(data.reposts||[]),{id,user,post:postId,created,...(text?{comment:text}:{})}]};
 }
+export function toggleReplyRepost(data:Data,replyId:string,created=Date.now(),comment='',id:string=uid()):Data{
+  const user=data.current;
+  if(!user)return data;
+  const existing=data.posts.find(post=>post.author===user&&post.quotedReply===replyId);
+  if(existing)return removePost(data,existing.id);
+  const reply=data.replies.find(reply=>reply.id===replyId),parent=data.posts.find(post=>post.id===reply?.post);
+  if(!reply||!parent||parent.audience==='followers'||getSettings(data,parent.author).privateAccount||getSettings(data,reply.author).privateAccount)return data;
+  if([reply.author,parent.author].some(author=>(data.blocks[user]||[]).includes(author)||(data.blocks[author]||[]).includes(user)))return data;
+  return {...data,posts:[{id,author:user,text:comment.trim(),topic:'',created,quotedReply:replyId,audience:getSettings(data,user).postAudience},...data.posts]};
+}
 export function requestFollow(data:Data,requester:string,recipient:string,created=Date.now()):Data{
   if(requester===recipient||!data.people.some(person=>person.id===requester)||!data.people.some(person=>person.id===recipient)||
     (data.blocks[requester]||[]).includes(recipient)||(data.blocks[recipient]||[]).includes(requester)||
@@ -240,8 +250,8 @@ export function feedEntries(data: Data, following = false) {
     .map(post=>({post,created:post.created}))
     .sort((a,b)=>b.created-a.created||a.post.id.localeCompare(b.post.id));
 }
-export function loadData(): {data: Data; warning?: string} {
-  try { const saved=localStorage.getItem(STORAGE_KEY); if(!saved)return {data:structuredClone(seed)};
+export function loadData(storageKey = STORAGE_KEY): {data: Data; warning?: string} {
+  try { const saved=localStorage.getItem(storageKey); if(!saved)return {data:structuredClone(seed)};
     const d=JSON.parse(saved) as Data;
     const strings=(v:unknown): v is string[] => Array.isArray(v)&&v.every(x=>typeof x==='string');
     const map=(v:unknown)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.values(v).every(strings);
@@ -249,7 +259,7 @@ export function loadData(): {data: Data; warning?: string} {
     const validAttachments=(value:unknown):value is Attachment[]=>Array.isArray(value)&&value.length>0&&value.length<=8&&value.every(validAttachment);
     const validPreferences=(v:unknown)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.values(v).every(tab=>tab==='for-you'||tab==='home'||tab==='following');
     if(d.reposts!==undefined&&(!Array.isArray(d.reposts)||!d.reposts.every(r=>r&&(r.id===undefined||typeof r.id==='string')&&typeof r.user==='string'&&typeof r.post==='string'&&Number.isFinite(r.created)&&(r.comment===undefined||typeof r.comment==='string'))))throw new Error('Invalid reposts');
-    if(d.version!==1||!Array.isArray(d.people)||!d.people.every(p=>typeof p.id==='string'&&typeof p.name==='string'&&typeof p.username==='string'&&typeof p.bio==='string')||!Array.isArray(d.posts)||!d.posts.every(p=>typeof p.id==='string'&&typeof p.author==='string'&&typeof p.text==='string'&&typeof p.topic==='string'&&Number.isFinite(p.created)&&(p.quotedPost===undefined||typeof p.quotedPost==='string')&&(p.audience===undefined||p.audience==='everyone'||p.audience==='followers')&&(p.attachment===undefined||validAttachment(p.attachment))&&(p.attachments===undefined||validAttachments(p.attachments))&&(p.views===undefined||(Number.isSafeInteger(p.views)&&p.views>=0))&&(p.viewDays===undefined||(p.viewDays!==null&&typeof p.viewDays==='object'&&!Array.isArray(p.viewDays)&&Object.values(p.viewDays).every(day=>typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)))))||!Array.isArray(d.replies)||!d.replies.every(r=>typeof r.id==='string'&&typeof r.post==='string'&&typeof r.author==='string'&&typeof r.text==='string'&&Number.isFinite(r.created)&&(r.parent===undefined||typeof r.parent==='string'))||![d.likes,d.saves,d.follows,d.blocks].every(map)||!Array.isArray(d.notices)||!d.notices.every(n=>typeof n.id==='string'&&typeof n.user==='string'&&typeof n.text==='string'&&typeof n.post==='string'&&(n.kind===undefined||['reply','post','like','mention','repost','follow','followRequest'].includes(n.kind)))||!Array.isArray(d.reports)||(d.followRequests!==undefined&&(!Array.isArray(d.followRequests)||!d.followRequests.every(request=>typeof request.requester==='string'&&typeof request.recipient==='string'&&Number.isFinite(request.created))))||(d.preferences!==undefined&&!validPreferences(d.preferences))) throw new Error('Invalid data');
+    if(d.version!==1||!Array.isArray(d.people)||!d.people.every(p=>typeof p.id==='string'&&typeof p.name==='string'&&typeof p.username==='string'&&typeof p.bio==='string')||!Array.isArray(d.posts)||!d.posts.every(p=>typeof p.id==='string'&&typeof p.author==='string'&&typeof p.text==='string'&&typeof p.topic==='string'&&Number.isFinite(p.created)&&(p.quotedPost===undefined||typeof p.quotedPost==='string')&&(p.quotedReply===undefined||typeof p.quotedReply==='string')&&!(p.quotedPost&&p.quotedReply)&&(p.audience===undefined||p.audience==='everyone'||p.audience==='followers')&&(p.attachment===undefined||validAttachment(p.attachment))&&(p.attachments===undefined||validAttachments(p.attachments))&&(p.views===undefined||(Number.isSafeInteger(p.views)&&p.views>=0))&&(p.viewDays===undefined||(p.viewDays!==null&&typeof p.viewDays==='object'&&!Array.isArray(p.viewDays)&&Object.values(p.viewDays).every(day=>typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)))))||!Array.isArray(d.replies)||!d.replies.every(r=>typeof r.id==='string'&&typeof r.post==='string'&&typeof r.author==='string'&&typeof r.text==='string'&&Number.isFinite(r.created)&&(r.parent===undefined||typeof r.parent==='string'))||![d.likes,d.saves,d.follows,d.blocks].every(map)||!Array.isArray(d.notices)||!d.notices.every(n=>typeof n.id==='string'&&typeof n.user==='string'&&typeof n.text==='string'&&typeof n.post==='string'&&(n.kind===undefined||['reply','post','like','mention','repost','follow','followRequest'].includes(n.kind)))||!Array.isArray(d.reports)||(d.followRequests!==undefined&&(!Array.isArray(d.followRequests)||!d.followRequests.every(request=>typeof request.requester==='string'&&typeof request.recipient==='string'&&Number.isFinite(request.created))))||(d.preferences!==undefined&&!validPreferences(d.preferences))) throw new Error('Invalid data');
     if(d.boosts!==undefined&&!validBoosts(d.boosts))throw new Error('Invalid boost previews');
     if(d.settings!==undefined&&!validSettings(d.settings))throw new Error('Invalid settings');
     if(d.dislikes!==undefined&&!map(d.dislikes))throw new Error('Invalid dislikes');

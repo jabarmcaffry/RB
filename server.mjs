@@ -19,6 +19,7 @@ import { handlePublicState } from './server/public-state.mjs';
 import { handlePublicNotifications } from './server/public-notifications.mjs';
 import { getPublicPostAnalytics } from './server/public-analytics.mjs';
 import { handlePublicAccount } from './server/public-account.mjs';
+import {publicUploadPause} from './server/media-policy.mjs';
 
 
 // Apply versioned schema changes before accepting requests. This also supports
@@ -70,7 +71,9 @@ const server = createServer(async (request, response) => {
   if (requestUrl.pathname.startsWith('/api/')) {
     try {
       let result;
-      if (requestUrl.pathname === '/api/health' && request.method === 'GET') result = Response.json({ ok:true });
+      const pausedUpload=isPublic?publicUploadPause(requestUrl.pathname,request.method):null;
+      if (pausedUpload) result=pausedUpload;
+      else if (requestUrl.pathname === '/api/health' && request.method === 'GET') result = Response.json({ ok:true });
       else if (isPublic&&requestUrl.pathname==='/api/email/inbound') result=await handleInboundEmail(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,1_000_000),duplex:'half'}));
       else if (isPublic&&requestUrl.pathname.startsWith('/api/auth/')) result=await handlePublicAuth(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/account/state') result=await handlePublicState(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,1_000_000),duplex:'half'}));

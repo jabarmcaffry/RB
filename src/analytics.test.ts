@@ -48,3 +48,13 @@ test('boost analytics include only the selected campaign and its result contexts
  assert.equal(stats.impressions,1);
  assert.equal(stats.opens,1);
 });
+
+test('Following traffic is counted and remains separate from recommendations',()=>{
+ const data=structuredClone(seed),post=data.posts[0],now=Date.now();
+ data.engagement=['impression','click','read'].map((kind,index)=>({post:post.id,viewer:'person:reader',context:'following',kind:kind as 'impression'|'click'|'read',at:now-100+index,position:0}));
+ const stats=postAnalytics(data,post,30,now);
+ assert.equal(stats.impressions,1);
+ assert.equal(stats.resultClicks,1);
+ assert.equal(stats.sources.find(source=>source.label==='Following')?.reads,1);
+ assert.equal(stats.sources.find(source=>source.label==='For You')?.opens,0);
+});

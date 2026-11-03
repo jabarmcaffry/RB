@@ -34,7 +34,7 @@ export function votePost(data:Data,id:string,user:string,direction:'like'|'disli
 }
 // Length-adaptive interest proxy, not a claim that someone understood the post.
 export function readingThresholdMs(post:Post,quoted?:Post):number{
-  const wordCount=normalizedWords(post.text+' '+(quoted?.text||'')).length;
+  const wordCount=normalizedWords(post.text+' '+(quoted?.text||post.quotedReplyData?.text||'')).length;
   const media=post.attachment||quoted?.attachment;
   return Math.round(Math.min(45,Math.max(media?15:8,6+wordCount/9))*1000);
 }
@@ -89,7 +89,7 @@ export function interactionSignal(data:Data,id:string,context:string,now=Date.no
   return Math.max(-1,Math.min(1,.7*ctrLift+.3*readLift));
 }
 export function postSignals(data:Data,post:Post,context:string,now=Date.now()){
-  const positives=new Set((data.likes[post.id]||[]).filter(user=>user!==post.author)).size;
+  const positives=post.serverBacked&&post.serverRankingLikeCount!==undefined?Math.max(0,post.serverRankingLikeCount):new Set((data.likes[post.id]||[]).filter(user=>user!==post.author)).size;
   const negatives=new Set((data.dislikes?.[post.id]||[]).filter(user=>user!==post.author)).size;
   const votes=(positives-negatives)/(positives+negatives+8);
   // One person's save + share + repost is one supporter, not three people.
@@ -126,7 +126,7 @@ export function personalizedFeed(data:Data,now=Date.now()):Post[]{
   const blocked=new Set(user?data.blocks[user]||[]:[]),followed=new Set((user?data.follows[user]||[]:[]).filter(id=>!blocked.has(id)));
   const posts=data.posts.filter(p=>!blocked.has(p.author));
   const interests=new Map<string,number>();
-  const textOf=(p:Post)=>p.text+' '+(data.posts.find(q=>q.id===p.quotedPost&&!blocked.has(q.author))?.text||'');
+  const textOf=(p:Post)=>p.text+' '+(data.posts.find(q=>q.id===p.quotedPost&&!blocked.has(q.author))?.text||'')+' '+((data.replies.find(r=>r.id===p.quotedReply&&!blocked.has(r.author))||p.quotedReplyData)?.text||'');
   const tokenSets=new Map(posts.map(p=>[p.id,new Set(topicWords(textOf(p)))]));
   const frequencies=new Map<string,number>();
   for(const tokens of tokenSets.values())for(const t of tokens)frequencies.set(t,(frequencies.get(t)||0)+1);
@@ -234,7 +234,7 @@ export function personalizedFeed(data:Data,now=Date.now()):Post[]{
     const sharedAffinity=preferences.personalizeInterests?Math.min(1,[...vectors.get(post.id)!].reduce((sum,[t,v])=>sum+v*(collaborativeInterests.get(t)||0),0)):0;
     const affinity=collaborativeInterests.size?directAffinity*.7+sharedAffinity*.3:directAffinity;
     const connected=user&&followed.has(post.author)&&data.follows[post.author]?.includes(user);
-    const friendEndorsement=[...followed].some(friend=>friend!==post.author&&(data.likes[post.id]?.includes(friend)||data.reposts?.some(r=>r.user===friend&&r.post===post.id)));
+    const friendEndorsement=post.serverFollowedEndorsed||[...followed].some(friend=>friend!==post.author&&(data.likes[post.id]?.includes(friend)||data.reposts?.some(r=>r.user===friend&&r.post===post.id)));
     const s=postSignals(data,post,'feed',now);
     const quality=.15*s.votes+.15*s.commitment+.1*s.discussion+.1*s.interaction;
     const seen=(data.engagement||[]).filter(e=>e.post===post.id&&e.viewer===viewer&&e.context==='feed'&&e.kind==='impression'&&e.at<=now&&e.at>=now-7*DAY);
@@ -255,7 +255,7 @@ export function personalizedFeed(data:Data,now=Date.now()):Post[]{
     const allowed=(p:Post)=>!repeat||p.author!==previous;
     const bestAllowed=candidates.find(c=>allowed(c.post))||candidates[0];
     const similar=(a:Post,b:Post)=>{
-      if((a.quotedPost||a.id)===(b.quotedPost||b.id))return 1;
+      if((a.quotedPost||a.quotedReply||a.id)===(b.quotedPost||b.quotedReply||b.id))return 1;
       const left=tokenSets.get(a.id)!,right=tokenSets.get(b.id)!;
       const intersection=[...left].filter(t=>right.has(t)).length;
       return intersection/Math.max(1,new Set([...left,...right]).size);

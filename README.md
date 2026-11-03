@@ -12,7 +12,11 @@ npm test
 npm run build
 ```
 
-Use Node.js 22.22 or newer. The local public app can run without backend services. Server-backed auth, reports, moderation, and media APIs require the deployment services documented in [platform deployment](docs/admin-platform.md).
+Use Node.js 22.22 or newer. Use `/local` for browser-only testing without backend services. The regular app's auth, feeds, search, reports, moderation, and media APIs require the deployment services documented in [platform deployment](docs/admin-platform.md).
+
+For browser-only testing, open `/local` and enter **0626**. Sample profiles, posts, interactions, and media stay on this device, separate from the live app. Photo and video attachments are enabled on the regular app through the private upload and moderation workflow; local media stays browser-only. Posts allow 2,000 characters in both modes. See [local testing](docs/local-testing.md) and [improvement research](docs/app-improvements-research.md).
+
+For You includes a remembered Following filter, and search can surface replies and older conversations with pagination. See [discovery improvements](docs/discovery.md).
 
 ## Deploy
 

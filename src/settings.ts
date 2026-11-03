@@ -1,14 +1,14 @@
 import type {Data} from './model';
 export type UserSettings={
   theme:'system'|'light'|'dark';readingSize:'normal'|'large';
-  reducedMotion:boolean;personalizeInterests:boolean;notifyReplies:boolean;
+  reducedMotion:boolean;personalizeInterests:boolean;followingFeed:boolean;notifyReplies:boolean;
   notifyFollowedPosts:boolean;notifyLikes:boolean;notifyMentions:boolean;notifyReposts:boolean;notifyFollows:boolean;notifyEmail:boolean;notifyPush:boolean;loginAlerts:boolean;
   dataSaver:boolean;autoplayVideos:boolean;mutedWords:string;allowCrawling:boolean;
   postAudience:'everyone'|'followers';allowReplies:'everyone'|'following'|'mentioned';allowMentions:'everyone'|'following'|'none';privateAccount:boolean;
 };
 export const defaultSettings:UserSettings={
   theme:'system',readingSize:'normal',reducedMotion:false,
-  personalizeInterests:true,notifyReplies:true,notifyFollowedPosts:true,notifyLikes:true,notifyMentions:true,
+  personalizeInterests:true,followingFeed:false,notifyReplies:true,notifyFollowedPosts:true,notifyLikes:true,notifyMentions:true,
   notifyReposts:true,notifyFollows:true,notifyEmail:false,notifyPush:false,loginAlerts:false,dataSaver:false,autoplayVideos:true,mutedWords:'',allowCrawling:true,
   postAudience:'everyone',allowReplies:'everyone',allowMentions:'everyone',privateAccount:false
 };
@@ -37,11 +37,15 @@ export function filterMutedContent(data:Data,mutedWords:string):Data{
     const visited=new Set<string>();
     let current:Data['posts'][number]|undefined=post;
     while(current&&!visited.has(current.id)){
-      if(matchesMutedWords(current.text,matchers))return false;
+      if(matchesMutedWords(current.text,matchers)||(viewer&&((data.blocks[viewer]||[]).includes(current.author)||(data.blocks[current.author]||[]).includes(viewer))))return false;
       const restricted=current.audience==='followers'||getSettings(data,current.author).privateAccount;
       if(restricted&&current.author!==viewer&&!(viewer&&(data.follows[viewer]||[]).includes(current.author)))return false;
       visited.add(current.id);
-      current=current.quotedPost?byId.get(current.quotedPost):undefined;
+      if(current.quotedReply){
+        const reply=current.quotedReplyData||data.replies.find(reply=>reply.id===current!.quotedReply);
+        if(!reply||getSettings(data,reply.author).privateAccount||matchesMutedWords(reply.text,matchers)||(viewer&&((data.blocks[viewer]||[]).includes(reply.author)||(data.blocks[reply.author]||[]).includes(viewer))))return false;
+        current=byId.get(reply.post);
+      }else current=current.quotedPost?byId.get(current.quotedPost):undefined;
     }
     return true;
   };
