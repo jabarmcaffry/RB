@@ -14,7 +14,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 async function notify(sql,recipient,actor,targetId,kind,text,setting){await deliverNotification(recipient,actor,'post',targetId,kind,text,setting);}
 
 export async function listPublicPosts(request,dependencies={}){
-  const options=discoveryOptions(new URL(request.url)),{limit,tsquery,following,postId,cursor}=options;
+  const options=discoveryOptions(new URL(request.url)),{limit,tsquery,following,postId,authorId,cursor}=options;
   const sql=dependencies.sql||database(),session=dependencies.session||publicSession;
   let viewer=null;try{viewer=await session(request);}catch{}
   const rows=await sql`
@@ -27,11 +27,12 @@ export async function listPublicPosts(request,dependencies={}){
       p.content_blocks,
       p.quoted_post_id as quoted_post,
       p.quoted_reply_id as quoted_reply,
-      case when qr.id is null then null else jsonb_build_object('id',qr.id,'post',qr.post_id,'text',qr.body,'author',qra.id,'username',qra.username,'name',qra.display_name,'created',qr.created_at,'edited',(qr.edited_at is not null)) end as quoted_reply_data,
-      case when qp.id is null then null else jsonb_build_object('id',qp.id,'text',qp.body,'author',qa.id,'username',qa.username,'name',qa.display_name,'created',qp.created_at,'ai',qp.ai_assisted,'audience',qp.audience,'edited',(qp.edited_at is not null),'privateAccount',(select private_account from public_profiles where account_id=qp.account_id)) end as quoted_post_data,
+      case when qr.id is null then null else jsonb_build_object('id',qr.id,'post',qr.post_id,'text',qr.body,'author',qra.id,'username',qra.username,'name',qra.display_name,'avatar_id',(select avatar_id from public_profile_photos where account_id=qra.id),'created',qr.created_at,'edited',(qr.edited_at is not null)) end as quoted_reply_data,
+      case when qp.id is null then null else jsonb_build_object('id',qp.id,'text',qp.body,'author',qa.id,'username',qa.username,'name',qa.display_name,'avatar_id',(select avatar_id from public_profile_photos where account_id=qa.id),'created',qp.created_at,'ai',qp.ai_assisted,'audience',qp.audience,'edited',(qp.edited_at is not null),'privateAccount',(select private_account from public_profiles where account_id=qp.account_id)) end as quoted_post_data,
       p.account_id as author,
       a.username,
       a.display_name as name,
+      (select avatar_id from public_profile_photos where account_id=a.id) as avatar_id,
       p.audience,
       profile.private_account,
       coalesce(media_data.attachments,'[]'::jsonb) as attachments,
@@ -67,6 +68,7 @@ export async function listPublicPosts(request,dependencies={}){
         'author',r.account_id,
         'username',ra.username,
         'name',ra.display_name,
+        'avatar_id',(select avatar_id from public_profile_photos where account_id=ra.id),
         'text',r.body,
         'parent',r.parent_id,
         'created',r.created_at,
@@ -78,7 +80,7 @@ export async function listPublicPosts(request,dependencies={}){
           select 1 from public_reply_likes rl where rl.reply_id=r.id and rl.account_id=v.id
         ))
       ) order by r.created_at) as replies,
-      string_agg(r.body,E'\n') as search_text
+      string_agg(r.body,E'\n') filter (where r.parent_id is null) as search_text
       from public_replies r
       join user_accounts ra on ra.id=r.account_id
       where r.post_id=p.id
@@ -99,10 +101,11 @@ export async function listPublicPosts(request,dependencies={}){
     where p.publication_state='published'
       and ${!options.query||!!tsquery}::boolean
       and (${postId}::uuid is null or p.id=${postId}::uuid)
+      and (${authorId}::uuid is null or p.account_id=${authorId}::uuid)
       and (${!following}::boolean or (v.id is not null and exists(select 1 from public_follows f where f.requester_id=v.id and f.recipient_id=p.account_id)))
       and (${tsquery}::text is null or to_tsvector('simple',p.body)@@to_tsquery('simple',${tsquery}) or to_tsvector('simple',coalesce(qr.body,''))@@to_tsquery('simple',${tsquery}) or exists(
         select 1 from public_replies sr join user_accounts sra on sra.id=sr.account_id
-        where sr.post_id=p.id and sr.publication_state='published' and sra.status in ('active','warned') and sra.email_verified_at is not null
+        where sr.post_id=p.id and sr.parent_id is null and sr.publication_state='published' and sra.status in ('active','warned') and sra.email_verified_at is not null
           and to_tsvector('simple',sr.body)@@to_tsquery('simple',${tsquery})
           and not exists(select 1 from public_blocks sb where v.id is not null and ((sb.blocker_id=v.id and sb.blocked_id=sr.account_id) or (sb.blocker_id=sr.account_id and sb.blocked_id=v.id)))
       ))
@@ -151,7 +154,7 @@ export async function createPublicPost(request,dependencies={}){
   const contentBlocks=Array.isArray(data.contentBlocks)?data.contentBlocks:(text?[{type:'text',text},...attachments.map((_,position)=>({type:'media',position}))]:attachments.map((_,position)=>({type:'media',position})));
   const mediaPositions=contentBlocks.filter(block=>block?.type==='media').map(block=>block.position),blockTextLength=contentBlocks.filter(block=>block?.type==='text').reduce((sum,block)=>sum+(typeof block.text==='string'?block.text.length:Infinity),0);
   if(contentBlocks.length>100||contentBlocks.some(block=>!block||!['text','media'].includes(block.type)||(block.type==='text'&&(typeof block.text!=='string'||block.text.length>MAX_POST_CHARS))||(block.type==='media'&&(!Number.isSafeInteger(block.position)||block.position<0||block.position>=attachments.length)))||blockTextLength>MAX_POST_CHARS||contentBlocks.filter(block=>block.type==='text').map(block=>block.text).join('\n').trim()!==text||mediaPositions.length!==attachments.length||new Set(mediaPositions).size!==attachments.length||mediaPositions.some(position=>!attachments.some(item=>item.position===position)))throw Object.assign(new Error('Ordered post content is invalid.'),{status:400,code:'invalid_content_blocks'});
-  if(attachments.length){const ids=attachments.map(item=>item.id);if(new Set(ids).size!==ids.length)throw Object.assign(new Error('The same media cannot be attached twice.'),{status:400,code:'invalid_attachments'});const owned=await sql`select id,content_type from media_assets where id=any(${ids}::uuid[]) and account_id=${account.id} and (state='held' or (state='published' and approved_key is not null)) and not exists(select 1 from public_post_media pm where pm.media_id=media_assets.id)`;if(owned.length!==attachments.length||owned.some(item=>attachments.find(x=>x.id===item.id)?.kind!==(item.content_type.startsWith('video/')?'video':'image')))throw Object.assign(new Error('Uploads must finish private processing and moderation before they can be attached.'),{status:409,code:'media_not_ready'});}
+  if(attachments.length){const ids=attachments.map(item=>item.id);if(new Set(ids).size!==ids.length)throw Object.assign(new Error('The same media cannot be attached twice.'),{status:400,code:'invalid_attachments'});const owned=await sql`select id,content_type from media_assets where id=any(${ids}::uuid[]) and account_id=${account.id} and purpose='post' and (state='held' or (state='published' and approved_key is not null)) and not exists(select 1 from public_post_media pm where pm.media_id=media_assets.id)`;if(owned.length!==attachments.length||owned.some(item=>attachments.find(x=>x.id===item.id)?.kind!==(item.content_type.startsWith('video/')?'video':'image')))throw Object.assign(new Error('Uploads must finish private processing and moderation before they can be attached.'),{status:409,code:'media_not_ready'});}
   const requestId=randomUUID();
   let source=[];
   if(replyQuoteId){

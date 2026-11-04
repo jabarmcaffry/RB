@@ -39,6 +39,14 @@ test('multiple matching replies produce one conversation and prefer the most com
   assert.equal(matchingReply(data,data.posts[0],'orchid drainage light')?.id,'reply');
 });
 
+test('nested replies cannot match or replace the preview for their post',()=>{
+  const data=conversations();
+  data.replies.push({id:'nested',post:'post',parent:'reply',author:'reader',text:'Orchid drainage light aeration',created:4});
+  const index=buildConversationIndex(data);
+  assert.deepEqual(searchConversations(data,'aeration',index),[]);
+  assert.equal(matchingReply(data,data.posts[0],'orchid aeration',index)?.id,'reply');
+});
+
 test('regular posts and local testing both retain the 2000-character allowance',()=>{
   assert.equal(postCharacterLimit(false),2000);
   assert.equal(postCharacterLimit(true),2000);

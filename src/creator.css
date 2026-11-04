@@ -54,12 +54,12 @@ dialog:has(.creator-analytics){width:min(900px,calc(100% - 32px));max-width:900p
 .boost-plans input{accent-color:var(--ink)}.boost-plans strong{font-size:21px}.boost-plans span{font-size:11px;color:var(--muted)}
 .boost-review{font-size:12px}.boost-review>div{display:flex;justify-content:space-between;gap:20px;border-bottom:1px solid var(--border);padding:13px 0}
 .boost-review dt{color:var(--muted)}.boost-review dd{margin:0;text-align:right;overflow-wrap:anywhere;max-width:65%}
-.creator-post-tools{display:inline-flex;gap:10px;margin-left:auto}
-.creator-post-tools button{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:10px;padding:5px 0}
-.creator-post-tools button:hover{color:var(--ink)}
+.creator-boost-tool{margin-inline-start:auto}
+.creator-post-tool{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:10px;padding:5px 0}
+.creator-post-tool:hover{color:var(--ink)}
 .sponsored-label{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--muted);margin-bottom:12px}
 .sponsored-result{border-left:2px solid var(--border);padding-left:16px}
-@media(max-width:650px){.creator-metrics,.creator-action-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.creator-shell{padding:0 20px}.creator-analytics{padding:0 2px 12px}.creator-metrics>div,.creator-card{padding:16px}.creator-heading h1{font-size:23px}.creator-heading .button{padding:9px 12px}.boost-campaign{align-items:flex-start;flex-direction:column}.creator-chart{gap:6px}.creator-post-tools{gap:8px}}
+@media(max-width:650px){.creator-metrics,.creator-action-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.creator-shell{padding:0 20px}.creator-analytics{padding:0 2px 12px}.creator-metrics>div,.creator-card{padding:16px}.creator-heading h1{font-size:23px}.creator-heading .button{padding:9px 12px}.boost-campaign{align-items:flex-start;flex-direction:column}.creator-chart{gap:6px}}
 /* Voting uses the same unboxed treatment as the neighboring actions. */
 .post-action-row .post-votes{background:none;border:0;border-radius:0;height:38px}
 .post-action-row .vote-button{padding:0 7px;color:var(--muted);border-radius:999px;background:none}

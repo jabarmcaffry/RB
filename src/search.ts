@@ -49,13 +49,13 @@ export function searchPosts(data: Data, query: string, index = buildSearchIndex(
   }).sort((a, b) => b.coverage - a.coverage || b.score - a.score || b.post.created - a.post.created || a.post.id.localeCompare(b.post.id)).map(result => result.post);
 }
 
-// Index conversations for retrieval, but return the original post for display.
+// Index posts and their direct replies, then return the original post for display.
 // Reply text never replaces the author's post or becomes a second post record.
 export function buildConversationIndex(data:Data) {
   const blocked=new Set(data.current?data.blocks[data.current]||[]:[]);
   const repliesByPost=new Map<string,Reply[]>();
   for(const reply of data.replies){
-    if(blocked.has(reply.author))continue;
+    if(reply.parent||blocked.has(reply.author))continue;
     const replies=repliesByPost.get(reply.post)||[];
     replies.push(reply);repliesByPost.set(reply.post,replies);
   }
@@ -211,6 +211,10 @@ export function searchExcerpt(body:string,query:string,maxWords=32):SearchExcerp
     parts.push({text:text.slice(token.start,token.end),match:true});cursor=token.end;
   }
   if(cursor<end)parts.push({text:text.slice(cursor,end),match:false});
-  if(end<text.length)parts.push({text:text.slice(0,end).trimEnd().endsWith('.')?'..':'...',match:false});
+  if(end<text.length&&parts.length){
+    // Keep continuation punctuation in the same text fragment as the visible
+    // ending so the browser cannot move it onto a line by itself.
+    parts[parts.length-1].text+=(text.slice(0,end).trimEnd().endsWith('.')?'..':'...');
+  }
   return parts;
 }

@@ -3,9 +3,9 @@ import {appFetch,isPublicServer} from './app-mode';
 
 type PageState={key:string;ids:string[];nextCursor:string|null;loading:boolean;error:string};
 
-export function useDiscovery({page,query,viewer,onContent}:{page:string;query:string;viewer:string|null;onContent:(payload:unknown)=>void}) {
-  const enabled=isPublicServer()&&(page==='for-you'||page==='following'||page==='search'&&!query.startsWith('@'));
-  const key=JSON.stringify([page,page==='search'?query:'',viewer]);
+export function useDiscovery({page,query,viewer,authorId,onContent}:{page:string;query:string;authorId?:string;viewer:string|null;onContent:(payload:unknown)=>void}) {
+  const enabled=isPublicServer()&&(page==='for-you'||page==='following'||page==='search'&&!query.startsWith('@')||page==='profile'&&!!authorId);
+  const key=JSON.stringify([page,page==='search'?query:'',viewer,authorId]);
   const [state,setState]=useState<PageState>({key:'',ids:[],nextCursor:null,loading:false,error:''});
   const onContentRef=useRef(onContent);onContentRef.current=onContent;
   const requestRef=useRef<{key:string;controller:AbortController;loading:boolean}|null>(null);
@@ -21,6 +21,7 @@ export function useDiscovery({page,query,viewer,onContent}:{page:string;query:st
       const params=new URLSearchParams({limit:page==='search'?'30':'100'});
       if(page==='search')params.set('q',query);
       if(page==='following')params.set('feed','following');
+      if(page==='profile'&&authorId)params.set('author',authorId);
       if(cursor)params.set('cursor',cursor);
       const response=await appFetch(`/api/posts?${params}`,{credentials:'same-origin',signal:active.controller.signal});
       const payload=await response.json();
@@ -32,7 +33,7 @@ export function useDiscovery({page,query,viewer,onContent}:{page:string;query:st
       if(active.controller.signal.aborted||requestRef.current!==active)return;
       setState(current=>({...current,key,loading:false,error:error instanceof Error?error.message:'Could not load posts.'}));
     }finally{active.loading=false;}
-  },[enabled,key,page,query]);
+  },[enabled,key,page,query,authorId]);
 
   useEffect(()=>{
     if(!enabled){requestRef.current?.controller.abort();requestRef.current=null;return;}

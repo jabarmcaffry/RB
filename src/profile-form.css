@@ -1,0 +1,11 @@
+.avatar-photo{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.profile-photo-editor{display:flex;align-items:center;gap:16px;padding:12px 0 16px;border-bottom:1px solid var(--border)}
+.profile-photo-editor>div{min-width:0}
+.profile-photo-editor strong{font-size:13px;color:var(--ink)}
+.profile-photo-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:8px 0 6px}
+.profile-photo-editor small{display:block;font-size:11px;color:var(--text-muted);line-height:1.5}
+.profile-counts button{padding:2px 0;text-align:left;color:inherit}
+.profile-counts button:hover{text-decoration:underline;text-underline-offset:3px}
+.profile-counts button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.profile-connections>.button,.profile-connections-status{margin-top:14px}
+.profile-connections .person-result{padding:12px 0}

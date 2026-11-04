@@ -1,4 +1,4 @@
-import {ReplyPreview} from './ReplyPreview';
+import {ConversationPreview,PostBylineMeta} from './ReplyPreview';
 import {mergePublicContent} from './public-content';
 import {useDiscovery} from './useDiscovery';
 import {LocalGate, LocalAccountForm} from './LocalGate';
@@ -7,15 +7,18 @@ import {saveLocalMedia, removeLocalMedia} from './local-media';
 import {appFetch as fetch, isLocalMode, isLocalPath, isPublicServer, LOCAL_PREFIX, PUBLIC_MEDIA_UPLOADS_ENABLED, postCharacterLimit} from './app-mode';
 import {AnalyticsPage,BoostForm} from './CreatorTools';
 import {Avatar} from './Avatar';
+import {ProfileForm} from './ProfileForm';
+import {ProfileConnections,type ConnectionList} from './ProfileConnections';
 import {createBoost,toggleBoost,sponsoredEntries,boostContext,type Boost} from './boosts';
-import {SettingsPage} from './SettingsPage';
+import {SettingsPage,settingsPageTitle} from './SettingsPage';
+import {PageBar} from './PageBar';
 import {getSettings,indexingDirective,updateSettings,clearFeedActivity,filterMutedContent,canMentionUser,canReplyToPost,mentionsInText,notificationsEnabled} from './settings';
 import {personalizedFeed,recordEngagement,votePost,searchContext,readingThresholdMs} from './ranking';
 import {useEngagement,type EntryContext} from './useEngagement';
 import {SearchPreview} from './SearchPreview';
 import {MediaSet,PostMedia,removeMedia,purgeLegacyMedia,isSupportedMediaFile} from './media';
-import { useLocation, useNavigate } from 'react-router';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useLocation, useNavigate, useNavigationType } from 'react-router';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Bell, BarChart3, TrendingUp, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, ImagePlus, Flag, Heart, ThumbsUp, ThumbsDown, Share2, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, SlidersHorizontal, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from './model';
 
@@ -56,7 +59,7 @@ function ReplyEntry({reply,small=false,...v}:ReplyViewProps&{reply:Reply;small?:
   const label=`${count} ${count===1?'reply':'replies'}`;
   return <div className={`reply-entry ${small?'small':''} ${count?'has-replies':''}`}>
     <ReplyArticle reply={reply} {...v}/>
-    {count>0&&<button className="reply-open" aria-label={`Show ${label}`} onClick={()=>v.onOpen(reply.id)}>{label}<ChevronRight size={15}/></button>}
+    {count>0&&<button className="reply-open" aria-label={`Show ${label}`} onClick={()=>v.onOpen(reply.id)}>{label}<ArrowRight size={15}/></button>}
   </div>;
 }
 function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots:Reply[]}) {
@@ -284,6 +287,33 @@ function AutoTextarea({value,onChange,onCaret,placeholder,label,autoFocus,maxLen
   const caret=()=>onCaret(ref.current?.selectionStart??0);
   return <textarea ref={ref} className="create-post-body result-body" autoFocus={autoFocus} aria-label={label} placeholder={placeholder} value={value} rows={rows} maxLength={maxLength} onChange={e=>{onChange(e.target.value);caret();}} onSelect={caret} onFocus={caret}/>;
 }
+function ClampedPreviewText({text,maxLines,href,onOpen,className,anchorRef}:{text:string;maxLines:number;href:string;onOpen:()=>void;className:string;anchorRef?:{current:HTMLAnchorElement|null}}){
+  const localRef=useRef<HTMLAnchorElement>(null);
+  const ref=anchorRef||localRef;
+  const [visible,setVisible]=useState(text);
+  useLayoutEffect(()=>{
+    const element=ref.current;
+    if(!element)return;
+    const style=getComputedStyle(element),lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.8;
+    const probe=document.createElement('div');
+    Object.assign(probe.style,{position:'absolute',left:'-100000px',top:'0',visibility:'hidden',width:`${element.getBoundingClientRect().width}px`,font:style.font,lineHeight:style.lineHeight,letterSpacing:style.letterSpacing,whiteSpace:'pre-wrap',overflowWrap:'break-word',wordBreak:'normal'});
+    document.body.append(probe);
+    const fits=(candidate:string)=>{probe.textContent=candidate;return probe.getBoundingClientRect().height<=lineHeight*maxLines+0.5;};
+    try{
+      if(fits(text)){setVisible(text);return;}
+      let low=1,high=text.length,best='';
+      while(low<=high){
+        const middle=Math.floor((low+high)/2);
+        const base=text.slice(0,middle).trimEnd().replace(/\s+\S*$/u,'').trimEnd();
+        if(!base){high=middle-1;continue;}
+        const candidate=base+(base.endsWith('.')?'..':'...');
+        if(fits(candidate)){best=candidate;low=middle+1;}else high=middle-1;
+      }
+      setVisible(best||text.trimEnd());
+    }finally{probe.remove();}
+  },[text,maxLines,ref]);
+  return <a ref={ref} className={className} href={href} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onOpen();}}}>{visible}</a>;
+}
 // Feed preview: text is limited to PREVIEW_LINES lines in total, and the preview stops before a second image group.
 function PostPreviewBody({groups,href,onOpen,transform,dataSaver,autoplay,repost,searchQuery}:{groups:PostGroup[];href:string;onOpen:()=>void;transform:(text:string,maxLines:number)=>ReactNode;dataSaver:boolean;autoplay:boolean;repost:boolean;searchQuery?:string}) {
   const shown=searchQuery?searchPreviewGroups(groups,searchQuery):previewGroups(groups);
@@ -328,6 +358,7 @@ function PostPreviewBody({groups,href,onOpen,transform,dataSaver,autoplay,repost
     const order=textIndex++;
     const lines=order===0?PREVIEW_LINES:Math.max(0,PREVIEW_LINES-used);
     if(lines===0)return null;
+    if(!searchQuery)return <ClampedPreviewText key={`text-${index}`} text={group.text} maxLines={lines} href={href} onOpen={onOpen} className={`${repost?'result-body repost-comment':'result-body'} measured-preview`} anchorRef={order===0?firstText:order===1?secondText:undefined}/>;
     return <a key={`text-${index}`} ref={order===0?firstText:order===1?secondText:undefined} className={repost?'result-body repost-comment':'result-body'} style={{WebkitLineClamp:lines,lineClamp:lines}} href={href} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onOpen();}}}>{transform(group.text,lines)}</a>;
   })}</>;
 }
@@ -354,6 +385,7 @@ export default function App() {
 }
 
 function PublicApp({local}:{local:boolean}) {
+  const navigationType=useNavigationType();
   const routerLocation=useLocation();
   const navigate=useNavigate();
   const [initial]=useState(()=>{
@@ -386,6 +418,7 @@ function PublicApp({local}:{local:boolean}) {
   const [query,setQuery]=useState(route.page==='search'?route.value:'');
   const [feedSearchOpen,setFeedSearchOpen]=useState(false);
   const [modal,setModal]=useState<Modal>(null);
+  const [connectionList,setConnectionList]=useState<ConnectionList|null>(null);
   const [authVerification,setAuthVerification]=useState(false);
   const [analyticsOpenId,setAnalyticsOpenId]=useState<string|null>(null);
   const [menu,setMenu]=useState<'account'|null>(null);
@@ -429,11 +462,25 @@ function PublicApp({local}:{local:boolean}) {
   useEffect(()=>{if(!mediaUploadsEnabled||!me?.id||!isPublicServer()||draftStorageReady.current!==me.id)return;for(const block of draftBlocks)if(block.type==='media')void ensureDraftUpload(block).catch(error=>setToast(error instanceof Error?error.message:'Could not resume the saved media upload.'));},[me?.id,draftBlocks]);
   const setTwoStep=(enabled:boolean)=>{if(local){setTwoStepEnabled(enabled);setToast('Two-step verification preview updated. No email will be sent.');return;}if(!isPublicServer()){setToast('Email verification codes are available on the deployed account.');return;}fetch('/api/auth/two-step',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({enabled})}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not update sign-in security.');setTwoStepEnabled(result.enabled===true);setToast(result.enabled?'Email verification codes are now required at sign-in.':'Email verification codes are turned off.');}).catch(error=>setToast(error.message||'Could not update sign-in security.'));};
   useEffect(()=>{if(!isPublicServer())return;let cancelled=false;fetch('/api/posts?limit=100',{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(payload=>{if(!cancelled)setData(current=>mergePublicContent(current,payload));}).catch(()=>undefined);return()=>{cancelled=true;};},[]);
-  useEffect(()=>{if(local)return;let cancelled=false;fetch('/api/auth/session',{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(async payload=>{const user=payload?.user;if(cancelled||!user)return;setTwoStepEnabled(user.twoStepEnabled===true);setTermsAcceptanceRequired(user.termsAccepted!==true);setTermsConsentChecked(false);setData(current=>{const existing=current.people.find(person=>person.id===user.id);const account:Person=existing?{...existing,name:user.name,username:user.username,bio:user.bio||''}:{id:user.id,name:user.name,username:user.username,bio:user.bio||'',color:'sage'};return {...current,people:existing?current.people.map(person=>person.id===account.id?account:person):[...current.people,account],current:account.id,settings:{...current.settings,[user.id]:{...current.settings?.[user.id],privateAccount:user.privateAccount,allowCrawling:user.allowCrawling,allowReplies:user.allowReplies,allowMentions:user.allowMentions,postAudience:user.postAudience}}};});try{const response=await fetch('/api/posts?limit=100',{credentials:'same-origin'});if(response.ok){const content=await response.json();if(!cancelled)setData(current=>mergePublicContent(current,content));}}catch{}}).catch(()=>undefined);return()=>{cancelled=true;};},[]);
-  useEffect(()=>{if(!data.current||!isPublicServer())return;let cancelled=false;fetch('/api/auth/session',{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(payload=>{if(!cancelled&&payload?.user)setTermsAcceptanceRequired(payload.user.termsAccepted!==true);}).catch(()=>undefined);return()=>{cancelled=true;};},[data.current]);
-  useEffect(()=>{if(!isPublicServer()||!data.current)return;let cancelled=false;fetch('/api/social',{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(payload=>{if(cancelled||!payload)return;setData(current=>{const follows:Record<string,string[]>={};for(const edge of payload.follows||[])(follows[edge.requester]||= []).push(edge.recipient);const blocks:Record<string,string[]>={};for(const edge of payload.blocks||[])if(edge.blocker===current.current)(blocks[edge.blocker]||=[]).push(edge.blocked);const incoming=(payload.requests||[]).map((request:{requester:string;recipient:string;created:number;person:Person})=>({requester:request.requester,recipient:request.recipient,created:request.created}));const people=new Map(current.people.map(person=>[person.id,person]));for(const request of payload.requests||[])people.set(request.person.id,{...request.person,color:'sage'});return {...current,follows,blocks,followRequests:incoming,people:[...people.values()]};});}).catch(()=>undefined);return()=>{cancelled=true;};},[data.current]);
-  useEffect(()=>{if(!isPublicServer()||route.page!=='profile'||!route.value)return;let cancelled=false;fetch(`/api/profiles/${encodeURIComponent(route.value)}`,{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(payload=>{if(cancelled||!payload?.profile)return;const remote=payload.profile;setData(current=>{const account:Person={id:remote.id,name:remote.name,username:remote.username,bio:remote.bio||'',color:'sage',followers:remote.followers,followingCount:remote.following,postCount:remote.posts};return {...current,people:[...current.people.filter(item=>item.id!==account.id),account],settings:{...current.settings,[account.id]:{...current.settings?.[account.id],privateAccount:remote.privateAccount,allowCrawling:remote.allowCrawling,allowReplies:remote.allowReplies,allowMentions:remote.allowMentions,postAudience:remote.postAudience}}};});}).catch(()=>undefined);return()=>{cancelled=true;};},[route.page,route.value]);
-  useEffect(()=>{if(!isPublicServer()||route.page!=='search'||!route.value.startsWith('@'))return;let cancelled=false;fetch(`/api/profiles?q=${encodeURIComponent(route.value.slice(1))}`,{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(payload=>{if(cancelled||!payload?.profiles)return;setData(current=>{const people=new Map(current.people.map(person=>[person.id,person]));for(const remote of payload.profiles)people.set(remote.id,{id:remote.id,name:remote.name,username:remote.username,bio:remote.bio||'',color:'sage',followers:remote.followers,followingCount:remote.following,postCount:remote.posts});return {...current,people:[...people.values()]};});}).catch(()=>undefined);return()=>{cancelled=true;};},[route.page,route.value]);
+  useEffect(()=>{if(local)return;let cancelled=false;fetch('/api/auth/session',{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(async payload=>{const user=payload?.user;if(cancelled||!user)return;setTwoStepEnabled(user.twoStepEnabled===true);setTermsAcceptanceRequired(user.termsAccepted!==true);setTermsConsentChecked(false);setData(current=>{const existing=current.people.find(person=>person.id===user.id);const account:Person=existing?{...existing,name:user.name,username:user.username,bio:user.bio||'',avatarId:user.avatarId,avatarReview:user.avatarReview}:{id:user.id,name:user.name,username:user.username,bio:user.bio||'',avatarId:user.avatarId,avatarReview:user.avatarReview,color:'sage'};return {...current,people:existing?current.people.map(person=>person.id===account.id?account:person):[...current.people,account],current:account.id,settings:{...current.settings,[user.id]:{...current.settings?.[user.id],privateAccount:user.privateAccount,allowCrawling:user.allowCrawling,allowReplies:user.allowReplies,allowMentions:user.allowMentions,postAudience:user.postAudience}}};});try{const response=await fetch('/api/posts?limit=100',{credentials:'same-origin'});if(response.ok){const content=await response.json();if(!cancelled)setData(current=>mergePublicContent(current,content));}}catch{}}).catch(()=>undefined);return()=>{cancelled=true;};},[]);
+  useEffect(()=>{
+    if(!data.current||!isPublicServer())return;
+    const controller=new AbortController();
+    const accountId=data.current;
+    void fetch('/api/auth/session',{signal:controller.signal}).then(response=>response.ok?response.json():null).then(payload=>{
+      const user=payload?.user;
+      if(controller.signal.aborted||user?.id!==accountId)return;
+      setTermsAcceptanceRequired(user.termsAccepted!==true);
+      setData(current=>current.current!==accountId?current:{
+        ...current,people:current.people.map(person=>person.id===accountId
+          ?{...person,avatarId:user.avatarId,avatarReview:user.avatarReview}:person)
+      });
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  },[data.current,modal?.kind==='editProfile']);
+  useEffect(()=>{if(!isPublicServer()||!data.current)return;let cancelled=false;fetch('/api/social',{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(payload=>{if(cancelled||!payload)return;setData(current=>{const follows:Record<string,string[]>={};for(const edge of payload.follows||[])(follows[edge.requester]||= []).push(edge.recipient);const blocks:Record<string,string[]>={};for(const edge of payload.blocks||[])if(edge.blocker===current.current)(blocks[edge.blocker]||=[]).push(edge.blocked);const incoming=(payload.requests||[]).map((request:{requester:string;recipient:string;created:number;person:Person})=>({requester:request.requester,recipient:request.recipient,created:request.created}));const people=new Map(current.people.map(person=>[person.id,person]));for(const request of payload.requests||[])people.set(request.person.id,{...people.get(request.person.id),...request.person,color:'sage'});return {...current,follows,blocks,followRequests:incoming,people:[...people.values()]};});}).catch(()=>undefined);return()=>{cancelled=true;};},[data.current]);
+  useEffect(()=>{if(!isPublicServer()||route.page!=='profile'||!route.value)return;let cancelled=false;fetch(`/api/profiles/${encodeURIComponent(route.value)}`,{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(payload=>{if(cancelled||!payload?.profile)return;const remote=payload.profile;setData(current=>{const account:Person={id:remote.id,name:remote.name,username:remote.username,bio:remote.bio||'',avatarId:remote.avatarId,avatarReview:remote.avatarReview,color:'sage',followers:remote.followers,followingCount:remote.following,postCount:remote.posts};return {...current,people:[...current.people.filter(item=>item.id!==account.id),account],settings:{...current.settings,[account.id]:{...current.settings?.[account.id],privateAccount:remote.privateAccount,allowCrawling:remote.allowCrawling,allowReplies:remote.allowReplies,allowMentions:remote.allowMentions,postAudience:remote.postAudience}}};});}).catch(()=>undefined);return()=>{cancelled=true;};},[route.page,route.value]);
+  useEffect(()=>{if(!isPublicServer()||route.page!=='search'||!route.value.startsWith('@'))return;let cancelled=false;fetch(`/api/profiles?q=${encodeURIComponent(route.value.slice(1))}`,{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(payload=>{if(cancelled||!payload?.profiles)return;setData(current=>{const people=new Map(current.people.map(person=>[person.id,person]));for(const remote of payload.profiles)people.set(remote.id,{id:remote.id,name:remote.name,username:remote.username,bio:remote.bio||'',avatarId:remote.avatarId,avatarReview:remote.avatarReview,color:'sage',followers:remote.followers,followingCount:remote.following,postCount:remote.posts});return {...current,people:[...people.values()]};});}).catch(()=>undefined);return()=>{cancelled=true;};},[route.page,route.value]);
   useEffect(()=>{
     if(!isPublicServer()||route.page!=='post'||!/^[0-9a-f-]{36}$/i.test(route.value))return;
     const controller=new AbortController();
@@ -450,14 +497,14 @@ function PublicApp({local}:{local:boolean}) {
   const blocked=me?data.blocks[me.id]||[]:[];
   const notices=data.notices.filter(n=>n.user===me?.id&&!blocked.includes(n.actor));
   const unread=notices.filter(n=>!n.read).length;
-  const discovery=useDiscovery({page:route.page,query:route.value,viewer:data.current,onContent:payload=>setData(current=>mergePublicContent(current,payload))});
+  const profile=data.people.find(p=>p.username===route.value.toLowerCase().replace(/^@/,''));
+  const discovery=useDiscovery({page:route.page,query:route.value,viewer:data.current,authorId:route.page==='profile'?profile?.id:undefined,onContent:payload=>setData(current=>mergePublicContent(current,payload))});
   const searchPostCandidates=useMemo(()=>route.page==='search'&&discovery.ids?visibleRows.posts.filter(post=>discovery.ids!.includes(post.id)):visibleRows.posts,[visibleRows.posts,route.page,discovery.ids]);
   const searchData={...data,posts:searchPostCandidates,replies:visibleRows.replies};
   const searchIndex=useMemo(()=>buildConversationIndex(searchData),[searchData.posts,searchData.replies,searchData.blocks,searchData.current]);
   // Keep telemetry from moving results while someone is reading the list.
   const results=useMemo(()=>searchConversations(searchData,route.value,searchIndex),[routerLocation.key,data.current,route.value,searchIndex,data.likes,data.dislikes,data.saves,data.blocks,data.reposts,data.replies,data.settings]);
   const resultCount=route.value.startsWith('@')?data.people.filter(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id)).length:results.length;
-  const profile=data.people.find(p=>p.username===route.value.toLowerCase().replace(/^@/,''));
   const rawPost=route.page==='post'?data.posts.find(item=>item.id===route.value):undefined;
   const post=visibleContentData.posts.find(p=>p.id===route.value);
   const repliesPost=repliesPostId?visibleContentData.posts.find(p=>p.id===repliesPostId):route.page==='post'?post:undefined;
@@ -534,9 +581,9 @@ function PublicApp({local}:{local:boolean}) {
     if(current!==canonical)void navigate(canonical,{replace:true,state:routerLocation.state});
   },[routerLocation,data.posts,data.people,navigate]);
   useEffect(()=>{
-    setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);setMenu(null);setNotificationsOpen(false);
-    resetReplyNav();setFeedSearchOpen(false);window.scrollTo(0,0);
-  },[routerLocation.key]);
+    setConnectionList(null);setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);setMenu(null);setNotificationsOpen(false);
+    resetReplyNav();setFeedSearchOpen(false);if(navigationType!=='POP')window.scrollTo(0,0);
+  },[routerLocation.key,navigationType]);
   const openedReplyLocation=useRef<string|null>(null);
   useEffect(()=>{
     const replyId=(routerLocation.state as {replyId?:string}|null)?.replyId;
@@ -565,12 +612,52 @@ function PublicApp({local}:{local:boolean}) {
     const target=routeHref({page:destinationPage,value:destinationValue,username});
     const entry=destinationPage==='post'&&trackClick?noteClick(destinationValue):undefined;
     const current=`${routerLocation.pathname}${routerLocation.search}${routerLocation.hash}`;
-    const state=destinationPage==='settings'?{...(routerLocation.state&&typeof routerLocation.state==='object'?routerLocation.state:{}),settingsReturnTo:current}:{reburCanGoBack:true,entry,replyId};
+    const state={reburCanGoBack:true,entry,replyId};
     if(current!==target)void navigate(target,{state});
     setMenu(null);setNotificationsOpen(false);setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);
     resetReplyNav();setFeedSearchOpen(false);window.scrollTo(0,0);
   };
-  const back=()=>{if(route.page==='settings'){const returnTo=(routerLocation.state as {settingsReturnTo?:string}|null)?.settingsReturnTo;if(returnTo&&(!local||isLocalPath(returnTo.split('?')[0]))){void navigate(returnTo,{replace:true});return;}go(defaultTab(data));return;}if(window.history.state?.idx>0&&(!local||(routerLocation.state as {reburCanGoBack?:boolean}|null)?.reburCanGoBack))void navigate(-1);else go(defaultTab(data));};
+  const back=()=>{
+    const state=routerLocation.state as {reburCanGoBack?:boolean;settingsParent?:string}|null;
+    if(route.page==='settings'&&route.value){
+      const root=routeHref({page:'settings',value:''});
+      if(state?.settingsParent===root&&window.history.state?.idx>0)void navigate(-1);
+      else void navigate(root,{replace:true,state:{...state,settingsParent:undefined}});
+      return;
+    }
+    if(state?.reburCanGoBack&&window.history.state?.idx>0)void navigate(-1);
+    else void navigate(routeHref({page:defaultTab(data),value:''}),{replace:true});
+  };
+  const openSettingsSection=(value:string)=>{
+    if(!value){back();return;}
+    void navigate(routeHref({page:'settings',value}),{state:{...routerLocation.state,reburCanGoBack:true,settingsParent:routeHref({page:'settings',value:''})}});
+  };
+  const saveProfile=async(name:string,bio:string,avatarId?:string|null)=>{
+    if(!me)return;
+    let photo:Partial<Person>=avatarId===undefined?{}:{avatarId};
+    if(!local){
+      const response=await fetch('/api/profile',{
+        method:'PATCH',credentials:'same-origin',headers:{'content-type':'application/json'},
+        body:JSON.stringify({name,bio,avatarId})
+      });
+      const result=await response.json();
+      if(!response.ok)throw new Error(result.error||'Could not save your profile.');
+      photo={avatarId:result.profile.avatarId,avatarReview:result.profile.avatarReview};
+    }
+    const update=(current:Data)=>({
+      ...current,
+      people:current.people.map(person=>person.id===me.id?{...person,name,bio,...photo}:person)
+    });
+    if(local){
+      if(initial.warning)throw new Error(initial.warning);
+      localStorage.setItem(LOCAL_DATA_KEY,JSON.stringify(update(latestData.current)));
+    }
+    setData(update);
+    if(local&&avatarId!==undefined&&me.avatarId?.startsWith('local-')&&me.avatarId!==avatarId)
+      void removeLocalMedia(me.avatarId).catch(()=>{});
+    setModal(current=>current?.kind==='editProfile'?null:current);
+    setToast(photo.avatarReview==='pending'&&avatarId?'Profile saved. Your new photo is awaiting review.':'Profile updated.');
+  };
   const setHomepage=(value:string)=>{if(!me||(value!=='home'&&value!=='for-you'))return;setData(d=>({...d,preferences:{...d.preferences,[me.id]:value}}));};
   const exportAccount=async()=>{
     try{
@@ -669,7 +756,7 @@ function PublicApp({local}:{local:boolean}) {
     }catch(error){if(!(error instanceof DOMException&&error.name==='AbortError'))setToast('Could not share the link. Please try again.');}
   };
   const save=(id:string)=>{if(!needAccount())return;setData(d=>({...d,saves:toggle(d.saves,me!.id,id)}));};
-  const syncSocial=async()=>{if(local)return;const response=await fetch('/api/social',{credentials:'same-origin'});if(!response.ok)return;const payload=await response.json();setData(current=>{const follows:Record<string,string[]>={};for(const edge of payload.follows||[])(follows[edge.requester]||=[]).push(edge.recipient);const blocks:Record<string,string[]>={};for(const edge of payload.blocks||[])if(edge.blocker===current.current)(blocks[edge.blocker]||=[]).push(edge.blocked);const requests=(payload.requests||[]).map((request:{requester:string;recipient:string;created:number;person:Person})=>({requester:request.requester,recipient:request.recipient,created:request.created}));const people=new Map(current.people.map(person=>[person.id,person]));for(const request of payload.requests||[])people.set(request.person.id,{...request.person,color:'sage'});return {...current,follows,blocks,followRequests:requests,people:[...people.values()]};});};
+  const syncSocial=async()=>{if(local)return;const response=await fetch('/api/social',{credentials:'same-origin'});if(!response.ok)return;const payload=await response.json();setData(current=>{const follows:Record<string,string[]>={};for(const edge of payload.follows||[])(follows[edge.requester]||=[]).push(edge.recipient);const blocks:Record<string,string[]>={};for(const edge of payload.blocks||[])if(edge.blocker===current.current)(blocks[edge.blocker]||=[]).push(edge.blocked);const requests=(payload.requests||[]).map((request:{requester:string;recipient:string;created:number;person:Person})=>({requester:request.requester,recipient:request.recipient,created:request.created}));const people=new Map(current.people.map(person=>[person.id,person]));for(const request of payload.requests||[])people.set(request.person.id,{...people.get(request.person.id),...request.person,color:'sage'});return {...current,follows,blocks,followRequests:requests,people:[...people.values()]};});};
   useEffect(()=>{if(!isPublicServer()||!data.current)return;void syncSocial().catch(()=>undefined);},[data.current]);
   const refreshPublicPosts=async(postIds:string[]=[])=>{
     if(local)return;
@@ -788,6 +875,7 @@ function PublicApp({local}:{local:boolean}) {
     return [...threads.values()].map(thread=>({...thread,replies:thread.replies.filter(r=>r.id!==thread.root.id).sort((a,b)=>a.created-b.created)}));
   };
   const visibleReplies=(id:string)=>replyThreads(id).flatMap(thread=>[thread.root,...thread.replies]);
+  const previewReplyCount=(id:string)=>directReplies(visibleContentData.replies,id).filter(reply=>!blocked.includes(reply.author)).length;
   const isLiked=(id:string)=>!!me&&((data.likes[id]||[]).includes(me.id)||!!data.posts.find(item=>item.id===id)?.serverLiked||!!data.replies.find(item=>item.id===id)?.serverLiked);
   const isSaved=(id:string)=>!!me&&(data.saves[me.id]||[]).includes(id);
   const repost=(id:string,type:'post'|'reply'='post')=>{
@@ -810,17 +898,38 @@ function PublicApp({local}:{local:boolean}) {
     return <button className={`${type==='reply'?'text-action reply-repost':'post-action'} ${active?'active':''}`} title={active?'Undo repost':'Repost'} aria-label={type==='reply'?(active?'Undo reply repost':'Repost reply'):(active?'Undo repost':'Repost')} aria-pressed={active} onClick={()=>repost(p.id,type)}><Repeat2 size={type==='reply'?15:17}/>{count>0&&<span className="action-count">{compactNumber(count)}</span>}<span className={type==='reply'?'':'action-label'}>{active?'Reposted':'Repost'}</span></button>;
   };
   const replyRepostButton=(reply:Reply)=>repostButton(reply,'reply');
-  const greetingPrefix=()=>{const hour=new Date().getHours();return hour<12?'Good morning':hour<18?'Good afternoon':'Good evening';};
-  const greeting=()=>me?greetingPrefix()+', '+me.name.split(' ')[0]:greetingPrefix();
   const searchBox=(home=false,closeOnSearch=false)=><form className={`search-box ${home?'large':''}`} onSubmit={e=>{search(e);if(closeOnSearch&&query.trim())setFeedSearchOpen(false);}}><Search size={home?21:19} strokeWidth={1.7}/><input autoFocus={closeOnSearch} aria-label="Search posts, replies, or profiles" placeholder="Search a question, idea, reply, or @username" value={query} onChange={e=>setQuery(e.target.value)} maxLength={200}/>{query&&<button type="button" className="icon-button clear-search" aria-label="Clear search" onClick={()=>setQuery('')}><X size={16}/></button>}{!home&&<button className="search-submit" aria-label="Search"><ArrowRight size={18}/></button>}</form>;
-  const authorLine=(author:string,created:number,edited?:boolean)=>postIdentity(author,created,true,edited);
+  const toggleProfileBlock=async(id:string)=>{
+    if(!needAccount()||!me)return;
+    const wasBlocked=blocked.includes(id);
+    if(isPublicServer()){
+      try {
+        const response=await fetch(`/api/blocks/${id}`,{method:wasBlocked?'DELETE':'POST',credentials:'same-origin'});
+        const result=await response.json().catch(()=>({}));
+        if(!response.ok)throw new Error(result.error||'Could not update block.');
+        await syncSocial();
+      } catch (error) {
+        setToast(error instanceof Error?error.message:'Could not update block.');
+        return;
+      }
+    } else {
+      setData(current=>({
+        ...current,
+        blocks:toggle(current.blocks,me.id,id),
+        followRequests:(current.followRequests||[]).filter(({requester,recipient})=>
+          !(requester===me.id&&recipient===id)&&!(requester===id&&recipient===me.id)
+        )
+      }));
+    }
+    setToast(wasBlocked?'Person unblocked.':'Person blocked.');
+  };
   const postMenu=(id:string,author:string,type:'post'|'reply')=><details className="more-menu"><summary className="icon-button" aria-label={`${type==='post'?'Post':'Reply'} options`}><MoreHorizontal size={19}/></summary><div className="dropdown small-dropdown">{me?.id===author?<>{type==='post'&&<><button onClick={()=>setAnalyticsOpenId(id)}><BarChart3 size={15}/>Analytics</button><button onClick={()=>startBoost(id)}><TrendingUp size={15}/>Boost post</button></>}<button onClick={()=>setModal({kind:'edit',id,type})}><Pencil size={15}/>Edit {type}</button><button className="danger-text" onClick={()=>setModal({kind:'delete',id,type})}><Trash2 size={15}/>Delete {type}</button></>:<button onClick={()=>{if(needAccount())setModal({kind:'report',id,type});}}><Flag size={15}/>Report {type}</button>}</div></details>;
   const replyList=(id:string)=>{
     const threads=replyThreads(id);
     if(!threads.length)return <div className="reply-empty">No replies yet.</div>;
     const preview=threads[Math.abs([...id].reduce((sum,char)=>sum+char.charCodeAt(0),0))%threads.length].root;
     const previewPerson=person(preview.author);
-    return <ReplyPreview actions={replyRepostButton(preview)} person={previewPerson} reply={preview} timeLabel={relative(preview.created)} onProfile={()=>go('profile',previewPerson?.username||'')} onOpen={()=>{openReplies(id);setReplyNav({stack:[preview.id],depth:1});}}>{preview.text}</ReplyPreview>;
+    return <ConversationPreview variant="detail" person={previewPerson} entry={preview} replyCount={previewReplyCount(preview.id)} timeLabel={relative(preview.created)} onProfile={()=>go('profile',previewPerson?.username||'')} onOpen={()=>{openReplies(id);setReplyNav({stack:[preview.id],depth:1});}}>{preview.text}</ConversationPreview>;
   };
   const closeReplies=()=>{setRepliesOpen(false);setRepliesPostId(null);setReplyParent(undefined);resetReplyNav();};
   const openReplies=(id:string)=>{setRepliesPostId(id);setReplyParent(undefined);resetReplyNav();setRepliesOpen(true);};
@@ -838,71 +947,90 @@ function PublicApp({local}:{local:boolean}) {
       <div className="replies-sheet-body">{panels.map((parentId,index)=><div key={`${index}:${parentId||'root'}`} className={`replies-panel ${index===0?'base':''} ${index>replyNav.depth?'leaving':index<replyNav.depth?'covered':''}`} aria-hidden={index!==replyNav.depth}><ReplyPanel parentId={parentId} roots={roots} {...view}/></div>)}</div>
       <div className="replies-sheet-footer"><form className="reply-composer notes-composer" onSubmit={sendReply}>{replyParent&&<div className="replying-to">Replying to @{person(visibleContentData.replies.find(r=>r.id===replyParent)?.author||'')?.username}<button type="button" className="icon-button" aria-label="Cancel reply to person" onClick={()=>setReplyParent(undefined)}><X size={14}/></button></div>}<div className="reply-input-row"><Avatar person={me} size="small"/><textarea ref={replyRef} aria-label="Your reply" placeholder={me&&!canReply?'Replies are limited for this post.':'Add a reply…'} disabled={!!me&&!canReply} value={replyDraft} onChange={e=>setReplyDraft(e.target.value)} maxLength={3000} rows={1} required/></div><div><button className="button primary small-button" disabled={!replyDraft.trim()||!!me&&!canReply}>{me?'Post reply':'Join to reply'}<ArrowRight size={15}/></button></div></form></div></section></div>;
   };
-  const viewCount=(p:Post)=><span className="post-view-count"><Eye size={15}/>{(p.views||0).toLocaleString()} {(p.views||0)===1?'view':'views'}</span>;
   const compactCount=(count:number)=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(count);
   const voteButtons=(p:Post)=><span className="post-votes" role="group" aria-label="Post feedback">{(['like','dislike'] as const).map(direction=>{const active=direction==='like'?isLiked(p.id):!!me&&(data.dislikes?.[p.id]||[]).includes(me.id);const Icon=direction==='like'?ThumbsUp:ThumbsDown;return <button key={direction} className={`vote-button ${active?'active':''}`} title={direction==='like'?'Show me more like this':'Show me less of this post'} aria-label={direction==='like'?'Show me more like this':'Show me less of this post'} aria-pressed={!!active} onClick={()=>vote(p.id,direction)}><Icon size={17} fill={active?'currentColor':'none'}/>{direction==='like'&&<span className="action-count">{compactCount(p.serverBacked?(p.serverLikeCount||0):(data.likes[p.id]||[]).length)}</span>}</button>;})}</span>;
   const shareButton=(p:Post)=><button className="post-action" title="Share post" aria-label="Share post" onClick={()=>void share(p)}><Share2 size={17}/><span className="action-label">Share</span></button>;
-  const postStats=(p:Post,detail=false)=><div className="post-stats">{viewCount(p)}{p.author===me?.id&&<span className="creator-post-tools"><button aria-label="View post analytics" onClick={()=>setAnalyticsOpenId(p.id)}><BarChart3 size={14}/>Analytics</button><button aria-label="Boost post" onClick={()=>startBoost(p.id)}><TrendingUp size={14}/>Boost</button></span>}{p.ai&&!detail&&<span className="ai-label">AI-assisted</span>}</div>;
+  const postStats=(p:Post,detail=false)=>{
+    const ownPost=p.author===me?.id;
+    const showAi=p.ai&&!detail;
+    if(!ownPost&&!showAi)return null;
+    return <div className="post-stats">
+      {ownPost&&<button className="creator-post-tool" aria-label="View post analytics" onClick={()=>setAnalyticsOpenId(p.id)}><BarChart3 size={14}/>Analytics</button>}
+      {showAi&&<span className="ai-label">AI-assisted</span>}
+      {ownPost&&<button className="creator-post-tool creator-boost-tool" aria-label="Boost post" onClick={()=>startBoost(p.id)}><TrendingUp size={14}/>Boost</button>}
+    </div>;
+  };
   const postActions=(p:Post,detail=false)=><div className={`post-footer ${detail?'detail-footer':''}`}>{postStats(p,detail)}<div className="post-action-row" role="group" aria-label="Post actions">{!detail&&<button className="post-action" title="Reply" aria-label={`${visibleReplies(p.id).length} ${visibleReplies(p.id).length===1?'reply':'replies'}`} onClick={()=>openReplies(p.id)}><MessageCircle size={17}/><span className="action-count">{compactCount(visibleReplies(p.id).length)}</span><span className="action-label">{visibleReplies(p.id).length===1?'reply':'replies'}</span></button>}{voteButtons(p)}{repostButton(p)}{shareButton(p)}<button className={`post-action post-save ${isSaved(p.id)?'active':''}`} title={isSaved(p.id)?'Unsave post':'Save post'} aria-label={isSaved(p.id)?'Unsave post':'Save post'} aria-pressed={isSaved(p.id)} onClick={()=>save(p.id)}><Bookmark size={17} fill={isSaved(p.id)?'currentColor':'none'}/><span className="action-label">{isSaved(p.id)?'Saved':'Save'}</span></button></div></div>;
-  const postIdentity=(author:string,created:number,small=false,edited?:boolean)=><div className="repost-identity">
-    <button className="repost-profile" onClick={()=>go('profile',person(author)?.username||'')} aria-label={`View ${person(author)?.name||'author'} profile`}>
-      <Avatar person={person(author)} size={small?'small':'medium'}/>
-      <PersonName person={person(author)}/>
-    </button>
-    <time dateTime={new Date(created).toISOString()}>{relative(created)}{edited&&<span className="edited"> · edited</span>}</time>
-  </div>;
-  const cardNavigation=(id:string)=>({
-    role:'link',tabIndex:0,
-    onClick:(e:MouseEvent<HTMLElement>)=>{
-      e.stopPropagation();
-      if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||!(e.target instanceof Element)||e.target.closest('a,button,input,textarea,select,summary,dialog,video'))return;
-      if(window.getSelection()?.toString())return;
-      go('post',id);
-    },
-    onKeyDown:(e:ReactKeyboardEvent<HTMLElement>)=>{
-      if(e.target===e.currentTarget&&e.key==='Enter'){e.preventDefault();e.stopPropagation();go('post',id);}
-    }
-  });
+  const postIdentity=(post:Post)=>{
+    const author=person(post.author);
+    return <div className="repost-identity">
+      <button className="repost-profile" onClick={()=>go('profile',author?.username||'')} aria-label={`View ${author?.name||'author'} profile`}>
+        <Avatar person={author}/>
+        <PersonName person={author}/>
+      </button>
+      <PostBylineMeta entry={post} timeLabel={relative(post.created)}/>
+    </div>;
+  };
   const previewText=(text:string,maxLines=PREVIEW_LINES)=>route.page==='search'?<SearchPreview text={text} query={route.value} maxLines={maxLines}/>:text;
-  const quotedPost=(p:Post)=>{
+  const renderQuote=(p:Post)=>{
     if(p.quotedReply){
       const reply=p.quotedReplyData||visibleContentData.replies.find(reply=>reply.id===p.quotedReply);
-      if(!reply||blocked.includes(reply.author))return <div className="quoted-post unavailable-quote">Original reply unavailable.</div>;
-      return <div className="quoted-post quoted-reply"><span className="reply-preview-label">Reposted reply</span><ReplyPreview person={person(reply.author)} reply={reply} timeLabel={relative(reply.created)} onProfile={()=>go('profile',person(reply.author)?.username||'')} onOpen={()=>go('post',reply.post,undefined,true,reply.id)}>{previewText(reply.text)}</ReplyPreview></div>;
+      if(!reply||blocked.includes(reply.author))return <div className="context-preview quote-context unavailable-quote">Original reply unavailable.</div>;
+      const author=person(reply.author);
+      return <ConversationPreview person={author} entry={reply} timeLabel={relative(reply.created)} variant="quote" label="Reposted reply"
+        onProfile={()=>go('profile',author?.username||'')} onOpen={()=>{
+          const sourceLoaded=visibleContentData.posts.some(post=>post.id===reply.post);
+          if(route.page==='post'||!sourceLoaded){
+            go('post',reply.post,undefined,true,reply.id);
+            return;
+          }
+          openReplies(reply.post);
+          setReplyNav({stack:[reply.id],depth:1});
+        }}>
+        {previewText(reply.text,3)}
+      </ConversationPreview>;
     }
     if(!p.quotedPost)return null;
     const original=visibleContentData.posts.find(candidate=>candidate.id===p.quotedPost);
-    if(!original||blocked.includes(original.author))return <div className="quoted-post unavailable-quote">Original post unavailable.</div>;
-        return <article className="quoted-post clickable-quote" {...cardNavigation(original.id)} aria-label={`Open original post by ${person(original.author)?.name||'author'}`}>
-
-      <div className="result-meta quoted-post-header">
-        <div className="repost-identity"><span className="repost-profile"><Avatar person={person(original.author)} size="small"/><PersonName person={person(original.author)}/></span><time dateTime={new Date(original.created).toISOString()}>{relative(original.created)}{original.edited&&<span className="edited"> · edited</span>}</time></div>
-        {original.author!==me?.id&&<span className="button secondary follow-result preview-follow" aria-hidden="true">{isFollowing(original.author)?<Check size={13}/>:<Plus size={13}/>} {isFollowing(original.author)?'Following':'Follow'}</span>}
-      </div>
-      {original.text&&<span className="quoted-post-body">{previewText(original.text)}</span>}
-      {attachmentsOf(original).length>0&&<MediaSet dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={attachmentsOf(original)} preview/>}
-      {original.ai&&<span className="ai-label">AI-assisted</span>}
-
-    </article>;
+    if(!original||blocked.includes(original.author))return <div className="context-preview quote-context unavailable-quote">Original post unavailable.</div>;
+    const author=person(original.author),attachments=attachmentsOf(original);
+    return <ConversationPreview person={author} entry={original} timeLabel={relative(original.created)} kind="post" variant="quote" label="Reposted"
+      href={routeHref({page:'post',value:original.id})} onOpen={()=>go('post',original.id)} onProfile={()=>go('profile',author?.username||'')}
+      media={<>{attachments.length>0&&<MediaSet dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={attachments} preview/>}
+        {original.ai&&<span className="ai-label">AI-assisted</span>}</>}>
+      {original.text&&previewText(original.text,3)}
+    </ConversationPreview>;
   };
   const capturePlacement=(p:Post,boost?:Boost,position?:number)=>{
     if(!listContext)return;
     const entry={post:p.id,context:boost?boostContext(boost,listContext):listContext,position:position??rankedPosts.findIndex(item=>item.id===p.id)};
     clickedPlacement.current=entry;setTimeout(()=>{if(clickedPlacement.current===entry)clickedPlacement.current=null;},0);
   };
-  const renderPostCard=(p:Post,boost?:Boost,position?:number,surface:'feed'|'search'='feed')=>{
-    const match=surface==='search'?matchingReply(searchData,p,route.value,searchIndex):undefined;
-    return <article className={`result ${(p.quotedPost||p.quotedReply)?'comment-repost':''} ${boost?'sponsored-result':''}`} key={boost?`boost:${boost.id}`:p.id} onKeyDownCapture={()=>capturePlacement(p,boost,position)} onClickCapture={e=>{capturePlacement(p,boost,position);const anchor=(e.target as Element).closest('a');if(anchor&&anchor.getAttribute('href')===routeHref({page:'post',value:p.id}))noteClick(p.id);}} onClick={e=>{const target=e.target as Element;if(target.closest('button,a,input,textarea,select,.clickable-quote'))return;go('post',p.id);}} data-post-id={listContext?p.id:undefined} data-context={listContext?(boost?boostContext(boost,listContext):listContext):undefined} data-position={listContext?(position??rankedPosts.findIndex(item=>item.id===p.id)):undefined} aria-label={(p.quotedPost||p.quotedReply)?`Open repost by ${person(p.author)?.name||'author'}`:`Open post by ${person(p.author)?.name||'author'}`}>
+  const renderPostCard=(p:Post,{boost,position,surface='feed',reply}:{boost?:Boost;position?:number;surface?:'feed'|'search';reply?:Reply}={})=>{
+    const match=reply??(surface==='search'?matchingReply(searchData,p,route.value,searchIndex):undefined);
+    const byline=<>{postIdentity(p)}{p.author!==me?.id&&followButton(p.author)}</>;
+    const body=<PostPreviewBody groups={postGroups(p)} href={routeHref({page:'post',value:p.id})} onOpen={()=>go('post',p.id)}
+      transform={previewText} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos}
+      repost={!!(p.quotedPost||p.quotedReply)} searchQuery={surface==='search'?route.value:undefined}/>;
+    const matchPreview=match&&<ConversationPreview person={person(match.author)} entry={match} replyCount={previewReplyCount(match.id)}
+      timeLabel={relative(match.created)} variant="search"
+      onProfile={()=>go('profile',person(match.author)?.username||'')}
+      onOpen={()=>{openReplies(p.id);setReplyNav({stack:[match.id],depth:1});}}>
+      <SearchPreview text={match.text} query={route.value} maxLines={3}/>
+    </ConversationPreview>;
+    return <article className={`result post-thread ${(p.quotedPost||p.quotedReply)?'comment-repost':''} ${boost?'sponsored-result':''}`} key={reply?`reply:${reply.id}`:boost?`boost:${boost.id}`:p.id} onKeyDownCapture={()=>capturePlacement(p,boost,position)} onClickCapture={e=>{capturePlacement(p,boost,position);const anchor=(e.target as Element).closest('a');if(anchor&&anchor.getAttribute('href')===routeHref({page:'post',value:p.id}))noteClick(p.id);}} onClick={e=>{const target=e.target as Element;if(target.closest('button,a,input,textarea,select,.context-preview'))return;go('post',p.id);}} data-post-id={listContext?p.id:undefined} data-context={listContext?(boost?boostContext(boost,listContext):listContext):undefined} data-position={listContext?(position??rankedPosts.findIndex(item=>item.id===p.id)):undefined} aria-label={(p.quotedPost||p.quotedReply)?`Open repost by ${person(p.author)?.name||'author'}`:`Open post by ${person(p.author)?.name||'author'}`}>
       {boost&&<span className="sponsored-label">Sponsored <span>· Local preview</span></span>}
-      <div className={(p.quotedPost||p.quotedReply)?'comment-repost-header':'result-meta'}>{postIdentity(p.author,p.created,false,p.edited)}{p.author!==me?.id&&followButton(p.author)}</div>
-      <PostPreviewBody groups={postGroups(p)} href={routeHref({page:'post',value:p.id})} onOpen={()=>go('post',p.id)} transform={previewText} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} repost={!!(p.quotedPost||p.quotedReply)} searchQuery={surface==='search'?route.value:undefined}/>{quotedPost(p)}
-      {match&&<ReplyPreview actions={replyRepostButton(match)} person={person(match.author)} reply={match} timeLabel={relative(match.created)} matching onProfile={()=>go('profile',person(match.author)?.username||'')} onOpen={()=>go('post',p.id,undefined,true,match.id)}><SearchPreview text={match.text} query={route.value} maxLines={3}/></ReplyPreview>}
+      <div className={`post-thread-chain ${match?'has-match':''}`}>
+        <div className="result-meta post-thread-header">{byline}</div>
+        <div className="post-thread-content">{body}{renderQuote(p)}</div>
+        {matchPreview&&<div className="post-thread-match">{matchPreview}</div>}
+      </div>
       {postActions(p)}
     </article>;
   };
   const postCard=(p:Post)=>renderPostCard(p);
   const feedCard=(entry:ReturnType<typeof feedEntries>[number])=>postCard(entry.post);
-  const renderRanked=(posts:Post[],surface:'feed'|'search')=>sponsoredEntries(visibleContentData,posts,surface,route.value,boostClock).map((entry,position)=>renderPostCard(entry.post,entry.boost,position,surface));
+  const renderRanked=(posts:Post[],surface:'feed'|'search')=>sponsoredEntries(visibleContentData,posts,surface,route.value,boostClock).map((entry,position)=>renderPostCard(entry.post,{boost:entry.boost,position,surface}));
   const empty=(title:string,body:string,icon:ReactNode=<Search size={25}/>)=><div className="empty-state"><span className="empty-icon">{icon}</span><h2>{title}</h2><p>{body}</p></div>;
   const discoveryControls=<div className="discovery-controls">{discovery.loading&&<p role="status">{route.page==='search'?'Searching conversations…':'Loading posts…'}</p>}{discovery.error&&<div role="alert"><p>{discovery.error}</p><button className="button secondary small-button" onClick={discovery.retry}>Try again</button></div>}{discovery.hasMore&&!discovery.error&&<button className="button secondary" disabled={discovery.loading} onClick={discovery.loadMore}>Load more {route.page==='search'?'results':'posts'}</button>}</div>;
   const repostTarget=modal?.kind==='repost'?(modal.type==='reply'?data.replies.find(reply=>reply.id===modal.id):data.posts.find(post=>post.id===modal.id)):undefined;
@@ -919,35 +1047,72 @@ function PublicApp({local}:{local:boolean}) {
   </form>;
   if(!local&&window.location.hostname==='admin.rebur.co')return <AdminDashboard/>;
   if(route.page==='admin')return <AdminRedirect/>;
-  return <div className={`app ${route.page==='home'?'home-app':''} ${route.page==='for-you'||route.page==='following'?'feed-app':''} ${route.page==='settings'?'settings-app':''}`}>
-    {route.page!=='post'&&route.page!=='settings'&&<><header className="header"><a className="wordmark" href={routeHref({page:defaultTab(data),value:''})} aria-label="Rebur home" onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(defaultTab(data));}}}><img className="brand-logo" src="/logo.svg" alt="" width={32} height={32}/><span className="brand-name">Rebur</span></a>{route.page!=='home'&&route.page!=='for-you'&&route.page!=='following'&&route.page!=='settings'&&<div className="header-search">{searchBox()}</div>}<div className="header-actions" ref={menuRef}>
+  const browsePage=['home','for-you','following','search'].includes(route.page);
+  const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='saved'?'Saved posts':route.page==='analytics'?'Post analytics':'Page not found';
+  return <div className={`app ${browsePage?'browse-app':'focus-app'} ${route.page==='home'?'home-app':''} ${route.page==='for-you'||route.page==='following'?'feed-app':''} ${route.page==='settings'?'settings-app':''}`}>
+    {browsePage&&<><header className="header"><a className="wordmark" href={routeHref({page:defaultTab(data),value:''})} aria-label="Rebur home" onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(defaultTab(data));}}}><img className="brand-logo" src="/logo.svg" alt="" width={32} height={32}/><span className="brand-name">Rebur</span></a>{route.page!=='home'&&route.page!=='for-you'&&route.page!=='following'&&route.page!=='settings'&&<div className="header-search">{searchBox()}</div>}<div className="header-actions" ref={menuRef}>
       {(route.page==='for-you'||route.page==='following')&&<button className={`icon-button ${feedSearchOpen?'selected':''}`} aria-label={feedSearchOpen?'Close search':'Search'} aria-expanded={feedSearchOpen} aria-controls="feed-search" onClick={()=>setFeedSearchOpen(open=>!open)}>{feedSearchOpen?<X size={20}/>:<Search size={20} strokeWidth={1.6}/>}</button>}
       {me&&<div className="menu-anchor"><button className="icon-button header-create-button" aria-label="Create post" title="Create post" onClick={startPost}><Plus size={19}/></button></div>}
       <div className="menu-anchor">{me?<button className="account-button" aria-label="Account menu" aria-expanded={menu==='account'} onClick={()=>{setMenu(menu==='account'?null:'account');setNotificationsOpen(false);}}><Avatar person={me} size="small"/><ChevronDown size={13}/></button>:<button className="button join-button" onClick={()=>setModal({kind:'account'})}>Join Rebur<ArrowRight size={15}/></button>}{menu==='account'&&me&&<div className="dropdown account-panel"><div className="account-info"><PersonName person={me}/></div><button onClick={()=>go('profile',me.username)}><UserRound size={17}/>Your profile</button><button onClick={()=>go('saved')}><Bookmark size={17}/>Saved posts</button><button onClick={()=>{setMenu(null);go('settings');}}><Settings size={17}/>Settings</button><div className="menu-divider"/><section className="account-notifications" aria-label="Notifications"><button className="account-notifications-trigger" aria-expanded={notificationsOpen} onClick={()=>setNotificationsOpen(open=>!open)}><span><Bell size={16}/>Notifications{unread>0&&<strong className="unread-notice-count">{unread} new</strong>}</span><ChevronDown size={15}/></button>{notificationsOpen&&<div className="account-notification-panel"><div className="panel-title"><strong>Notifications</strong>{unread>0&&<button className="link" onClick={()=>void markNotificationsRead()}>Mark all read</button>}</div>{notices.length?notices.slice().reverse().map(n=><button key={n.id} className={`notice ${n.read?'':'unread'}`} onClick={()=>{void markNotificationsRead([n.id]);if(n.post.startsWith('profile:')){const target=person(n.post.slice(8));if(target)go('profile',target.username);}else go('post',n.post);}}><Avatar person={person(n.actor)} size="small"/><span className="notice-content"><PersonName person={person(n.actor)}/><span>{n.text}</span><small>{relative(n.created)}</small></span></button>):<div className="panel-empty"><Bell size={25}/><strong>No notifications yet</strong><p>Updates about replies and followed accounts will appear here.</p></div>}</div>}</section><div className="menu-divider"/><button onClick={()=>{setMenu(null);setModal({kind:'account'});}}><Users size={17}/>Switch account</button><button onClick={()=>{if(!local)void fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'}).catch(()=>undefined);setData(d=>local?{...d,current:null}:emptyData());setMenu(null);setNotificationsOpen(false);go('home');setToast('Signed out of Rebur.');}}><LogOut size={17}/>Sign out</button></div>}</div>
     </div>{(route.page==='for-you'||route.page==='following')&&feedSearchOpen&&<div id="feed-search" className="feed-search-form" onKeyDown={e=>{if(e.key==='Escape'){setFeedSearchOpen(false);document.querySelector<HTMLButtonElement>('[aria-controls="feed-search"]')?.focus();}}}>{searchBox(false,true)}</div>}</header>
     {me&&<nav className="primary-tabs" aria-label="Main navigation"><div className="primary-tabs-inner"><button className={route.page==='for-you'||route.page==='following'?'active':''} aria-current={route.page==='for-you'||route.page==='following'?'page':undefined} onClick={()=>go(preferences.followingFeed?'following':'for-you')}>For You</button><button className={route.page==='home'||route.page==='search'?'active':''} aria-current={route.page==='home'||route.page==='search'?'page':undefined} onClick={()=>go('home')}>Search</button></div></nav>}</>}
+    {!browsePage&&<PageBar title={pageTitle} onBack={back} backLabel={route.page==='settings'&&route.value?'Back to Settings':'Go back'} actions={route.page==='post'?<button type="button" onClick={surprise} aria-label="Surprise me" title="Surprise me"><Shuffle size={18}/><span className="page-action-label">Surprise me</span></button>:undefined}/>}
     {storageError&&route.page!=='settings'&&<div className="storage-warning" role="alert">{storageError}</div>}
     {robots&&<meta name="robots" content={robots}/>}
     <main id="main-content" className={route.page==='settings'?'settings-main':''}>
-      {route.page==='home'&&<section className="home-content"><div className="home-intro"><h1>{greeting()}</h1></div><div className="home-search">{searchBox(true)}<div className="search-actions"><button className="button primary" onClick={()=>search()} disabled={!query.trim()}>Search<ArrowRight size={17}/></button><button className="button secondary" onClick={surprise}><Shuffle size={17}/>Surprise me</button></div></div></section>}
-      {(route.page==='for-you'||route.page==='following')&&<div className="content-shell results-layout feed-layout"><section className="results-main"><div className="feed-view-controls" role="group" aria-label="Feed view"><button aria-pressed={route.page==='for-you'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:false}));go('for-you');}}>Recommended</button><button aria-pressed={route.page==='following'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:true}));go('following');}}>Following</button></div><p className="feed-view-description">{route.page==='following'?'The latest posts from people you follow.':'People, ideas, and conversations you may enjoy.'}</p>{rankedPosts.length?(route.page==='following'?followingPosts.map(feedCard):renderRanked(rankedPosts,'feed')):!discovery.loading&&!discovery.error&&empty(route.page==='following'?'Your Following feed starts with a follow':'No posts yet',route.page==='following'?'Follow people from their profiles to see their latest posts here.':'New posts will show up here.')}{discoveryControls}</section></div>}
+      {route.page==='home'&&<section className="home-content"><div className="home-search">{searchBox(true)}<div className="search-actions"><button className="button primary" onClick={()=>search()} disabled={!query.trim()}>Search<ArrowRight size={17}/></button><button className="button secondary" onClick={surprise}><Shuffle size={17}/>Surprise me</button></div></div></section>}
+      {(route.page==='for-you'||route.page==='following')&&<div className="content-shell results-layout feed-layout"><section className="results-main"><div className="feed-view-controls" role="group" aria-label="Feed view"><button aria-pressed={route.page==='for-you'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:false}));go('for-you');}}>Recommended</button><button aria-pressed={route.page==='following'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:true}));go('following');}}>Following</button></div>{rankedPosts.length?(route.page==='following'?followingPosts.map(feedCard):renderRanked(rankedPosts,'feed')):!discovery.loading&&!discovery.error&&empty(route.page==='following'?'Your Following feed starts with a follow':'No posts yet',route.page==='following'?'Follow people from their profiles to see their latest posts here.':'New posts will show up here.')}{discoveryControls}</section></div>}
 
-      {route.page==='search'&&<div className="content-shell results-layout"><section className="results-main"><div className="results-heading search-results-heading"><h1 className="sr-only">Search results</h1><p className="search-result-count">{discovery.loading&&!resultCount?'Searching…':`${resultCount.toLocaleString()} ${resultCount===1?'result':'results'}${discovery.hasMore?' loaded':''}`}</p></div>{route.value.startsWith('@')?<div className="profile-results">{data.people.filter(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id)).map(p=><button className="person-result" key={p.id} onClick={()=>go('profile',p.username)}><Avatar person={p}/><span className="person-summary"><PersonName person={p}/>{p.bio&&<small>{p.bio}</small>}</span><ChevronRight size={18}/></button>)}{!data.people.some(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id))&&empty('No profiles found','Try a different username.')}</div>:results.length?renderRanked(results,'search'):!discovery.loading&&!discovery.error&&empty('No conversations found',`No posts or replies match “${route.value}” yet. Try another search.`,<Search size={26}/>) }{!route.value.startsWith('@')&&discoveryControls}</section></div>}
-      {route.page==='post'&&(post&&!blocked.includes(post.author)?<div className="discussion-shell"><div className="discussion-nav"><button className="back-link" onClick={back}><ArrowLeft size={16}/>Back</button><button className="text-action" onClick={surprise}><Shuffle size={16}/>Surprise me</button></div><article className="discussion"><div className="discussion-meta">{postIdentity(post.author,post.created,false,post.edited)}<div className="discussion-controls">{post.author!==me?.id&&followButton(post.author)}{postMenu(post.id,post.author,'post')}</div></div><h1 className="sr-only">Post</h1>{postGroups(post).map((group,index)=>group.type==='text'?<div className="post-body" key={index}>{group.text}</div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {quotedPost(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section>{repliesOpen&&repliesSheet(post)}</div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}<button className="button secondary centered" onClick={back}>Back</button></div>)}
-      {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><button className="back-link" onClick={back}><ArrowLeft size={16}/>Back</button><div className="profile-top"><Avatar person={profile} size="large"/><div className="profile-identity"><div className="profile-name-line"><h1>{profile.name}</h1><span className="profile-username">@{profile.username}</span></div>{profile.bio&&<p className="profile-bio">{profile.bio}</p>}</div><div className="profile-buttons">{profile.id===me?.id?<button className="button secondary small-button" onClick={()=>setModal({kind:'editProfile'})}><Pencil size={15}/>Edit profile</button>:<>{followButton(profile.id)}<button className="icon-button" aria-label={blocked.includes(profile.id)?'Unblock person':'Block person'} onClick={()=>{if(!needAccount())return;const wasBlocked=blocked.includes(profile.id);if(isPublicServer()){fetch(`/api/blocks/${profile.id}`,{method:wasBlocked?'DELETE':'POST',credentials:'same-origin'}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not update block.');await syncSocial();setToast(wasBlocked?'Person unblocked.':'Person blocked. Their posts and follow relationships are now hidden.');}).catch(error=>setToast(error.message||'Could not update block.'));}else{setData(d=>({...d,blocks:toggle(d.blocks,me!.id,profile.id),followRequests:(d.followRequests||[]).filter(request=>!((request.requester===me!.id&&request.recipient===profile.id)||(request.requester===profile.id&&request.recipient===me!.id)))}));setToast(wasBlocked?'Person unblocked.':'Person blocked. Their posts and follow requests are now hidden.');}}}><Shield size={18}/></button></>}</div></div><div className="profile-counts"><span><strong>{profile.followers??Object.values(data.follows).filter(ids=>ids.includes(profile.id)).length}</strong> followers</span><span><strong>{profile.followingCount??(data.follows[profile.id]||[]).length}</strong> following</span><span><strong>{profile.postCount??visibleContentData.posts.filter(p=>p.author===profile.id).length}</strong> posts</span></div>{blocked.includes(profile.id)?empty('You’ve blocked this person','Unblock them using the shield button to see their contributions.'):<ProfileContributions data={visibleContentData} profile={profile} authorLine={authorLine} postCard={postCard} feedCard={feedCard} go={go} empty={empty} replyRepostButton={replyRepostButton}/>}</div>:<div className="narrow-content">{empty('Profile not found','Try searching for another username.')}</div>)}
-      {route.page==='saved'&&<div className="profile-shell"><h1>Saved posts</h1><p className="page-subtitle">View posts you have saved.</p>{me?visibleContentData.posts.filter(p=>isSaved(p.id)&&!blocked.includes(p.author)).length?visibleContentData.posts.filter(p=>isSaved(p.id)&&!blocked.includes(p.author)).map(postCard):empty('No saved posts yet','Save a post to find it here.',<Bookmark size={26}/>):<>{empty('Save posts for later','Create an account to save posts across devices.')}<button className="button primary centered" onClick={()=>setModal({kind:'account'})}>Create account</button></>}</div>}
-      {route.page==='settings'&&<SettingsPage data={data} section={route.value} storageError={storageError} onSection={value=>void navigate(routeHref({page:'settings',value}),{replace:!value,state:routerLocation.state})} onBack={back} onUpdate={patch=>{const next=updateSettings(data,patch);if(isPublicServer()&&me&&Object.keys(patch).some(key=>['privateAccount','allowCrawling','allowReplies','allowMentions','postAudience'].includes(key))){fetch('/api/profile',{method:'PATCH',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({name:me.name,bio:me.bio,...Object.fromEntries(Object.entries(patch).filter(([key])=>['privateAccount','allowCrawling','allowReplies','allowMentions','postAudience'].includes(key)))})}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not save account settings.');setData(current=>updateSettings(current,patch));}).catch(error=>setToast(error.message||'Could not save account settings.'));}else setData(next);}} onHomepage={setHomepage} onEdit={()=>setModal({kind:'editProfile'})} onJoin={()=>setModal({kind:'account'})} onSwitchProfile={()=>setModal({kind:'account'})} onSignOut={()=>{if(!local)void fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'}).catch(()=>undefined);setData(d=>local?{...d,current:null}:emptyData());go('home');setToast('Signed out of Rebur.');}} onUnblock={id=>{if(!me)return;if(isPublicServer()){fetch(`/api/blocks/${id}`,{method:'DELETE',credentials:'same-origin'}).then(()=>syncSocial()).catch(()=>setToast('Could not unblock account.'));}else setData(d=>({...d,blocks:toggle(d.blocks,me.id,id)}));}} onResolveFollow={(requester,approve)=>{if(!me)return;if(isPublicServer()){fetch(`/api/follow-requests/${requester}`,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:approve?'approve':'decline'})}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not update request.');await syncSocial();await refreshPublicPosts();setToast(approve?'Follow request approved.':'Follow request declined.');}).catch(error=>setToast(error.message||'Could not update request.'));}else setData(d=>resolveFollowRequest(d,me.id,requester,approve));}} onExport={exportAccount} onMarkRead={()=>void markNotificationsRead()} onResetFeedActivity={()=>{const reset=()=>{setData(d=>clearFeedActivity(d));setToast('Activity-based recommendations have been reset.');};if(isPublicServer())fetch('/api/account/activity',{method:'DELETE',credentials:'same-origin'}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not reset feed activity.');reset();}).catch(error=>setToast(error.message||'Could not reset feed activity.'));else reset();}} onInfo={kind=>setModal({kind})} twoStepEnabled={twoStepEnabled} onSetTwoStep={setTwoStep}/>}
-      {!['home','search','for-you','following','post','profile','saved','settings','analytics'].includes(route.page)&&<div className="narrow-content">{empty('Page not found','This page doesn’t exist.')}<button className="button secondary centered" onClick={back}>Back</button></div>}
+      {route.page==='search'&&<div className="content-shell results-layout search-layout"><section className="results-main"><div className="results-heading search-results-heading"><h1 className="sr-only">Search results</h1><p className="search-result-count">{discovery.loading&&!resultCount?'Searching…':`${resultCount.toLocaleString()} ${resultCount===1?'result':'results'}${discovery.hasMore?' loaded':''}`}</p></div>{route.value.startsWith('@')?<div className="profile-results">{data.people.filter(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id)).map(p=><button className="person-result" key={p.id} onClick={()=>go('profile',p.username)}><Avatar person={p}/><span className="person-summary"><PersonName person={p}/>{p.bio&&<small>{p.bio}</small>}</span><ChevronRight size={18}/></button>)}{!data.people.some(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id))&&empty('No profiles found','Try a different username.')}</div>:results.length?renderRanked(results,'search'):!discovery.loading&&!discovery.error&&empty('No conversations found',`No posts or replies match “${route.value}” yet. Try another search.`,<Search size={26}/>) }{!route.value.startsWith('@')&&discoveryControls}</section></div>}
+      {route.page==='post'&&(post&&!blocked.includes(post.author)?<div className="discussion-shell"><article className="discussion"><div className="discussion-meta">{postIdentity(post)}<div className="discussion-controls">{post.author!==me?.id&&followButton(post.author)}{postMenu(post.id,post.author,'post')}</div></div><h1 className="sr-only">Post</h1>{postGroups(post).map((group,index)=>group.type==='text'?<div className="post-body" key={index}>{group.text}</div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {renderQuote(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section>{repliesOpen&&repliesSheet(post)}</div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
+      {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-top"><Avatar person={profile} size="large"/><div className="profile-identity">
+        <div className="profile-counts">
+          <button type="button" onClick={()=>setConnectionList('followers')}>Followers <strong>{profile.followers??Object.values(data.follows).filter(ids=>ids.includes(profile.id)).length}</strong></button>
+          <button type="button" onClick={()=>setConnectionList('following')}>Following <strong>{profile.followingCount??(data.follows[profile.id]||[]).length}</strong></button>
+        </div>
+        <div className="profile-name-line"><h1>{profile.name}</h1><span className="profile-username">@{profile.username}</span></div>
+        {profile.bio&&<p className="profile-bio">{profile.bio}</p>}
+      </div>
+      <div className="profile-buttons">
+        {profile.id===me?.id
+          ?<button className="icon-button profile-options-trigger" aria-label="Profile options" onClick={()=>setModal({kind:'editProfile'})}><MoreHorizontal size={18}/></button>
+          :<details className="more-menu profile-options" onBlur={event=>{
+            if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;
+          }} onKeyDown={event=>{
+            if(event.key==='Escape'&&event.currentTarget.open){
+              event.currentTarget.open=false;
+              event.currentTarget.querySelector('summary')?.focus();
+            }
+          }}>
+            <summary className="icon-button profile-options-trigger" aria-label="Profile options"><MoreHorizontal size={18}/></summary>
+            <div className="dropdown small-dropdown">
+              <button type="button" onClick={event=>{
+                const menu=event.currentTarget.closest('details');
+                if(menu){menu.open=false;menu.querySelector('summary')?.focus();}
+                void toggleProfileBlock(profile.id);
+              }}><Shield size={15}/>{blocked.includes(profile.id)?'Unblock person':'Block person'}</button>
+            </div>
+          </details>}
+        {profile.id!==me?.id&&<div className="profile-side-follow">{followButton(profile.id)}</div>}
+      </div>
+      </div>{blocked.includes(profile.id)?empty('You’ve blocked this person','Unblock them from Profile options to see their contributions.'):<><ProfileContributions data={visibleContentData} profile={profile} postIds={discovery.ids} loading={discovery.loading} postCard={postCard} replyCard={(post,reply)=>renderPostCard(post,{reply})} empty={empty}/>{discoveryControls}</>}</div>:<div className="narrow-content">{empty('Profile not found','Try searching for another username.')}</div>)}
+      {route.page==='saved'&&<div className="profile-shell"><h1 className="sr-only">Saved posts</h1><p className="page-subtitle">View posts you have saved.</p>{me?visibleContentData.posts.filter(p=>isSaved(p.id)&&!blocked.includes(p.author)).length?visibleContentData.posts.filter(p=>isSaved(p.id)&&!blocked.includes(p.author)).map(postCard):empty('No saved posts yet','Save a post to find it here.',<Bookmark size={26}/>):<>{empty('Save posts for later','Create an account to save posts across devices.')}<button className="button primary centered" onClick={()=>setModal({kind:'account'})}>Create account</button></>}</div>}
+      {route.page==='settings'&&<SettingsPage data={data} section={route.value} storageError={storageError} onSection={openSettingsSection} onUpdate={patch=>{const next=updateSettings(data,patch);if(isPublicServer()&&me&&Object.keys(patch).some(key=>['privateAccount','allowCrawling','allowReplies','allowMentions','postAudience'].includes(key))){fetch('/api/profile',{method:'PATCH',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({name:me.name,bio:me.bio,...Object.fromEntries(Object.entries(patch).filter(([key])=>['privateAccount','allowCrawling','allowReplies','allowMentions','postAudience'].includes(key)))})}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not save account settings.');setData(current=>updateSettings(current,patch));}).catch(error=>setToast(error.message||'Could not save account settings.'));}else setData(next);}} onHomepage={setHomepage} onEdit={()=>setModal({kind:'editProfile'})} onJoin={()=>setModal({kind:'account'})} onSwitchProfile={()=>setModal({kind:'account'})} onSignOut={()=>{if(!local)void fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'}).catch(()=>undefined);setData(d=>local?{...d,current:null}:emptyData());go('home');setToast('Signed out of Rebur.');}} onUnblock={id=>{if(!me)return;if(isPublicServer()){fetch(`/api/blocks/${id}`,{method:'DELETE',credentials:'same-origin'}).then(()=>syncSocial()).catch(()=>setToast('Could not unblock account.'));}else setData(d=>({...d,blocks:toggle(d.blocks,me.id,id)}));}} onResolveFollow={(requester,approve)=>{if(!me)return;if(isPublicServer()){fetch(`/api/follow-requests/${requester}`,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:approve?'approve':'decline'})}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not update request.');await syncSocial();await refreshPublicPosts();setToast(approve?'Follow request approved.':'Follow request declined.');}).catch(error=>setToast(error.message||'Could not update request.'));}else setData(d=>resolveFollowRequest(d,me.id,requester,approve));}} onExport={exportAccount} onMarkRead={()=>void markNotificationsRead()} onResetFeedActivity={()=>{const reset=()=>{setData(d=>clearFeedActivity(d));setToast('Activity-based recommendations have been reset.');};if(isPublicServer())fetch('/api/account/activity',{method:'DELETE',credentials:'same-origin'}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not reset feed activity.');reset();}).catch(error=>setToast(error.message||'Could not reset feed activity.'));else reset();}} onInfo={kind=>setModal({kind})} twoStepEnabled={twoStepEnabled} onSetTwoStep={setTwoStep}/>}
+      {!['home','search','for-you','following','post','profile','saved','settings','analytics'].includes(route.page)&&<div className="narrow-content">{empty('Page not found','This page doesn’t exist.')}</div>}
+      {route.page==='analytics'&&<div className="narrow-content"><h1 className="sr-only">Post analytics</h1><AnalyticsPage data={data} id={route.value} onBack={back} onBoost={startBoost} onToggle={id=>setData(d=>toggleBoost(d,id))}/></div>}
     </main>
     {route.page!=='post'&&repliesOpen&&repliesPost&&repliesSheet(repliesPost)}
-    {(analyticsOpenId||(route.page==='analytics'?route.value:null))&&<Dialog title="Post analytics" close={()=>analyticsOpenId?setAnalyticsOpenId(null):back()}><AnalyticsPage data={data} id={analyticsOpenId||route.value} onBack={()=>analyticsOpenId?setAnalyticsOpenId(null):back()} onBoost={id=>{setAnalyticsOpenId(null);startBoost(id);}} onToggle={id=>setData(d=>toggleBoost(d,id))}/></Dialog>}
-    {route.page!=='settings'&&<footer className="footer"><span>© {new Date().getFullYear()} Rebur</span><nav aria-label="Footer"><button onClick={()=>setModal({kind:'about'})}>About</button><button onClick={()=>setModal({kind:'terms'})}>Terms</button><button onClick={()=>setModal({kind:'privacy'})}>Privacy</button><button onClick={()=>setModal({kind:'guidelines'})}>Guidelines</button></nav></footer>}
+    {connectionList&&route.page==='profile'&&profile&&<Dialog title={connectionList==='followers'?'Followers':'Following'} close={()=>setConnectionList(null)}>
+      <ProfileConnections key={profile.id+connectionList} data={data} profile={profile} list={connectionList} onOpen={username=>{setConnectionList(null);go('profile',username);}}/>
+    </Dialog>}
+    {analyticsOpenId&&<Dialog title="Post analytics" close={()=>setAnalyticsOpenId(null)}><AnalyticsPage data={data} id={analyticsOpenId} onBack={()=>setAnalyticsOpenId(null)} onBoost={id=>{setAnalyticsOpenId(null);startBoost(id);}} onToggle={id=>setData(d=>toggleBoost(d,id))}/></Dialog>}
+    {browsePage&&<footer className="footer"><span>© {new Date().getFullYear()} Rebur</span><nav aria-label="Footer"><button onClick={()=>setModal({kind:'about'})}>About</button><button onClick={()=>setModal({kind:'terms'})}>Terms</button><button onClick={()=>setModal({kind:'privacy'})}>Privacy</button><button onClick={()=>setModal({kind:'guidelines'})}>Guidelines</button></nav></footer>}
     {toast&&<div className="toast" role="status"><Check size={16}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={15}/></button></div>}
     {composing&&<Dialog close={()=>setComposing(false)}>{composer}</Dialog>}
     {termsAcceptanceRequired&&me&&<Dialog wide close={()=>{}} title="Please review Rebur’s updated terms"><p className="dialog-description">Our Terms of Service, Privacy Policy, and Community Guidelines were added after your account was created. Please review and accept them to continue using Rebur.</p><div className="legal-consent"><label><input type="checkbox" checked={termsConsentChecked} onChange={event=>setTermsConsentChecked(event.target.checked)}/>I agree to Rebur’s current Terms of Service, Privacy Policy, and Community Guidelines.</label><div><button type="button" className="link" onClick={()=>setModal({kind:'terms'})}>Read Terms</button><button type="button" className="link" onClick={()=>setModal({kind:'privacy'})}>Read Privacy Policy</button><button type="button" className="link" onClick={()=>setModal({kind:'guidelines'})}>Read Guidelines</button></div></div>{termsAcceptanceError&&<p className="form-error" role="alert">{termsAcceptanceError}</p>}<button className="button primary full-width" disabled={!termsConsentChecked} onClick={async()=>{setTermsAcceptanceError('');try{const response=await fetch('/api/auth/terms/accept',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({acceptTerms:true})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not save your acceptance.');setTermsAcceptanceRequired(false);setTermsConsentChecked(false);void syncSocial().catch(()=>undefined);void refreshPublicPosts().catch(()=>undefined);setToast('Thank you for reviewing Rebur’s updated terms.');}catch(error){setTermsAcceptanceError(error instanceof Error?error.message:'Could not save your acceptance.');}}}>Accept and continue</button></Dialog>}
     {modal&&<Dialog wide={['terms','privacy','guidelines'].includes(modal.kind)} title={modal.kind==='account'?(authVerification?'Verify your sign-in':'Join Rebur'):modal.kind==='editProfile'?'Edit profile':modal.kind==='boost'?'Boost post':modal.kind==='edit'?`Edit your ${modal.type}`:modal.kind==='delete'?`Delete this ${modal.type}?`:modal.kind==='report'?'Report a contribution':modal.kind==='repost'?'Repost':modal.kind==='about'?'About Rebur':modal.kind==='terms'?'Terms of Service':modal.kind==='privacy'?'Privacy Policy':'Community Guidelines'} close={()=>{if(modal.kind==='account'){setComposeAfterAccount(false);setAuthVerification(false);}setModal(null);}}>
       {modal.kind==='account'&&<AccountForm data={data} onVerificationChange={setAuthVerification} onCreate={(p,twoStep)=>{setAuthVerification(false);setTwoStepEnabled(!!twoStep);setData(d=>({...d,people:[...d.people,p],current:p.id,preferences:{...d.preferences,[p.id]:'home'}}));setModal(null);if(composeAfterAccount){setComposing(true);setComposeAfterAccount(false);}setToast(`Welcome, ${p.name.split(' ')[0]}. Your draft is available.`);}} onSelect={id=>{setAuthVerification(false);setData(d=>({...d,current:id}));setModal(null);if(composeAfterAccount){setComposing(true);setComposeAfterAccount(false);}setToast('Signed in to Rebur.');}}/>}
-      {modal.kind==='editProfile'&&me&&<ProfileForm me={me} onSave={(name,bio)=>{const saveLocal=()=>{setData(d=>({...d,people:d.people.map(p=>p.id===me.id?{...p,name,bio}:p)}));setModal(null);setToast('Profile updated.');};if(isPublicServer()){const value=getSettings(data);fetch('/api/profile',{method:'PATCH',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({name,bio,privateAccount:value.privateAccount,allowCrawling:value.allowCrawling,allowReplies:value.allowReplies,allowMentions:value.allowMentions,postAudience:value.postAudience})}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not update profile.');saveLocal();}).catch(error=>setToast(error.message||'Could not update profile.'));}else saveLocal();}}/>}
+      {modal.kind==='editProfile'&&me&&<ProfileForm me={me} onSave={saveProfile}/>}
       {modal.kind==='edit'&&(()=>{const target=modal.type==='post'?data.posts.find(item=>item.id===modal.id):undefined;if(target?.blocks?.length)return <EditBlocksForm texts={target.blocks.flatMap(block=>block.type==='text'?[block.text]:[])} hasMedia={target.blocks.some(block=>block.type==='media')} onSave={texts=>saveEditedBlocks(modal.id!,texts)}/>;return (<EditForm text={(modal.type==='post'?data.posts:data.replies).find(p=>p.id===modal.id)?.text||''} type={modal.type!} onSave={text=>saveEditedText(modal.id!,modal.type!,text)}/>);})()}
       {modal.kind==='repost'&&repostTarget&&<RepostForm post={repostTarget} author={person(repostTarget.author)} reposter={me} onCancel={()=>setModal(null)} onSubmit={async comment=>{const blockedMention=data.people.find(person=>mentionsInText(data,comment).includes(person.id)&&!canMentionUser(data,me!.id,person.id));if(blockedMention){setToast(`@${blockedMention.username} does not allow mentions from your account.`);return;}const original=modal.id!;if(isPublicServer()){try{const response=await fetch('/api/posts',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({text:comment,...(modal.type==='reply'?{quotedReply:original}:{quotedPost:original})})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not repost this post.');setModal(null);if(result.post?.status==='published'){await refreshPublicPosts([result.post.id,modal.type==='reply'?(repostTarget as Reply).post:original]);go('post',result.post.id,me?.username);setToast('Your repost is published.');}else setToast(result.message||'Your repost is held for moderation.');}catch(error){setToast(error instanceof Error?error.message:'Could not repost this post.');}return;}const id=uid(),created=Date.now();if(modal.type==='reply'&&!toggleReplyRepost(data,original,created,comment,id).posts.some(post=>post.id===id)){setToast('Only replies in public conversations can be reposted.');return;}setData(d=>{const next=modal.type==='reply'?toggleReplyRepost(d,original,created,comment,id):toggleRepost(d,original,created,comment,id);if(!next.posts.some(post=>post.id===id))return next;const source=modal.type==='reply'?d.replies.find(reply=>reply.id===original):d.posts.find(post=>post.id===original);const sourcePost=source&&'post' in source?source.post:original;const notices=[...makeNotices(d,me!.id,sourcePost,'repost',`${me!.name} reposted your ${modal.type==='reply'?'reply':'post'}.`,source?[source.author]:[],created),...makeNotices(d,me!.id,id,'mention',`${me!.name} mentioned you in a repost.`,mentionsInText(d,comment),created)];return {...next,notices:[...next.notices,...notices]};});setModal(null);go('post',id,me?.username);setToast('Your repost is published.');}}/>}
       {modal.kind==='delete'&&<><p className="dialog-description">{modal.type==='post'?'This removes the post and all its replies.':'This removes your reply.'} This cannot be undone.</p><div className="dialog-actions"><button className="button secondary" onClick={()=>setModal(null)}>Keep it</button><button className="button danger" onClick={()=>{if(modal.type==='post'){void deleteOwnPost(modal.id!);return;}void deleteOwnReply(modal.id!);}}>Delete {modal.type}</button></div></>}
@@ -969,32 +1134,32 @@ function ServerAccountForm({data,onCreate,onSelect,onVerificationChange}:{data:D
   const [name,setName]=useState('');const [username,setUsername]=useState('');const [email,setEmail]=useState('');const [password,setPassword]=useState('');
   const [acceptTerms,setAcceptTerms]=useState(false);const [legal,setLegal]=useState<'terms'|'privacy'|'guidelines'|null>(null);
   const [challenge,setChallenge]=useState<{id:string;resendAt:number}|null>(null);const [code,setCode]=useState('');const [seconds,setSeconds]=useState(0);
-  const [error,setError]=useState('');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);const [unverified,setUnverified]=useState(false);
+  const [error,setError]=useState('');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);const [forgotBusy,setForgotBusy]=useState(false);const [showPassword,setShowPassword]=useState(false);const [unverified,setUnverified]=useState(false);
   useEffect(()=>{if(!challenge)return;const tick=()=>setSeconds(Math.max(0,Math.ceil((challenge.resendAt-Date.now())/1000)));tick();const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer);},[challenge]);
   const resend=async()=>{try{const response=await fetch('/api/auth/verification/resend',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({email})});const result=await response.json();if(!response.ok)throw new Error(result.error||'Could not resend the verification email.');setMessage(result.message||'Check your email.');}catch(e){setError(e instanceof Error?e.message:'Could not resend the verification email.');}};
   const resendCode=async()=>{if(!challenge||seconds>0)return;setBusy(true);setError('');try{const response=await fetch('/api/auth/login/resend',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({challengeId:challenge.id})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not resend the sign-in code.');setChallenge({id:challenge.id,resendAt:result.resendAt});setMessage('A new sign-in code has been sent.');}catch(e){setError(e instanceof Error?e.message:'Could not resend the sign-in code.');}finally{setBusy(false);}};
-  const submit=async(event:FormEvent)=>{event.preventDefault();setBusy(true);setError('');setMessage('');setUnverified(false);try{
+  const submit=async(event:FormEvent)=>{event.preventDefault();const normalizedEmail=email.trim().toLowerCase();if(email!==normalizedEmail)setEmail(normalizedEmail);setBusy(true);setError('');setMessage('');setUnverified(false);try{
     if(challenge){const response=await fetch('/api/auth/login/verify-code',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({challengeId:challenge.id,code})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not verify the sign-in code.');const user=result.user;onCreate({id:user.id,name:user.name,username:user.username,bio:'',color:'sage'},user.twoStepEnabled===true);return;}
-    const response=await fetch(mode==='signup'?'/api/auth/signup':'/api/auth/login',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(mode==='signup'?{name,username,email,password,acceptTerms}:{email,password})});const result=await response.json().catch(()=>({}));if(!response.ok){setUnverified(result.code==='email_not_verified');throw new Error(result.error||'Account request failed.');}
+    const response=await fetch(mode==='signup'?'/api/auth/signup':'/api/auth/login',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(mode==='signup'?{name,username,email:normalizedEmail,password,acceptTerms}:{email:normalizedEmail,password})});const result=await response.json().catch(()=>({}));if(!response.ok){setUnverified(result.code==='email_not_verified');throw new Error(result.error||'Account request failed.');}
     if(mode==='signup'){setMode('login');setPassword('');setMessage(result.message||'Check your email. Your verification link will sign you in automatically.');return;}
     if(result.twoStepRequired){setChallenge({id:result.challengeId,resendAt:result.resendAt});setPassword('');setCode('');setMessage('A six-digit sign-in code was sent to your email.');onVerificationChange(true);return;}
     const user=result.user;onCreate({id:user.id,name:user.name,username:user.username,bio:'',color:'sage'},user.twoStepEnabled===true);
   }catch(e){setError(e instanceof Error?e.message:'Account request failed.');}finally{setBusy(false);}};
-  const forgot=async()=>{try{const response=await fetch('/api/auth/password/forgot',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({email})});const result=await response.json();setMessage(result.message||'Check your email.');}catch{setError('Could not request a password reset.');}};
+  const forgot=async()=>{const normalizedEmail=email.trim().toLowerCase();if(!normalizedEmail){setError('Enter your email first.');return;}setForgotBusy(true);setError('');setMessage('');try{const response=await fetch('/api/auth/password/forgot',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({email:normalizedEmail})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not request a password reset.');setMessage(result.message||'If an account exists, a reset link is on its way.');}catch(error){setError(error instanceof Error?error.message:'Could not request a password reset.');}finally{setForgotBusy(false);}};
   const switchMode=()=>{setChallenge(null);onVerificationChange(false);setCode('');setAcceptTerms(false);setMode(mode==='signup'?'login':'signup');setError('');setMessage('');};
   if(challenge)return <section className="login-verification-page" aria-labelledby="login-verification-title"><button type="button" className="link verification-back" onClick={()=>{setChallenge(null);onVerificationChange(false);setCode('');setError('');setMessage('Enter your password to restart sign-in.');}}><ArrowLeft size={15}/>Back to sign in</button><div className="login-verification-copy"><span className="verification-kicker">SECURITY CHECK</span><h2 id="login-verification-title">Check your email</h2><p>Enter the six-digit sign-in code we sent to</p><strong className="verification-email">{email}</strong><small>The code expires in 10 minutes. Keep this page open while you check your inbox.</small></div><form className="stack-form login-verification-form" onSubmit={submit}><label htmlFor="login-verification-code">Sign-in verification code<input id="login-verification-code" autoFocus autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,'').slice(0,6))} maxLength={6} required/></label>{error&&<p role="alert" className="form-error">{error}</p>}{message&&<p role="status" className="verification-message">{message}</p>}<button className="button primary full-width" disabled={busy||code.length!==6}>{busy?'Verifying…':'Verify and sign in'}<ArrowRight size={16}/></button></form><div className="login-code-actions verification-actions"><button type="button" className="link" disabled={busy||seconds>0} onClick={()=>void resendCode()}>{seconds>0?`Resend code in ${seconds}s`:'Resend code'}</button><button type="button" className="link" onClick={()=>{setChallenge(null);onVerificationChange(false);setCode('');setError('');setMessage('Enter your password to sign in with a different email.');setEmail('');}}>Use a different email</button></div></section>;
-  return <><p className="dialog-description">{mode==='signup'?'Create a Rebur account. We’ll email you a verification link before sign in.':'Sign in with your verified Rebur account.'}</p><form className="stack-form" onSubmit={submit}>
+  return <><p className="dialog-description">{mode==='signup'?'Create a Rebur account. We’ll email you a verification link before sign in.':'Sign in with your verified Rebur account.'}</p><form className="stack-form auth-form" autoComplete="on" onSubmit={submit}>
     {mode==='signup'&&<><label>Your name<input autoComplete="name" value={name} onChange={e=>setName(e.target.value)} maxLength={50} required/></label><label>Username<div className="username-input"><span>@</span><input autoComplete="username" value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} minLength={3} maxLength={20} pattern="[a-z0-9_]{3,20}" required/></div><small>3–20 letters, numbers, or underscores.</small></label></>}
     <label>Email<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} maxLength={254} required/></label>
-    <label>Password<input type="password" autoComplete={mode==='signup'?'new-password':'current-password'} value={password} onChange={e=>setPassword(e.target.value)} minLength={12} maxLength={128} required/><small>At least 12 characters.</small></label>
+    <label>Password<div className="auth-password-field"><input type={showPassword?'text':'password'} autoComplete={mode==='signup'?'new-password':'current-password'} value={password} onChange={e=>setPassword(e.target.value)} minLength={12} maxLength={128} required/><button type="button" className="auth-password-toggle" aria-label={showPassword?'Hide password':'Show password'} onClick={()=>setShowPassword(value=>!value)}><Eye size={16}/></button></div><small>At least 12 characters.</small></label>
     {mode==='signup'&&<div className="legal-consent"><label><input type="checkbox" checked={acceptTerms} onChange={event=>setAcceptTerms(event.target.checked)} required/>I agree to Rebur’s Terms of Service, Privacy Policy, and Community Guidelines.</label><div><button type="button" className="link" onClick={()=>setLegal('terms')}>Read Terms</button><button type="button" className="link" onClick={()=>setLegal('privacy')}>Read Privacy</button><button type="button" className="link" onClick={()=>setLegal('guidelines')}>Read Guidelines</button></div></div>}
-    {error&&<p role="alert" className="form-error">{error}</p>}{message&&<p role="status">{message}</p>}{unverified&&<button type="button" className="link" onClick={()=>void resend()}>Resend verification email</button>}
+    {error&&<p role="alert" className="form-error auth-feedback">{error}</p>}{message&&<p role="status" className="auth-feedback auth-success">{message}</p>}{unverified&&<button type="button" className="link" onClick={()=>void resend()}>Resend verification email</button>}
     <button className="button primary full-width" disabled={busy}>{busy?'Please wait…':mode==='signup'?'Create account':'Sign in'}<ArrowRight size={16}/></button>
-    {mode==='login'&&<button type="button" className="link" onClick={()=>void forgot()}>Forgot password?</button>}
+    {mode==='login'&&<button type="button" className="link auth-recovery" disabled={forgotBusy||busy} onClick={()=>void forgot()}>{forgotBusy?'Sending reset link…':'Forgot password?'}</button>}
     <p className="fine-print">{mode==='signup'?'Your password is stored as a one-way hash. Email verification is required.':'Sign in works only after verifying your email.'} Any draft you started will stay in place.</p>
     <button type="button" className="link" onClick={switchMode}>{mode==='signup'?'Already have an account? Sign in':'Need an account? Create one'}</button>
   </form>{legal&&<Dialog wide title={legal==='terms'?'Terms of Service':legal==='privacy'?'Privacy Policy':'Community Guidelines'} close={()=>setLegal(null)}>{legal==='terms'?<TermsOfService/>:legal==='privacy'?<PrivacyPolicy/>:<CommunityGuidelines/>}</Dialog>}</>;
-}function ProfileForm({me,onSave}:{me:Person;onSave:(name:string,bio:string)=>void}) {const [name,setName]=useState(me.name);const [bio,setBio]=useState(me.bio);return <form className="stack-form" onSubmit={e=>{e.preventDefault();if(name.trim())onSave(name.trim(),bio.trim());}}><label>Name<input value={name} onChange={e=>setName(e.target.value)} maxLength={50} required/></label><label>Bio<textarea value={bio} onChange={e=>setBio(e.target.value)} maxLength={240} rows={4} placeholder="Write a short bio…"/><small>{bio.length}/240</small></label><button className="button primary" disabled={!name.trim()}>Save changes</button></form>;}
+}
 function EditForm({text,type,onSave}:{text:string;type:'post'|'reply';onSave:(text:string)=>void}) {
   const MAX_POST_CHARS=postCharacterLimit();
   const [value,setValue]=useState(text);
@@ -1019,15 +1184,24 @@ function ReportForm({onSubmit}:{onSubmit:(category:string,description:string)=>P
   const [category,setCategory]=useState('spam');const [description,setDescription]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);
   return <form className="stack-form" onSubmit={async event=>{event.preventDefault();setBusy(true);setError('');try{await onSubmit(category,description.trim());}catch(reason){setError(reason instanceof Error?reason.message:'Could not send this report.');}finally{setBusy(false);}}}><p className="dialog-description">{isLocalMode()?'Test reports stay in this browser.':'Reports are sent to Rebur’s moderation queue. Avoid including unnecessary sensitive details.'}</p><label>Reason<select value={category} onChange={event=>setCategory(event.target.value)}><option value="spam">Spam or misleading content</option><option value="harassment">Harassment or threats</option><option value="safety_concern">Safety concern</option><option value="impersonation">Impersonation</option><option value="privacy">Private information</option><option value="other">Other</option></select></label><label>Details (optional)<textarea value={description} onChange={event=>setDescription(event.target.value)} maxLength={2000} rows={3}/></label>{error&&<p className="form-error" role="alert">{error}</p>}<button className="button primary" disabled={busy}>{busy?'Sending…':'Send report'}</button></form>;
 }
-function ProfileContributions({data,profile,authorLine,postCard,feedCard,go,empty,replyRepostButton}:{data:Data;replyRepostButton:(reply:Reply)=>ReactNode;profile:Person;authorLine:(author:string,created:number,edited?:boolean)=>ReactNode;postCard:(p:Post)=>ReactNode;feedCard:(entry:ReturnType<typeof feedEntries>[number])=>ReactNode;go:(page:string,value:string)=>void;empty:(title:string,body:string,icon?:ReactNode)=>ReactNode}) {
+function ProfileContributions({data,profile,postIds,loading,postCard,replyCard,empty}:{
+  data:Data;profile:Person;postIds:string[]|null;loading:boolean;
+  postCard:(post:Post)=>ReactNode;replyCard:(post:Post,reply:Reply)=>ReactNode;
+  empty:(title:string,body:string,icon?:ReactNode)=>ReactNode;
+}) {
   const [tab,setTab]=useState<'posts'|'reposts'|'replies'>('posts');
-  const posts=data.posts.filter(p=>p.author===profile.id&&!p.quotedPost&&!p.quotedReply).slice().sort((a,b)=>b.created-a.created);
+  const contributions=data.posts.filter(post=>post.author===profile.id&&(!postIds||postIds.includes(post.id)));
+  const posts=contributions.filter(p=>!p.quotedPost&&!p.quotedReply).slice().sort((a,b)=>b.created-a.created);
   const blocked=data.current?data.blocks[data.current]||[]:[];
-  const reposts=data.posts.filter(p=>p.author===profile.id&&(p.quotedPost||p.quotedReply)).slice().sort((a,b)=>b.created-a.created);
-  const replies=data.replies.filter(r=>r.author===profile.id&&data.posts.some(p=>p.id===r.post&&!blocked.includes(p.author)));
+  const reposts=contributions.filter(p=>p.quotedPost||p.quotedReply).slice().sort((a,b)=>b.created-a.created);
+  const visiblePosts=new Map(data.posts.filter(post=>!blocked.includes(post.author)).map(post=>[post.id,post]));
+  const replies=data.replies.flatMap(reply=>{
+    const post=visiblePosts.get(reply.post);
+    return reply.author===profile.id&&post?[{post,reply}]:[];
+  });
   return <><div className="profile-tabs" role="tablist" aria-label="Profile contributions">
     <button role="tab" aria-selected={tab==='posts'} onClick={()=>setTab('posts')}>Posts <span>{posts.length}</span></button>
     <button role="tab" aria-selected={tab==='reposts'} onClick={()=>setTab('reposts')}>Reposts <span>{reposts.length}</span></button>
     <button role="tab" aria-selected={tab==='replies'} onClick={()=>setTab('replies')}>Replies <span>{replies.length}</span></button>
-  </div><div role="tabpanel">{tab==='posts'?(posts.length?posts.map(postCard):empty('No posts yet.','Posts you publish will appear here.')):tab==='reposts'?(reposts.length?reposts.map(post=>feedCard({post,created:post.created})):empty('No reposts yet.','Posts you repost will appear here.')):replies.length?replies.map(r=><article className="profile-reply" key={r.id}>{authorLine(r.author,r.created,r.edited)}<button className="link" onClick={()=>go('post',r.post)}>In: {excerptOf(data.posts.find(p=>p.id===r.post)!)}</button><p>{r.text}</p>{replyRepostButton(r)}</article>):empty('No replies yet.','Replies will appear here.')}</div></>;
+  </div><div role="tabpanel">{tab==='posts'?(posts.length?posts.map(postCard):loading?null:empty('No posts yet.','Posts you publish will appear here.')):tab==='reposts'?(reposts.length?reposts.map(postCard):loading?null:empty('No reposts yet.','Posts you repost will appear here.')):replies.length?replies.map(({post,reply})=>replyCard(post,reply)):empty('No replies yet.','Replies will appear here.')}</div></>;
 }

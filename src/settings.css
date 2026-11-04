@@ -1,14 +1,9 @@
 .settings-app{min-height:100dvh;width:100%;max-width:none;margin:0;padding:0;background:var(--paper)}
 .settings-main{flex:1;width:100%;max-width:none;margin:0;padding:0}
-.settings-shell{min-height:100dvh;width:100%;margin:0 auto;background:var(--paper);color:var(--ink)}
-.settings-topbar{display:flex;align-items:center;gap:12px;min-height:68px;padding:12px max(24px,calc((100vw - 820px)/2));border-bottom:1px solid var(--border)}
-.settings-topbar h1{margin:0;font-size:20px;font-weight:650;letter-spacing:-.35px}
-.settings-back{display:grid;place-items:center;width:36px;height:36px;flex:0 0 36px;border-radius:50%;color:var(--ink)}
-.settings-back:hover{background:var(--soft)}
-.settings-home,.settings-detail{width:min(100%,760px);margin:0 auto;padding:28px 28px 40px}
-.settings-page-stack{position:relative;min-height:calc(100dvh - 68px);overflow:hidden}
+.settings-shell{width:100%;margin:0 auto;background:var(--paper);color:var(--ink)}
+.settings-home,.settings-detail{width:min(100%,780px);margin:0 auto;padding:28px 24px 40px}
+.settings-page-stack{position:relative}
 .settings-home{position:relative}
-.settings-home-covered{pointer-events:none}
 .settings-home-intro{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.6}
 .settings-categories{display:flex;flex-direction:column}
 .settings-category{display:grid;grid-template-columns:24px minmax(0,1fr) 18px;align-items:center;gap:14px;width:100%;min-height:70px;padding:10px 4px;border-bottom:1px solid var(--border);text-align:left}
@@ -18,7 +13,7 @@
 .settings-category strong{display:block;font-size:13px;font-weight:600;line-height:1.45}
 .settings-category small{display:block;margin-top:2px;color:var(--muted);font-size:11px;line-height:1.45}
 .settings-category>svg{color:var(--muted)}
-.settings-detail{position:absolute;z-index:1;inset:0;width:100%;max-width:none;overflow-y:auto;background:var(--paper);box-shadow:-10px 0 26px #0000000b;animation:settings-panel-in .26s cubic-bezier(.2,.8,.2,1)}
+.settings-detail{position:relative;background:var(--paper);animation:settings-panel-in .18s ease-out}
 .settings-detail-heading,.settings-detail-content,.settings-detail>.settings-save-note{width:min(100%,760px);margin-right:auto;margin-left:auto}
 .settings-detail-heading{display:flex;align-items:center;gap:12px;padding:0 0 20px;border-bottom:1px solid var(--border)}
 .settings-detail-heading>span{display:grid;place-items:center;width:24px;height:24px;color:var(--muted)}
@@ -59,10 +54,9 @@
 .settings-empty h3{margin:0;color:var(--ink)}
 .settings-empty p{font-size:12px;line-height:1.7}
 html[data-reading-size="large"] :is(.result .result-body,.quoted-post-body,.post-body,.reply p,.profile-reply p){font-size:16px;line-height:1.85}
-@keyframes settings-panel-in{from{transform:translateX(100%)}to{transform:translateX(0)}}
+@keyframes settings-panel-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:600px){
-  .settings-topbar{min-height:58px;padding:8px 16px}
-  .settings-home,.settings-detail{padding:22px 18px 32px}
+  .settings-home,.settings-detail{padding:24px 20px 32px}
   .settings-category{min-height:62px;gap:10px}
   .preference-row{gap:14px}
   .preference-row select{max-width:145px}
@@ -104,3 +98,6 @@ html[data-theme="dark"] .preference-switch input:checked+span{background:#f2f2f2
 html[data-theme="dark"] .preference-switch input:checked+span:after{background:#090909}
 html[data-theme="dark"] .settings-danger .preference-row strong,html[data-theme="dark"] .settings-danger .button{color:#e19a9a}
 html[data-theme="dark"] .settings-danger .button{border-color:#694848}
+
+.settings-local-note{width:min(100%,780px);margin:20px auto 0;padding:0 24px;line-height:1.6}
+@media(max-width:600px){.settings-local-note{padding:0 20px}}

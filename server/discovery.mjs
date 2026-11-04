@@ -11,10 +11,12 @@ export function discoveryOptions(url) {
   const following=params.get('feed')==='following';
   const postId=params.get('post')||null;
   if(postId&&!uuid.test(postId))throw invalid('Invalid post.');
+  const authorId=params.get("author")||null;
+  if(authorId&&!uuid.test(authorId))throw invalid("Invalid author.");
   const requested=Number(params.get('limit')||50);
   if(!Number.isSafeInteger(requested)||requested<1)throw invalid('Invalid page size.');
   const limit=Math.min(100,requested);
-  const scope=createHash('sha256').update(JSON.stringify([query,following,postId])).digest('hex').slice(0,16);
+  const scope=createHash('sha256').update(JSON.stringify([query,following,postId,authorId])).digest('hex').slice(0,16);
   let cursor=null;
   if(params.has('cursor')){
     try{
@@ -23,7 +25,7 @@ export function discoveryOptions(url) {
       if(cursor.scope!==scope||!uuid.test(cursor.id)||typeof cursor.at!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(cursor.at)||!Number.isFinite(Date.parse(cursor.at))||!Number.isFinite(cursor.rank)||cursor.rank<0)throw 0;
     }catch{throw invalid('This page link is invalid. Start the search again.');}
   }
-  return {query,tsquery:terms.length?terms.join(' | '):null,following,postId,limit,scope,cursor};
+  return {query,tsquery:terms.length?terms.join(' | '):null,following,postId,authorId,limit,scope,cursor};
 }
 
 export function discoveryPage(rows,options) {

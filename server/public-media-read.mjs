@@ -2,6 +2,33 @@ import { database } from './db.mjs';
 import { publicSession } from './public-auth.mjs';
 import { approvedBucket, presignPrivateRead } from './storage.mjs';
 
+export async function readProfilePhoto(request,id,dependencies={}){
+  if(!/^[0-9a-f-]{36}$/i.test(id))return new Response(null,{status:404});
+  const sql=dependencies.sql||database(), session=dependencies.session||publicSession;
+  let viewer=null;
+  try{viewer=await session(request);}catch{}
+  const viewerId=viewer?.id??null;
+  const [photo]=await sql`
+    select m.approved_key
+    from media_assets m
+    join public_profile_photos photo on photo.avatar_id=m.id and photo.account_id=m.account_id
+    join public_profiles p on p.account_id=photo.account_id
+    join user_accounts a on a.id=p.account_id
+    where m.id=${id} and m.purpose='profile_photo'
+      and a.status in ('active','warned') and a.email_verified_at is not null
+      and (not p.private_account or a.id=${viewerId}::uuid or exists(
+        select 1 from public_follows f where f.requester_id=${viewerId}::uuid and f.recipient_id=a.id
+      ))
+      and not exists(select 1 from public_blocks b where
+        (b.blocker_id=${viewerId}::uuid and b.blocked_id=a.id) or
+        (b.blocked_id=${viewerId}::uuid and b.blocker_id=a.id)
+      )
+  `;
+  if(!photo)return new Response(null,{status:404,headers:{'cache-control':'no-store'}});
+  const sign=dependencies.sign||((key)=>presignPrivateRead(approvedBucket(),key));
+  return new Response(null,{status:302,headers:{location:await sign(photo.approved_key),'cache-control':'private, no-store'}});
+}
+
 export async function readPublicMedia(request, id) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return Response.json({error:'Media not found'}, {status:404});
   let viewer=null; try { viewer=await publicSession(request); } catch {}

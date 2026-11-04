@@ -1,7 +1,7 @@
 import {appFetch as fetch, isLocalMode, isPublicServer} from './app-mode';
 import {useEffect,useState,type ReactNode} from 'react';
 import {
-  ArrowLeft,Bell,ChevronRight,Database,Info,LockKeyhole,Palette,
+  Bell,ChevronRight,Database,Info,LockKeyhole,Palette,
   Shield,SlidersHorizontal,Trash2,UserRound,Users,Download,LogOut
 } from 'lucide-react';
 import type {Data,Person} from './model';
@@ -21,6 +21,8 @@ const sections=[
   ['data','Your data',Database,'Review, export, and manage your information.'],
   ['about','Help & about',Info,'Get help and learn about Rebur.'],
 ] as const;
+export const settingsPageTitle=(section:string)=>sections.find(([id])=>id===section)?.[1]||'Settings';
+
 type SectionId=typeof sections[number][0];
 type BooleanSetting={ [K in keyof UserSettings]:UserSettings[K] extends boolean?K:never }[keyof UserSettings];
 
@@ -30,7 +32,7 @@ function Row({title,description,children}:{title:string;description:string;child
 function Switch({label,checked,onChange}:{label:string;checked:boolean;onChange:(value:boolean)=>void}){
   return <label className="preference-switch"><input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={event=>onChange(event.target.checked)}/><span aria-hidden="true"/></label>;
 }
-export function SettingsPage({data,section,storageError,onSection,onBack,onUpdate,onHomepage,onEdit,onJoin,onSignOut,onSwitchProfile,onUnblock,onResolveFollow,onExport,onMarkRead,onResetFeedActivity,onInfo,twoStepEnabled,onSetTwoStep}:{data:Data;section:string;storageError:string;onSection:(section:string)=>void;onBack:()=>void;onUpdate:(patch:Partial<UserSettings>)=>void;onHomepage:(value:string)=>void;onEdit:()=>void;onJoin:()=>void;onSignOut:()=>void;onSwitchProfile:()=>void;onUnblock:(id:string)=>void;onResolveFollow:(requester:string,approve:boolean)=>void;onExport:()=>void;onMarkRead:()=>void;onResetFeedActivity:()=>void;onInfo:(kind:'about'|'privacy'|'guidelines')=>void;twoStepEnabled:boolean;onSetTwoStep:(enabled:boolean)=>void}){
+export function SettingsPage({data,section,storageError,onSection,onUpdate,onHomepage,onEdit,onJoin,onSignOut,onSwitchProfile,onUnblock,onResolveFollow,onExport,onMarkRead,onResetFeedActivity,onInfo,twoStepEnabled,onSetTwoStep}:{data:Data;section:string;storageError:string;onSection:(section:string)=>void;onUpdate:(patch:Partial<UserSettings>)=>void;onHomepage:(value:string)=>void;onEdit:()=>void;onJoin:()=>void;onSignOut:()=>void;onSwitchProfile:()=>void;onUnblock:(id:string)=>void;onResolveFollow:(requester:string,approve:boolean)=>void;onExport:()=>void;onMarkRead:()=>void;onResetFeedActivity:()=>void;onInfo:(kind:'about'|'privacy'|'guidelines')=>void;twoStepEnabled:boolean;onSetTwoStep:(enabled:boolean)=>void}){
   const me=data.people.find(person=>person.id===data.current);
   const preferences=getSettings(data);
   const blocked=(me?data.blocks[me.id]||[]:[]).map(id=>data.people.find(person=>person.id===id)).filter((person):person is Person=>!!person);
@@ -43,7 +45,6 @@ export function SettingsPage({data,section,storageError,onSection,onBack,onUpdat
   useEffect(()=>{if(section!=='security'||!me||!isPublicServer())return;let cancelled=false;fetch('/api/account/sessions',{credentials:'same-origin'}).then(async response=>{const result=await response.json();if(!response.ok)throw new Error(result.error||'Could not load sessions.');if(!cancelled)setSessions(result.sessions||[]);}).catch(error=>{if(!cancelled)setSessionsError(error.message||'Could not load sessions.');});return()=>{cancelled=true;};},[section,me?.id]);
   const setPush=async(enabled:boolean)=>{setPushError('');if(isLocalMode()){onUpdate({notifyPush:enabled});return;}try{if(!('serviceWorker'in navigator)||!('PushManager'in window))throw new Error('Push notifications are not supported by this browser.');const registration=await navigator.serviceWorker.register('/sw.js');if(!enabled){const subscription=await registration.pushManager.getSubscription();if(subscription){await fetch('/api/account/push-subscriptions',{method:'DELETE',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({endpoint:subscription.endpoint})});await subscription.unsubscribe();}onUpdate({notifyPush:false});return;}const keyResponse=await fetch('/api/account/push-key',{credentials:'same-origin'});const {publicKey}=await keyResponse.json();if(!keyResponse.ok||!publicKey)throw new Error('Push delivery is not configured on Rebur yet.');const permission=await Notification.requestPermission();if(permission!=='granted')throw new Error('Allow notifications in your browser to enable push.');const encodedKey=publicKey.replace(/-/g,'+').replace(/_/g,'/'),applicationServerKey=Uint8Array.from(atob(encodedKey+'='.repeat((4-encodedKey.length%4)%4)),character=>character.charCodeAt(0));const subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey});const saved=await fetch('/api/account/push-subscriptions',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(subscription)});const result=await saved.json().catch(()=>({}));if(!saved.ok)throw new Error(result.error||'Could not save push subscription.');onUpdate({notifyPush:true});}catch(error){setPushError(error instanceof Error?error.message:'Could not update push notifications.');}};
   const toggle=(key:BooleanSetting,title:string,description:string)=><Row title={title} description={description}><Switch label={title} checked={preferences[key]} onChange={value=>onUpdate({[key]:value})}/></Row>;
-  const navigateBack=()=>selected?onSection(''):onBack();
   const contents:Record<SectionId,ReactNode>={
     account:me?<><div className="settings-profile"><Avatar person={me} size="medium"/><span><strong>{me.name}</strong><small>@{me.username}</small></span><button className="button secondary small-button" onClick={onEdit}>Edit profile</button></div><Row title="Default page" description="Choose the first page you see when you open Rebur."><select aria-label="Default homepage tab" value={data.preferences?.[me.id]||'home'} onChange={event=>onHomepage(event.target.value)}><option value="home">Search</option><option value="for-you">For You</option></select></Row><Row title="Switch account" description="Sign out and sign in to another Rebur account."><button className="button secondary small-button" onClick={onSwitchProfile}>Switch</button></Row><Row title="Log out" description="Log out of this Rebur account."><button className="button secondary small-button" onClick={onSignOut}><LogOut size={15}/>Log out</button></Row></>:<div className="settings-empty"><UserRound size={24}/><h3>Create an account</h3><p>Choose a profile to save your preferences.</p><button className="button primary small-button" onClick={onJoin}>Create account</button></div>,
     verification:me?<><p className="settings-section-intro">Add a second step to sign-in. Rebur will email you a one-time code after your password is accepted.</p><Row title="Require a sign-in code" description="A six-digit code is sent to your verified email whenever you sign in."><Switch label="Require a sign-in code" checked={twoStepEnabled} onChange={onSetTwoStep}/></Row><p className="settings-note">Keep access to your verified email to avoid being locked out.</p></>:<div className="settings-empty"><LockKeyhole size={24}/><h3>Sign in protection</h3><p>Sign in to manage two-step verification.</p><button className="button primary small-button" onClick={onJoin}>Sign in</button></div>,
@@ -58,13 +59,13 @@ export function SettingsPage({data,section,storageError,onSection,onBack,onUpdat
   };
   const PageIcon=selected?.[2];
   return <section className="settings-shell" aria-label="Settings">
-    <header className="settings-topbar"><button className="settings-back" aria-label={selected?'Back to all settings':'Back'} title={selected?'Back to all settings':'Back'} onClick={navigateBack}><ArrowLeft size={18}/></button><h1>Settings</h1></header>
-    {isLocalMode()&&<p className="settings-note">Local testing: email, push notifications, and sign-in security are previews. Nothing is sent or changed on your live account.</p>}<div className="settings-page-stack">
-      <section className={`settings-home ${selected?'settings-home-covered':''}`}>
-        <nav className="settings-categories" aria-label="Settings categories">{sections.map(([id,label,Icon,description])=><button className="settings-category" key={id} onClick={()=>onSection(id)}><span className="settings-category-icon"><Icon size={18}/></span><span><strong>{label}</strong><small>{description}</small></span><ChevronRight size={17}/></button>)}</nav>
+    <h1 className="sr-only">{settingsPageTitle(section)}</h1>
+    {isLocalMode()&&<p className="settings-note settings-local-note">Local testing: email, push notifications, and sign-in security are previews. Nothing is sent or changed on your live account.</p>}<div className="settings-page-stack">
+      {!selected&&<section className="settings-home">
+        <nav className="settings-categories" aria-label="Settings categories">{sections.map(([id,label,Icon])=><button className="settings-category" key={id} onClick={()=>onSection(id)}><span className="settings-category-icon"><Icon size={18}/></span><span><strong>{label}</strong></span><ChevronRight size={17}/></button>)}</nav>
         <p className="settings-save-note">Changes are saved automatically.</p>
-      </section>
-      {selected&&<section className="settings-detail" key={selected[0]}><div className="settings-detail-heading">{PageIcon&&<span><PageIcon size={19}/></span>}<div><h2>{selected[1]}</h2><p>{selected[3]}</p></div></div><div className="settings-detail-content">{contents[selected[0]]}</div><p className="settings-save-note">Changes are saved automatically.</p></section>}
+      </section>}
+      {selected&&<section className="settings-detail" key={selected[0]}><div className="settings-detail-heading">{PageIcon&&<span><PageIcon size={19}/></span>}<div><h2>{selected[1]}</h2></div></div><div className="settings-detail-content">{contents[selected[0]]}</div><p className="settings-save-note">Changes are saved automatically.</p></section>}
     </div>
   </section>;
 }
