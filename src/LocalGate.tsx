@@ -4,13 +4,15 @@ import type {Data, Person} from './model';
 import {uid} from './model';
 import './local.css';
 
+export const LOCAL_TEST_PASSCODE='0626';
+
 export function LocalGate({children}:{children:ReactNode}) {
   const [unlocked,setUnlocked]=useState(false);
   const [passcode,setPasscode]=useState('');
   const [error,setError]=useState('');
   useEffect(()=>{if(!unlocked)document.title='Local testing — Rebur';},[unlocked]);
   if(unlocked)return <><div className="local-banner"><span><strong>Local testing</strong><small>Saved on this browser · No live account or database connection</small></span><button className="button secondary small-button" onClick={()=>{setPasscode('');setUnlocked(false);}}>Lock</button></div>{children}</>;
-  return <main className="local-gate"><meta name="robots" content="noindex, nofollow"/><form className="stack-form local-gate-card" onSubmit={event=>{event.preventDefault();if(passcode==='0626'){setPasscode('');setError('');setUnlocked(true);}else{setError('Incorrect passcode. Try again.');setPasscode('');}}}><LockKeyhole size={28}/><h1>Local testing</h1><p>Try Rebur with sample profiles, posts, and media. Your test activity stays in this browser.</p><label>Passcode<input autoFocus type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4}" maxLength={4} value={passcode} onChange={event=>setPasscode(event.target.value.replace(/\D/g,''))} required/></label>{error&&<p className="form-error" role="alert">{error}</p>}<button className="button primary" disabled={passcode.length!==4}>Unlock local app</button><small>Testing access only. Use sample information here.</small></form></main>;
+  return <main className="local-gate"><meta name="robots" content="noindex, nofollow"/><form className="stack-form local-gate-card" onSubmit={event=>{event.preventDefault();if(passcode===LOCAL_TEST_PASSCODE){setPasscode('');setError('');setUnlocked(true);}else{setError('Incorrect passcode. Try again.');setPasscode('');}}}><LockKeyhole size={28}/><h1>Local testing</h1><p>Try Rebur with sample profiles, posts, and media. Your test activity stays in this browser.</p><label>Passcode<input autoFocus type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4}" maxLength={4} value={passcode} onChange={event=>setPasscode(event.target.value.replace(/\D/g,''))} required/></label>{error&&<p className="form-error" role="alert">{error}</p>}<button className="button primary" disabled={passcode.length!==4}>Unlock local app</button><small>Testing access only. Use sample information here.</small></form></main>;
 }
 
 export function LocalAccountForm({data,onCreate,onSelect}:{data:Data;onCreate:(person:Person)=>void;onSelect:(id:string)=>void}) {

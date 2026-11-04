@@ -10,24 +10,97 @@ const origin=()=>{if(!process.env.PUBLIC_APP_ORIGIN)throw Object.assign(new Erro
 const escapeHtml=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 function cookies(request){return Object.fromEntries((request.headers.get('cookie')||'').split(';').map(part=>part.trim().split(/=(.*)/s,2)).filter(([key,value])=>key&&value!==undefined).map(([key,value])=>[key,decodeURIComponent(value)]));}
 function cookie(value,age){const secure=new URL(origin()).protocol==='https:'?'; Secure':'';return `${cookieName}=${encodeURIComponent(value)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${age}${secure}`;}
-function assertPublicHost(request){if(new URL(request.url).host.toLowerCase()!==new URL(origin()).host.toLowerCase())throw Object.assign(new Error('Public API is only available on www.rebur.co'),{status:404,code:'not_found'});}
-async function input(request){if(Number(request.headers.get('content-length')||0)>16_384)throw Object.assign(new Error('Request body too large'),{status:413,code:'payload_too_large'});try{const value=await request.json();if(!value||typeof value!=='object'||Array.isArray(value))throw new Error();return value;}catch{throw Object.assign(new Error('Expected a JSON body'),{status:400,code:'invalid_json'});}}
+export function requireAuthOrigin(request,trustedOrigin){
+  if(['GET','HEAD','OPTIONS'].includes(request.method))return;
+  const source=request.headers.get('origin');
+  const site=request.headers.get('sec-fetch-site');
+  if((source!==null&&source!==trustedOrigin)||(site!==null&&site!=='same-origin'&&site!=='none')){
+    throw Object.assign(new Error('This request must come from Rebur.'),{status:403,code:'invalid_origin'});
+  }
+}
+function assertPublicHost(request){
+  const trustedOrigin=origin();
+  if(new URL(request.url).host.toLowerCase()!==new URL(trustedOrigin).host.toLowerCase())throw Object.assign(new Error('Public API is only available on www.rebur.co'),{status:404,code:'not_found'});
+  requireAuthOrigin(request,trustedOrigin);
+}
+async function input(request){if(Number(request.headers.get('content-length')||0)>16_384)throw Object.assign(new Error('Request body too large'),{status:413,code:'payload_too_large'});if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')throw Object.assign(new Error('Expected a JSON body'),{status:415,code:'invalid_content_type'});try{const value=await request.json();if(!value||typeof value!=='object'||Array.isArray(value))throw new Error();return value;}catch{throw Object.assign(new Error('Expected a JSON body'),{status:400,code:'invalid_json'});}}
 function mailConfig(){if(!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM)throw Object.assign(new Error('Resend email delivery is not configured'),{status:503,code:'email_unavailable'});}
 export async function sendMail(to,subject,text,html){mailConfig();const supportEmail=process.env.SUPPORT_EMAIL||'support@rebur.co';const automatedText=`\n\nThis is an automated email. This mailbox is not monitored and is not our support address. For help, contact ${supportEmail}.`;const automatedHtml=`<hr><p style="font-size:13px;color:#777">This is an automated email. This mailbox is not monitored and is not our support address. For help, contact <a href="mailto:${escapeHtml(supportEmail)}">${escapeHtml(supportEmail)}</a>.</p>`;const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:`Bearer ${process.env.RESEND_API_KEY}`,'content-type':'application/json'},body:JSON.stringify({from:process.env.EMAIL_FROM,to:[to],subject,text:text+automatedText,html:html+automatedHtml}),signal:AbortSignal.timeout(12_000)});if(!response.ok)throw Object.assign(new Error('Email delivery failed'),{status:503,code:'email_delivery_failed'});}
 async function issueEmailToken(account,purpose){const token=randomBytes(32).toString('base64url');const expires=new Date(Date.now()+(purpose==='verify_email'?24:1)*60*60_000);await database()`insert into email_action_tokens(token_hash,account_id,purpose,expires_at) values (${tokenHash(token)},${account.id},${purpose},${expires.toISOString()})`;const route=purpose==='verify_email'?'verify':'reset';const link=`${origin()}/api/auth/${route}?token=${encodeURIComponent(token)}`;const action=purpose==='verify_email'?'Verify your Rebur email':'Reset your Rebur password';await sendMail(account.email,action,`Open this link to ${action.toLowerCase()}: ${link}\nThis link expires in ${purpose==='verify_email'?'24 hours':'1 hour'}. If you did not request it, ignore this message.`, `<p>Open the link below to ${escapeHtml(action.toLowerCase())}.</p><p><a href="${escapeHtml(link)}">${escapeHtml(action)}</a></p><p>This link expires in ${purpose==='verify_email'?'24 hours':'1 hour'}. If you did not request it, ignore this message.</p>`);}
 async function hashPassword(password){const salt=randomBytes(16);const derived=await scrypt(password,salt,64,{N:65536,r:8,p:1,maxmem:128*1024*1024});return `scrypt$65536$8$1$${salt.toString('hex')}$${Buffer.from(derived).toString('hex')}`;}
 function loginCodeHash(challengeId,code){const secret=process.env.EMAIL_CODE_SECRET||process.env.RESEND_API_KEY||'';if(Buffer.byteLength(secret)<32)throw Object.assign(new Error('Email sign-in code secret is not configured'),{status:503,code:'auth_unavailable'});return createHmac('sha256',secret).update(`${challengeId}:${code}`).digest();}
-async function issueLoginCode(account,challengeId=randomBytes(32).toString('base64url')){mailConfig();const code=String(randomInt(0,1_000_000)).padStart(6,'0');const expiresAt=new Date(Date.now()+10*60_000);const resendAt=new Date(Date.now()+60_000);await database()`insert into login_email_challenges(id,account_id,code_hash,expires_at,resend_after) values (${challengeId},${account.id},${loginCodeHash(challengeId,code)},${expiresAt.toISOString()},${resendAt.toISOString()}) on conflict(id) do update set code_hash=excluded.code_hash,expires_at=excluded.expires_at,resend_after=excluded.resend_after,attempts=0,used_at=null`;await sendMail(account.email,'Your Rebur sign-in code',`Your Rebur sign-in code is ${code}. It expires in 10 minutes. Do not share this code with anyone.`, `<p>Your Rebur sign-in code is:</p><p style="font-size:24px;font-weight:700;letter-spacing:5px">${code}</p><p>It expires in 10 minutes. Do not share this code with anyone.</p>`);return {challengeId,resendAt:resendAt.getTime()};}
+async function issueLoginCode(account,audience,existingId){
+  mailConfig();
+  const sql=database();
+  const challengeId=existingId||randomBytes(32).toString('base64url');
+  const code=String(randomInt(0,1_000_000)).padStart(6,'0');
+  const codeHash=loginCodeHash(challengeId,code);
+  const expiresAt=new Date(Date.now()+10*60_000).toISOString();
+  const resendAt=new Date(Date.now()+60_000);
+  const retryAfter=resendAt.toISOString();
+  const unavailable=()=>Object.assign(new Error('Wait before requesting another code, or sign in again if it expired.'),{status:409});
+  if(existingId){
+    // Claim the resend without replacing the last successfully sent code.
+    const claimed=await sql`
+      update login_email_challenges set resend_after=${retryAfter}
+      where id=${challengeId} and account_id=${account.id} and audience=${audience}
+        and used_at is null and expires_at>now() and resend_after<=now() and attempts<5
+      returning id
+    `;
+    if(!claimed.length)throw unavailable();
+  }else{
+    const created=await sql`
+      with eligible as (
+        select id from user_accounts where id=${account.id} and password_hash=${account.password_hash}
+          and email_verified_at is not null
+          and ((${audience}='public' and status in ('active','warned') and two_step_enabled)
+            or (${audience}='admin' and status='active'))
+        for update
+      )
+      insert into login_email_challenges(id,account_id,audience,code_hash,expires_at,resend_after)
+      select ${challengeId},id,${audience},${codeHash},${expiresAt},${retryAfter} from eligible returning id
+    `;
+    if(!created.length)throw unavailable();
+  }
+  const subject=audience==='admin'?'Your Rebur Admin sign-in code':'Your Rebur sign-in code';
+  try{
+    await sendMail(account.email,subject,`${subject} is ${code}. It expires in 10 minutes. Do not share this code with anyone.`,
+      `<p>${subject} is:</p><p style="font-size:24px;font-weight:700;letter-spacing:5px">${code}</p><p>It expires in 10 minutes. Do not share this code with anyone.</p>`);
+  }catch{
+    throw Object.assign(new Error('Could not send a sign-in code. Try again.'),{
+      status:503,resendAt:existingId?resendAt.getTime():undefined,
+    });
+  }
+  if(existingId){
+    const updated=await sql`
+      update login_email_challenges set code_hash=${codeHash},expires_at=${expiresAt}
+      where id=${challengeId} and audience=${audience} and resend_after=${retryAfter} and used_at is null and attempts<5
+      returning id
+    `;
+    if(!updated.length)throw unavailable();
+  }
+  return {challengeId,resendAt:resendAt.getTime()};
+}
+export function loginCodeError(error){
+  if(error?.status===409)return json({error:error.message},409);
+  return json({error:'Could not send a sign-in code. Try again.',resendAt:error?.resendAt},503);
+}
 async function verifyPassword(password,encoded){const parts=String(encoded||'').split('$');if(parts.length!==6||parts[0]!=='scrypt'||parts[1]!=='65536'||parts[2]!=='8'||parts[3]!=='1')return false;try{const expected=Buffer.from(parts[5],'hex');const actual=Buffer.from(await scrypt(password,Buffer.from(parts[4],'hex'),expected.length,{N:65536,r:8,p:1,maxmem:128*1024*1024}));return expected.length===actual.length&&timingSafeEqual(expected,actual);}catch{return false;}}
 export async function verifyAccountPassword(password,encoded){return verifyPassword(password,encoded);}
 export {issueLoginCode,loginCodeHash};
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
+const invalidActionLink=()=>new Response('This link is invalid, expired, or already used.',{status:400,headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}});
+function publicLoginResponse(account,token){
+  const response=json({user:{id:account.id,email:account.email,username:account.username,name:account.display_name,twoStepEnabled:account.two_step_enabled}});
+  response.headers.append('set-cookie',cookie(token,30*24*60*60));
+  return response;
+}
 export function rateLimitScope(request){const route=new URL(request.url).pathname.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/gi,':id');return `${request.method}:${route}`;}
-export async function rateLimit(request,key,limit=8){const client=(request.headers.get('x-forwarded-for')||'unknown').split(',')[0].trim();const digest=tokenHash(`${client}|${key}|${rateLimitScope(request)}`);const rows=await database()`insert into auth_rate_limits(key_hash,window_started_at,attempts) values (${digest},now(),1) on conflict(key_hash) do update set attempts=case when auth_rate_limits.window_started_at<now()-interval '15 minutes' then 1 else auth_rate_limits.attempts+1 end,window_started_at=case when auth_rate_limits.window_started_at<now()-interval '15 minutes' then now() else auth_rate_limits.window_started_at end,updated_at=now() returning attempts`;if(Number(rows[0]?.attempts)>limit)throw Object.assign(new Error('Too many attempts. Try again later.'),{status:429,code:'rate_limited'});}
+export async function rateLimit(request,key,limit=8,{accountWide=false}={}){const client=accountWide?'account':(request.headers.get('x-forwarded-for')||'unknown').split(',')[0].trim();const digest=tokenHash(`${client}|${key}|${rateLimitScope(request)}`);const rows=await database()`insert into auth_rate_limits(key_hash,window_started_at,attempts) values (${digest},now(),1) on conflict(key_hash) do update set attempts=case when auth_rate_limits.window_started_at<now()-interval '15 minutes' then 1 else auth_rate_limits.attempts+1 end,window_started_at=case when auth_rate_limits.window_started_at<now()-interval '15 minutes' then now() else auth_rate_limits.window_started_at end,updated_at=now() returning attempts`;if(Number(rows[0]?.attempts)>limit)throw Object.assign(new Error('Too many attempts. Try again later.'),{status:429,code:'rate_limited'});}
 
-export async function publicSession(request,{allowUnacceptedTerms=false}={}){assertPublicHost(request);const token=cookies(request)[cookieName];if(!token||token.length>128)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});const rows=await database()`select a.id,a.email,a.username,a.display_name,a.status,a.two_step_enabled,a.terms_accepted_at,a.terms_version,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id,(select avatar_review from public_profile_photos where account_id=a.id) avatar_review from public_sessions s join user_accounts a on a.id=s.account_id left join public_profiles p on p.account_id=a.id where s.token_hash=${tokenHash(token)} and s.revoked_at is null and s.expires_at>now() and a.email_verified_at is not null and a.status='active' limit 1`;if(!rows.length)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});if(!allowUnacceptedTerms&&(!rows[0].terms_accepted_at||rows[0].terms_version!==termsVersion))throw Object.assign(new Error('Accept the updated Terms, Privacy Policy, and Community Guidelines to continue.'),{status:428,code:'terms_required'});await database()`update public_sessions set last_seen_at=now() where token_hash=${tokenHash(token)}`;return rows[0];}
+export async function publicSession(request,{allowUnacceptedTerms=false}={}){assertPublicHost(request);const token=cookies(request)[cookieName];if(!token||token.length>128)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});const rows=await database()`select a.id,a.email,a.username,a.display_name,a.status,a.two_step_enabled,a.terms_accepted_at,a.terms_version,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id,(select avatar_review from public_profile_photos where account_id=a.id) avatar_review from public_sessions s join user_accounts a on a.id=s.account_id left join public_profiles p on p.account_id=a.id where s.token_hash=${tokenHash(token)} and s.revoked_at is null and s.expires_at>now() and a.email_verified_at is not null and a.status in ('active','warned') limit 1`;if(!rows.length)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});if(!allowUnacceptedTerms&&(!rows[0].terms_accepted_at||rows[0].terms_version!==termsVersion))throw Object.assign(new Error('Accept the updated Terms, Privacy Policy, and Community Guidelines to continue.'),{status:428,code:'terms_required'});await database()`update public_sessions set last_seen_at=now() where token_hash=${tokenHash(token)}`;return rows[0];}
 export function publicSessionHash(request){const token=cookies(request)[cookieName];if(!token||token.length>128)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});return tokenHash(token);}
-async function notifyNewDevice(account,userAgent){if(!userAgent||!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM)return;try{const sql=database(),[preferences,seen]=await Promise.all([sql`select state->'settings'->>'loginAlerts' enabled from public_account_state where account_id=${account.id}`,sql`select 1 from public_sessions where account_id=${account.id} and user_agent=${userAgent} and revoked_at is null limit 1`]);if(preferences[0]?.enabled!=='true'||seen.length)return;await sendMail(account.email,'New sign-in to your Rebur account',`A sign-in to your Rebur account used a device or browser that has not signed in before. If this was you, no action is needed. If it was not you, change your password and sign out of other sessions.`,`<p>A sign-in to your Rebur account used a device or browser that has not signed in before.</p><p>If this was you, no action is needed. If it was not you, change your password and sign out of other sessions.</p>`);}catch{console.error('Login alert delivery failed.');}}
+async function notifyNewDevice(account,userAgent,token){if(!userAgent||!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM)return;try{const sql=database(),[preferences,seen]=await Promise.all([sql`select state->'settings'->>'loginAlerts' enabled from public_account_state where account_id=${account.id}`,sql`select 1 from public_sessions where account_id=${account.id} and user_agent=${userAgent} and token_hash<>${tokenHash(token)} and revoked_at is null limit 1`]);if(preferences[0]?.enabled!=='true'||seen.length)return;await sendMail(account.email,'New sign-in to your Rebur account',`A sign-in to your Rebur account used a device or browser that has not signed in before. If this was you, no action is needed. If it was not you, change your password and sign out of other sessions.`,`<p>A sign-in to your Rebur account used a device or browser that has not signed in before.</p><p>If this was you, no action is needed. If it was not you, change your password and sign out of other sessions.</p>`);}catch{console.error('Login alert delivery failed.');}}
 
 export async function handlePublicAuth(request,url){assertPublicHost(request);const {pathname}=url;
   if(pathname==='/api/auth/signup'&&request.method==='POST'){
@@ -38,23 +111,121 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
     if(!name||name.length>50)return json({error:'Enter a name up to 50 characters.'},400);
     if(password.length<12||password.length>128)return json({error:'Password must be 12–128 characters.'},400);
     mailConfig();const passwordHash=await hashPassword(password);const rows=await database()`insert into user_accounts(username,display_name,email,password_hash,terms_accepted_at,terms_version) values (${username},${name},${email},${passwordHash},now(),${termsVersion}) on conflict do nothing returning id,email,username,display_name`;
-    if(rows.length){try{await issueEmailToken(rows[0],'verify_email');}catch(error){console.error('Verification email failed:',error.code||'email_error');return json({error:'We created your account, but could not send verification email. Use resend verification after delivery is restored.'},503);}}
+    if(rows.length){try{await issueEmailToken(rows[0],'verify_email');}catch(error){console.error('Verification email failed:',error.code||'email_error');return json({error:'We created your account, but could not send the verification email. Try resending it.',code:'verification_delivery_failed'},503);}}
     return json({message:'If those account details are available, a verification email is on its way. Confirm the link to sign in automatically.'},202);
   }
   if(pathname==='/api/auth/verification/resend'&&request.method==='POST'){
     const data=await input(request);const email=emailKey(data.email);await rateLimit(request,email||'resend',4);mailConfig();const rows=await database()`select id,email from user_accounts where lower(email)=${email} and email_verified_at is null limit 1`;if(rows.length)try{await issueEmailToken(rows[0],'verify_email');}catch{}return json({message:'If verification is needed, a new message is on its way.'},202);
   }
   if(pathname==='/api/auth/login'&&request.method==='POST'){
-    const data=await input(request);const email=emailKey(data.email);const password=String(data.password||'');await rateLimit(request,email||'login',10);const rows=await database()`select id,email,username,display_name,password_hash,email_verified_at,status,two_step_enabled,terms_accepted_at,terms_version from user_accounts where lower(email)=${email} limit 1`;if(!rows.length||!await verifyPassword(password,rows[0].password_hash))return json({error:'Email or password is incorrect.'},401);if(!rows[0].email_verified_at)return json({error:'Verify your email first. Use the link we sent; it will sign you in automatically.',code:'email_not_verified'},403);if(rows[0].status==='banned'||rows[0].status==='suspended')return json({error:'This account is not currently allowed to sign in.'},403);if(rows[0].two_step_enabled){try{return json({twoStepRequired:true,...await issueLoginCode(rows[0])},202);}catch(error){return json({error:error.message||'Could not send a sign-in code.'},error.status||503);}}const userAgent=(request.headers.get('user-agent')||'').slice(0,1000);await notifyNewDevice(rows[0],userAgent);const token=randomBytes(32).toString('base64url');const expires=new Date(Date.now()+30*24*60*60_000);await database()`insert into public_sessions(token_hash,account_id,expires_at,user_agent) values (${tokenHash(token)},${rows[0].id},${expires.toISOString()},${userAgent})`;const headers=new Headers({'cache-control':'no-store'});headers.append('set-cookie',cookie(token,30*24*60*60));return new Response(JSON.stringify({user:{id:rows[0].id,email:rows[0].email,username:rows[0].username,name:rows[0].display_name,twoStepEnabled:!!rows[0].two_step_enabled}}),{status:200,headers});
+    const data=await input(request);
+    const email=emailKey(data.email),password=typeof data.password==='string'?data.password:'';
+    await rateLimit(request,email||'login',10);
+    const sql=database();
+    const [account]=await sql`select id,email,username,display_name,password_hash,email_verified_at,status,two_step_enabled from user_accounts where lower(email)=${email} limit 1`;
+    if(!account||!password||password.length>128||!await verifyPassword(password,account.password_hash))return json({error:'Email or password is incorrect.'},401);
+    if(!account.email_verified_at)return json({error:'Verify your email first. Use the link we sent, then sign in.',code:'email_not_verified'},403);
+    if(!['active','warned'].includes(account.status))return json({error:'This account is not currently allowed to sign in.'},403);
+    if(account.two_step_enabled){
+      try{return json({twoStepRequired:true,...await issueLoginCode(account,'public')},202);}
+      catch(error){return loginCodeError(error);}
+    }
+    const userAgent=(request.headers.get('user-agent')||'').slice(0,1000);
+    const token=randomBytes(32).toString('base64url');
+    const session=await sql`
+      with eligible as (
+        select id from user_accounts where id=${account.id} and password_hash=${account.password_hash}
+          and status in ('active','warned') and email_verified_at is not null and not two_step_enabled
+        for update
+      )
+      insert into public_sessions(token_hash,account_id,expires_at,user_agent)
+      select ${tokenHash(token)},id,now()+interval '30 days',${userAgent} from eligible returning account_id
+    `;
+    if(!session.length)return json({error:'Sign-in security changed. Please sign in again.'},409);
+    void notifyNewDevice(account,userAgent,token);
+    return publicLoginResponse(account,token);
   }
   if(pathname==='/api/auth/login/verify-code'&&request.method==='POST'){
-    const data=await input(request);const challengeId=String(data.challengeId||'');const code=String(data.code||'');if(!/^[A-Za-z0-9_-]{40,60}$/.test(challengeId)||!/^\d{6}$/.test(code))return json({error:'Enter the six-digit code we emailed you.'},400);await rateLimit(request,`login-code:${challengeId}`,10);const challenges=await database()`update login_email_challenges set attempts=attempts+1 where id=${challengeId} and used_at is null and expires_at>now() and attempts<5 returning account_id,code_hash`;if(!challenges.length)return json({error:'That sign-in code expired or has too many attempts. Sign in again for a new code.'},401);const expected=loginCodeHash(challengeId,code);if(expected.length!==challenges[0].code_hash.length||!timingSafeEqual(expected,challenges[0].code_hash))return json({error:'That code is incorrect. Check your email and try again.'},401);const userAgent=(request.headers.get('user-agent')||'').slice(0,1000);const token=randomBytes(32).toString('base64url');const expiresAt=new Date(Date.now()+30*24*60*60_000);const rows=await database()`with consumed as (update login_email_challenges set used_at=now() where id=${challengeId} and account_id=${challenges[0].account_id} and used_at is null and expires_at>now() and code_hash=${expected} returning account_id), session as (insert into public_sessions(token_hash,account_id,expires_at,user_agent) select ${tokenHash(token)},account_id,${expiresAt.toISOString()},${userAgent} from consumed returning account_id) select a.id,a.email,a.username,a.display_name,a.two_step_enabled from session s join user_accounts a on a.id=s.account_id where a.status='active' and a.email_verified_at is not null and a.two_step_enabled=true`;if(!rows.length)return json({error:'That sign-in code was already used or expired. Sign in again.'},401);const headers=new Headers({'cache-control':'no-store'});headers.append('set-cookie',cookie(token,30*24*60*60));return new Response(JSON.stringify({user:{id:rows[0].id,email:rows[0].email,username:rows[0].username,name:rows[0].display_name,twoStepEnabled:!!rows[0].two_step_enabled}}),{status:200,headers});
+    const data=await input(request);
+    const challengeId=String(data.challengeId||''),code=String(data.code||'');
+    if(!/^[A-Za-z0-9_-]{40,60}$/.test(challengeId)||!/^\d{6}$/.test(code))return json({error:'Enter the six-digit code we emailed you.'},400);
+    await rateLimit(request,`login-code:${challengeId}`,10);
+    const sql=database();
+    const [challenge]=await sql`
+      update login_email_challenges set attempts=attempts+1
+      where id=${challengeId} and audience='public' and used_at is null and expires_at>now() and attempts<5
+      returning account_id,code_hash
+    `;
+    if(!challenge)return json({error:'That sign-in code expired or has too many attempts. Sign in again for a new code.'},401);
+    const expected=loginCodeHash(challengeId,code);
+    if(expected.length!==challenge.code_hash.length||!timingSafeEqual(expected,challenge.code_hash))return json({error:'That code is incorrect. Check your email and try again.'},401);
+    const userAgent=(request.headers.get('user-agent')||'').slice(0,1000);
+    const token=randomBytes(32).toString('base64url');
+    const [account]=await sql`
+      with eligible as (
+        select id,email,username,display_name,two_step_enabled from user_accounts
+        where id=${challenge.account_id} and status in ('active','warned') and email_verified_at is not null and two_step_enabled
+        for update
+      ), consumed as (
+        update login_email_challenges c set used_at=now() from eligible a
+        where c.id=${challengeId} and c.account_id=a.id and c.audience='public'
+          and c.used_at is null and c.expires_at>now() and c.code_hash=${expected}
+        returning c.account_id
+      ), session as (
+        insert into public_sessions(token_hash,account_id,expires_at,user_agent)
+        select ${tokenHash(token)},account_id,now()+interval '30 days',${userAgent} from consumed returning account_id
+      )
+      select a.* from eligible a join session s on s.account_id=a.id
+    `;
+    if(!account)return json({error:'That sign-in code was already used or expired. Sign in again.'},401);
+    void notifyNewDevice(account,userAgent,token);
+    return publicLoginResponse(account,token);
   }
   if(pathname==='/api/auth/login/resend'&&request.method==='POST'){
-    const data=await input(request);const challengeId=String(data.challengeId||'');if(!/^[A-Za-z0-9_-]{40,60}$/.test(challengeId))return json({error:'Sign in again to request a new code.'},400);await rateLimit(request,`login-resend:${challengeId}`,8);const records=await database()`select c.id,c.account_id,a.email from login_email_challenges c join user_accounts a on a.id=c.account_id where c.id=${challengeId} and c.used_at is null and c.expires_at>now() and c.resend_after<=now() and c.attempts<5 and a.status='active' and a.email_verified_at is not null and a.two_step_enabled=true limit 1`;if(!records.length)return json({error:'Wait 60 seconds between code requests, or sign in again if the code expired.'},429);try{const sent=await issueLoginCode({id:records[0].account_id,email:records[0].email},challengeId);return json({resendAt:sent.resendAt});}catch(error){return json({error:error.message||'Could not resend the sign-in code.'},error.status||503);}
+    const data=await input(request);
+    const challengeId=String(data.challengeId||'');
+    if(!/^[A-Za-z0-9_-]{40,60}$/.test(challengeId))return json({error:'Sign in again to request a new code.'},400);
+    await rateLimit(request,`login-resend:${challengeId}`,8);
+    const [account]=await database()`
+      select a.id,a.email from login_email_challenges c join user_accounts a on a.id=c.account_id
+      where c.id=${challengeId} and c.audience='public' and c.used_at is null and c.expires_at>now()
+        and c.resend_after<=now() and c.attempts<5 and a.status in ('active','warned')
+        and a.email_verified_at is not null and a.two_step_enabled
+    `;
+    if(!account)return json({error:'Wait before requesting another code, or sign in again if it expired.'},429);
+    try{const {resendAt}=await issueLoginCode(account,'public',challengeId);return json({resendAt});}
+    catch(error){return loginCodeError(error);}
   }
   if(pathname==='/api/auth/two-step'&&request.method==='POST'){
-    const user=await publicSession(request);const data=await input(request);if(typeof data.enabled!=='boolean')return json({error:'Choose whether two-step sign-in is on or off.'},400);if(data.enabled)mailConfig();const rows=await database()`with account as (update user_accounts set two_step_enabled=${data.enabled},updated_at=now() where id=${user.id} and email_verified_at is not null returning id,two_step_enabled), invalidated as (update login_email_challenges set used_at=now() where account_id=(select id from account) and used_at is null and not (select two_step_enabled from account) returning id) select two_step_enabled from account`;return json({enabled:!!rows[0]?.two_step_enabled});
+    const user=await publicSession(request);
+    const {enabled,password}=await input(request);
+    if(typeof enabled!=='boolean')return json({error:'Choose whether two-step sign-in is on or off.'},400);
+    const sql=database();
+    let passwordHash=null;
+    if(enabled)mailConfig();
+    else{
+      if(typeof password!=='string'||!password.length||password.length>128)return json({error:'Enter your current password to turn off two-step verification.'},400);
+      await rateLimit(request,user.id,5,{accountWide:true});
+      const [account]=await sql`select password_hash from user_accounts where id=${user.id}`;
+      passwordHash=account?.password_hash;
+      if(!await verifyPassword(password,passwordHash))return json({error:'Your current password is incorrect.'},403);
+    }
+    const [account]=await sql`
+      with account as (
+        update user_accounts set two_step_enabled=${enabled},updated_at=now()
+        where id=${user.id} and email_verified_at is not null and status in ('active','warned')
+          and (${enabled} or password_hash=${passwordHash})
+        returning id,two_step_enabled
+      ), invalidated as (
+        update login_email_challenges set used_at=now()
+        where account_id=(select id from account) and audience='public' and used_at is null
+          and not (select two_step_enabled from account)
+        returning id
+      )
+      select two_step_enabled from account
+    `;
+    if(!account)return json({error:'Sign-in security changed. Please try again.'},409);
+    return json({enabled:account.two_step_enabled});
   }
   if(pathname==='/api/auth/terms/accept'&&request.method==='POST'){const user=await publicSession(request,{allowUnacceptedTerms:true});const data=await input(request);if(data.acceptTerms!==true)return json({error:'Accept the Terms of Service, Privacy Policy, and Community Guidelines to continue.'},400);await database()`update user_accounts set terms_accepted_at=now(),terms_version=${termsVersion},updated_at=now() where id=${user.id}`;return json({accepted:true,termsVersion});}
   if(pathname==='/api/auth/session'&&request.method==='GET'){const user=await publicSession(request,{allowUnacceptedTerms:true});return json({user:{id:user.id,email:user.email,username:user.username,name:user.display_name,bio:user.bio||'',avatarId:user.avatar_id??null,avatarReview:user.avatar_review??null,privateAccount:!!user.private_account,allowCrawling:!!user.allow_crawling,allowReplies:user.allow_replies||'everyone',allowMentions:user.allow_mentions||'everyone',postAudience:user.post_audience||'everyone',twoStepEnabled:!!user.two_step_enabled,termsAccepted:!!user.terms_accepted_at&&user.terms_version===termsVersion}});}
@@ -63,15 +234,79 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
   if(tokenRoute&&request.method==='GET'){
     const token=url.searchParams.get('token')||'';if(!/^[A-Za-z0-9_-]{40,60}$/.test(token))return new Response('Invalid or expired link.',{status:400,headers:{'content-type':'text/plain; charset=utf-8'}});
     const reset=tokenRoute==='reset_password';const fields=reset?'<label>New password <input type="password" name="password" minlength="12" maxlength="128" required autocomplete="new-password"></label>':'<p>Confirm your email and Rebur will sign you in automatically.</p>';const title=reset?'Reset your password':'Verify your email';
-    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title} · Rebur</title><style>body{font:16px system-ui;background:#f4f7f4;color:#18271f;min-height:100vh;display:grid;place-items:center;margin:0}main{max-width:430px;margin:24px;background:white;padding:32px;border-radius:14px;box-shadow:0 8px 40px #162a1b12}h1{font-size:25px}p{color:#637168}label{display:grid;gap:8px}input{padding:12px;border:1px solid #dce5de;border-radius:7px}button{margin-top:18px;background:#28764d;color:white;border:0;border-radius:7px;padding:12px 16px;font-weight:700;cursor:pointer}</style><main><img src="/logo.svg" width="36" alt=""><h1>${title}</h1><p>Rebur account security</p><form method="post" action="/api/auth/${reset?'reset':'verify'}"><input type="hidden" name="token" value="${escapeHtml(token)}">${fields}<button>Confirm</button></form></main></html>`,{status:200,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title} · Rebur</title><style>body{font:16px system-ui;background:#f4f7f4;color:#18271f;min-height:100vh;display:grid;place-items:center;margin:0}main{max-width:430px;margin:24px;background:white;padding:32px;border-radius:14px;box-shadow:0 8px 40px #162a1b12}h1{font-size:25px}p{color:#637168}label{display:grid;gap:8px}input{padding:12px;border:1px solid #dce5de;border-radius:7px}button{margin-top:18px;background:#28764d;color:white;border:0;border-radius:7px;padding:12px 16px;font-weight:700;cursor:pointer}</style><main><img src="/logo.svg" width="36" alt=""><h1>${title}</h1><p>Rebur account security</p><form method="post" action="/api/auth/${reset?'reset':'verify'}"><input type="hidden" name="token" value="${escapeHtml(token)}">${fields}<button>Confirm</button></form></main></html>`,{status:200,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'strict-origin','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
   }
   if((pathname==='/api/auth/verify'||pathname==='/api/auth/reset')&&request.method==='POST'){
     const contentType=request.headers.get('content-type')||'';let data;if(contentType.includes('application/x-www-form-urlencoded'))data=Object.fromEntries(new URLSearchParams(await request.text()));else data=await input(request);const token=String(data.token||'');if(!/^[A-Za-z0-9_-]{40,60}$/.test(token))return json({error:'Invalid or expired link.'},400);const kind=pathname.endsWith('/verify')?'verify_email':'reset_password';const hash=tokenHash(token);let rows;
     const verifySessionToken=randomBytes(32).toString('base64url');
-    if(kind==='verify_email')rows=await database()`with consumed as (update email_action_tokens set used_at=now() where token_hash=${hash} and purpose=${kind} and used_at is null and expires_at>now() returning account_id), updated as (update user_accounts a set email_verified_at=coalesce(a.email_verified_at,now()),updated_at=now() from consumed c where a.id=c.account_id returning a.id,a.status), sessions as (insert into public_sessions(token_hash,account_id,expires_at) select ${tokenHash(verifySessionToken)},id,now()+interval '30 days' from updated where status='active' returning token_hash) select id from updated`;
-    else {const password=String(data.password||'');if(password.length<12||password.length>128)return json({error:'Password length is invalid.'},400);const digest=await hashPassword(password);rows=await database()`with consumed as (update email_action_tokens set used_at=now() where token_hash=${hash} and purpose=${kind} and used_at is null and expires_at>now() returning account_id), updated as (update user_accounts a set password_hash=${digest},updated_at=now() from consumed c where a.id=c.account_id returning a.id), revoked as (update public_sessions s set revoked_at=now() from updated u where s.account_id=u.id and s.revoked_at is null returning s.token_hash) select id from updated`;}
-    if(!rows.length)return new Response('This link is invalid, expired, or already used.',{status:400,headers:{'content-type':'text/plain; charset=utf-8'}});
-    if(kind==='verify_email'){const headers=new Headers({'location':`${origin()}/`,'cache-control':'no-store'});headers.append('set-cookie',cookie(verifySessionToken,30*24*60*60));return new Response(null,{status:303,headers});}
+    if(kind==='verify_email'){
+      rows=await database()`
+        with eligible as (
+          select a.id from user_accounts a join email_action_tokens t on t.account_id=a.id
+          where t.token_hash=${hash} and t.purpose=${kind} and t.used_at is null and t.expires_at>now()
+            and a.email_verified_at is null
+          for update of a
+        ), consumed as (
+          update email_action_tokens t set used_at=now() from eligible a
+          where t.token_hash=${hash} and t.account_id=a.id and t.used_at is null and t.expires_at>now()
+          returning t.account_id
+        ), verified as (
+          update user_accounts a set email_verified_at=now(),updated_at=now() from consumed c
+          where a.id=c.account_id and a.email_verified_at is null
+          returning a.id,a.status,a.two_step_enabled
+        ), invalidated as (
+          update email_action_tokens t set used_at=now() from verified a
+          where t.account_id=a.id and t.purpose='verify_email' and t.used_at is null and t.token_hash<>${hash}
+          returning t.account_id
+        ), session as (
+          insert into public_sessions(token_hash,account_id,expires_at)
+          select ${tokenHash(verifySessionToken)},id,now()+interval '30 days' from verified
+          where status in ('active','warned') and not two_step_enabled returning account_id
+        )
+        select exists(select 1 from session) as signed_in from verified
+      `;
+    }else{
+      const password=typeof data.password==='string'?data.password:'';
+      if(password.length<12||password.length>128)return json({error:'Password length is invalid.'},400);
+      await rateLimit(request,'password-reset-confirm',10);
+      const sql=database();
+      const tokenExists=await sql`select 1 from email_action_tokens where token_hash=${hash} and purpose=${kind} and used_at is null and expires_at>now()`;
+      if(!tokenExists.length)return invalidActionLink();
+      const digest=await hashPassword(password);
+      rows=await sql`
+        with eligible as (
+          select a.id from user_accounts a join email_action_tokens t on t.account_id=a.id
+          where t.token_hash=${hash} and t.purpose=${kind} and t.used_at is null and t.expires_at>now()
+          for update of a
+        ), consumed as (
+          update email_action_tokens t set used_at=now() from eligible a
+          where t.token_hash=${hash} and t.account_id=a.id and t.used_at is null and t.expires_at>now()
+          returning t.account_id
+        ), updated as (
+          update user_accounts a set password_hash=${digest},updated_at=now() from consumed c
+          where a.id=c.account_id returning a.id
+        ), revoked_public as (
+          update public_sessions s set revoked_at=now() from updated a
+          where s.account_id=a.id and s.revoked_at is null returning s.account_id
+        ), revoked_admin as (
+          update admin_sessions s set revoked_at=now() from updated a
+          where s.subject='email_account:'||a.id::text and s.revoked_at is null returning s.subject
+        ), invalidated_codes as (
+          update login_email_challenges c set used_at=now() from updated a
+          where c.account_id=a.id and c.used_at is null returning c.account_id
+        ), invalidated_links as (
+          update email_action_tokens t set used_at=now() from updated a
+          where t.account_id=a.id and t.used_at is null and t.token_hash<>${hash} returning t.account_id
+        )
+        select id from updated
+      `;
+    }
+    if(!rows.length)return invalidActionLink();
+    if(kind==='verify_email'){
+      const headers=new Headers({'location':`${origin()}/`,'cache-control':'no-store'});
+      if(rows[0].signed_in)headers.append('set-cookie',cookie(verifySessionToken,30*24*60*60));
+      return new Response(null,{status:303,headers});
+    }
     return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Account updated · Rebur</title><main style="font:16px system-ui;max-width:440px;margin:15vh auto;padding:30px;background:#f5f7f5;border-radius:14px"><h1>Password updated</h1><p>Your password was changed. Sign in with the new password.</p><a href="/">Continue to Rebur</a></main></html>`,{status:200,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"}});
   }
   if(pathname==='/api/auth/password/forgot'&&request.method==='POST'){const data=await input(request);const email=emailKey(data.email);await rateLimit(request,email||'password-reset',4);mailConfig();const rows=await database()`select id,email from user_accounts where lower(email)=${email} and email_verified_at is not null limit 1`;if(rows.length)try{await issueEmailToken(rows[0],'reset_password');}catch{}return json({message:'If an account exists for that email, a reset link is on its way.'},202);}

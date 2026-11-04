@@ -279,7 +279,34 @@ export async function handleAdminApi(request, url) {
   if (enforcementMatch && request.method === 'POST') {
     const [, accountId, action] = enforcementMatch; const input = await body(request); const reason = requiredText(input.reason, 'Reason', 2000);
     const actor = await adminSession(request, roleMap.users);
-    const results = await sql`with prior as materialized (select id,status from user_accounts where id=${accountId} and status <> 'banned' for update), changed as (update user_accounts a set status=${action === 'warn' ? 'warned' : action}, updated_at=now() from prior p where a.id=p.id returning a.id,a.status,p.status previous_status), action_row as (insert into enforcement_actions(account_id,action,reason,created_by) select id,${action},${reason},${actor.subject} from changed returning id,account_id,action,reason,created_at), logged as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,previous_value,new_value) select ${actor.subject},${action},'user_account',c.id::text,${randomUUID()},${reason},jsonb_build_object('status',c.previous_status),jsonb_build_object('status',c.status,'action',${action}) from changed c returning id) select a.* from action_row a join logged l on true`;
+    const status={warn:'warned',suspend:'suspended',ban:'banned'}[action];
+    const results=await sql`
+      with prior as materialized (
+        select id,status from user_accounts where id=${accountId} and status<>'banned' for update
+      ), changed as (
+        update user_accounts a set status=${status},updated_at=now() from prior p where a.id=p.id
+        returning a.id,a.status,p.status previous_status
+      ), revoked_public as (
+        update public_sessions s set revoked_at=now() from changed c
+        where s.account_id=c.id and c.status in ('suspended','banned') and s.revoked_at is null returning s.account_id
+      ), revoked_admin as (
+        update admin_sessions s set revoked_at=now() from changed c
+        where s.subject='email_account:'||c.id::text and s.revoked_at is null returning s.subject
+      ), invalidated as (
+        update login_email_challenges l set used_at=now() from changed c
+        where l.account_id=c.id and l.used_at is null
+          and (l.audience='admin' or c.status in ('suspended','banned')) returning l.account_id
+      ), action_row as (
+        insert into enforcement_actions(account_id,action,reason,created_by)
+        select id,${action},${reason},${actor.subject} from changed returning id,account_id,action,reason,created_at
+      ), logged as (
+        insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,previous_value,new_value)
+        select ${actor.subject},'user_account','user_account',c.id::text,${randomUUID()},${reason},
+          jsonb_build_object('status',c.previous_status),jsonb_build_object('status',c.status,'action',${action}::text)
+        from changed c returning id
+      )
+      select a.* from action_row a join logged l on true
+    `;
     if (!results.length) return json({ error: 'Account not found or already banned.' }, 409);
     return json({ action: results[0] }, 201);
   }
