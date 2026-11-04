@@ -90,11 +90,10 @@ html[data-theme="dark"] :is(.brand-logo,.admin-brand img,.admin-auth img){filter
 .result .post-votes{display:contents}
 .result .post-votes .vote-button:before{display:none}
 
-.post-byline-meta{display:flex;align-self:flex-start;align-items:baseline;flex-wrap:wrap;gap:2px 5px;min-width:0;padding-top:2px}
-.post-byline-meta time{padding-top:0}
-.post-view-count{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);white-space:nowrap}
-.post-meta-separator{width:4px;height:4px;flex:0 0 4px;border-radius:50%;background:currentColor}
-@media(max-width:600px){.post-view-count{font-size:10px}}
+.post-byline-meta{align-self:flex-start;min-width:0;padding-top:2px;font-size:11px;color:var(--muted)}
+.post-byline-meta time{padding-top:0;font-size:inherit}
+.post-view-count{white-space:nowrap}
+@media(max-width:600px){.post-byline-meta{font-size:10px}}
 
 .composer-options{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .post-media{display:block;margin:14px 0;overflow:hidden;border-radius:10px;background:var(--soft,#f8f8f8)}
@@ -126,7 +125,7 @@ html[data-theme="dark"] :is(.brand-logo,.admin-brand img,.admin-auth img){filter
 .video-center-control:hover{background:#222;color:#fff}
 .video-top-controls{position:absolute;top:8px;right:8px;z-index:4;display:flex;align-items:center;gap:4px;padding:3px 5px;border:1px solid #ffffff1c;border-radius:999px;color:#fff;background:#080808d9;transition:opacity .16s ease}
 .video-controls{position:absolute;right:0;bottom:0;left:0;z-index:3;display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 12px;color:#fff;background:linear-gradient(transparent,#080808ed 24%);transition:opacity .16s ease}
-.video-controls.is-hidden,.video-top-controls.is-hidden{opacity:0;pointer-events:none}
+.video-controls.is-hidden:not(:focus-within),.video-top-controls.is-hidden:not(:focus-within){opacity:0;pointer-events:none}
 .video-speed-control{display:flex;align-items:center}
 .video-speed-control select{height:30px;padding:0 5px;border:0;border-radius:6px;outline-offset:2px;color:#fff;background:transparent;font:inherit;font-size:12px;cursor:pointer}
 .video-speed-control select option{color:#111;background:#fff}

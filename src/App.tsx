@@ -283,7 +283,12 @@ function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots
 const MAX_POST_MEDIA=8;
 function AutoTextarea({value,onChange,onCaret,placeholder,label,autoFocus,maxLength,rows=1}:{value:string;onChange:(value:string)=>void;onCaret:(position:number)=>void;placeholder:string;label:string;autoFocus?:boolean;maxLength:number;rows?:number}) {
   const ref=useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(()=>{const el=ref.current;if(!el)return;el.style.height='auto';el.style.height=`${el.scrollHeight}px`;},[value]);
+  useLayoutEffect(()=>{
+    const element=ref.current;
+    if(!element)return;
+    element.style.height='auto';
+    element.style.height=`${element.scrollHeight}px`;
+  },[value,rows]);
   const caret=()=>onCaret(ref.current?.selectionStart??0);
   return <textarea ref={ref} className="create-post-body result-body" autoFocus={autoFocus} aria-label={label} placeholder={placeholder} value={value} rows={rows} maxLength={maxLength} onChange={e=>{onChange(e.target.value);caret();}} onSelect={caret} onFocus={caret}/>;
 }

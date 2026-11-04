@@ -8,9 +8,9 @@ type PreviewEntry=Pick<Post,'created'|'edited'|'views'>;
 export function PostBylineMeta({entry,timeLabel}:{entry:PreviewEntry;timeLabel:string}){
   const views=entry.views||0;
   return <div className="post-byline-meta">
-    <time dateTime={new Date(entry.created).toISOString()}>{timeLabel}{entry.edited?' · edited':''}</time>
+    <time dateTime={new Date(entry.created).toISOString()}>{timeLabel}{entry.edited?' · edited':''}</time>{' '}
     <span className="post-view-count">
-      <span className="post-meta-separator" aria-hidden="true"/>{views.toLocaleString()} {views===1?'view':'views'}
+      <span aria-hidden="true">· </span>{views.toLocaleString()} {views===1?'view':'views'}
     </span>
   </div>;
 }

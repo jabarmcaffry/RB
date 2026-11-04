@@ -7,6 +7,78 @@ export type Attachment={id:string;name:string;kind:'image'|'video';posterUrl?:st
 type MediaItem={attachment?:Attachment;file?:File};
 const VIDEO_FILE_EXTENSIONS=/\.(avi|m4v|mkv|mov|mp4|mpeg|mpg|ogv|webm|wmv)$/i;
 
+type ScrollVideo={
+  element:HTMLVideoElement;
+  autoplay:boolean;
+  visibility:number;
+  hideControls:()=>void;
+};
+const visibleThreshold=0.25;
+const scrollVideos=new Map<Element,ScrollVideo>();
+let activeVideo:ScrollVideo|undefined;
+let videoObserver:IntersectionObserver|undefined;
+let preferMuted=true;
+
+function activateVideo(next:ScrollVideo|undefined){
+  if(activeVideo===next)return;
+  if(activeVideo){
+    activeVideo.element.pause();
+    activeVideo.hideControls();
+  }
+  activeVideo=next;
+}
+
+function playVideo(player:ScrollVideo,automatic=false){
+  const video=player.element;
+  video.muted=preferMuted;
+  const wantedSound=!video.muted;
+  void video.play().catch((error:DOMException)=>{
+    if(!automatic||error.name!=='NotAllowedError'||!wantedSound||activeVideo!==player||video.muted)return;
+    video.muted=true;
+    void video.play().catch(()=>undefined);
+  });
+}
+
+function updateScrollPlayback(){
+  if(document.visibilityState!=='visible'){activateVideo(undefined);return;}
+  // Keep the current video on a tie to avoid restarting clips while scrolling.
+  let next=activeVideo&&activeVideo.visibility>=visibleThreshold?activeVideo:undefined;
+  for(const player of scrollVideos.values()){
+    if(player.autoplay&&player.visibility>=visibleThreshold&&(!next||player.visibility>next.visibility))next=player;
+  }
+  if(next===activeVideo)return;
+  activateVideo(next);
+  if(next){next.hideControls();playVideo(next,true);}
+}
+
+function observeVideo(surface:HTMLElement,player:ScrollVideo){
+  if(!scrollVideos.size){
+    document.addEventListener('visibilitychange',updateScrollPlayback);
+    if(typeof IntersectionObserver!=='undefined'){
+      videoObserver=new IntersectionObserver(entries=>{
+        for(const entry of entries){
+          const player=scrollVideos.get(entry.target);
+          if(player)player.visibility=entry.intersectionRatio;
+        }
+        updateScrollPlayback();
+      },{threshold:[0,visibleThreshold,0.5,0.75,1]});
+    }
+  }
+  scrollVideos.set(surface,player);
+  if(videoObserver)videoObserver.observe(surface);
+  else{player.visibility=1;updateScrollPlayback();}
+  return ()=>{
+    videoObserver?.unobserve(surface);
+    scrollVideos.delete(surface);
+    if(activeVideo===player){activateVideo(undefined);queueMicrotask(updateScrollPlayback);}
+    if(!scrollVideos.size){
+      videoObserver?.disconnect();
+      videoObserver=undefined;
+      document.removeEventListener('visibilitychange',updateScrollPlayback);
+    }
+  };
+}
+
 export function isVideoFile(file:Pick<File,'name'|'type'>):boolean{
   return file.type.startsWith('video/')||VIDEO_FILE_EXTENSIONS.test(file.name);
 }
@@ -25,11 +97,11 @@ export async function purgeLegacyMedia():Promise<void>{
 export async function saveMedia(file:File):Promise<Attachment>{if(isLocalMode())return saveLocalMedia(file);throw new Error('Media uploads require the server safety and storage workflow.');}
 export async function removeMedia(id?:string):Promise<void>{if(isLocalMode()&&id?.startsWith('local-'))await removeLocalMedia(id);}
 export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSaver=false,autoplay=false}:{dataSaver?:boolean;autoplay?:boolean;attachment?:Attachment;file?:File;blob?:Blob;ready?:boolean;preview?:boolean}){
-  const [url,setUrl]=useState(''),[unavailable,setUnavailable]=useState(false),[playing,setPlaying]=useState(false),[hasPlayed,setHasPlayed]=useState(false),[muted,setMuted]=useState(true),[loopVideo,setLoopVideo]=useState(true),[controlsVisible,setControlsVisible]=useState(true),[playbackRate,setPlaybackRate]=useState(1),[fullscreen,setFullscreen]=useState(false),[currentTime,setCurrentTime]=useState(0),[duration,setDuration]=useState(0);
-  const videoRef=useRef<HTMLVideoElement>(null),canvasRef=useRef<HTMLCanvasElement>(null),surfaceRef=useRef<HTMLSpanElement>(null),autoStarted=useRef(false),hideControlsTimer=useRef<number|undefined>(undefined),holdTimer=useRef<number|undefined>(undefined),holdTriggered=useRef(false);
+  const [url,setUrl]=useState(''),[unavailable,setUnavailable]=useState(false),[playing,setPlaying]=useState(false),[hasPlayed,setHasPlayed]=useState(false),[muted,setMuted]=useState(true),[loopVideo,setLoopVideo]=useState(true),[controlsVisible,setControlsVisible]=useState(false),[playbackRate,setPlaybackRate]=useState(1),[fullscreen,setFullscreen]=useState(false),[currentTime,setCurrentTime]=useState(0),[duration,setDuration]=useState(0);
+  const videoRef=useRef<HTMLVideoElement>(null),canvasRef=useRef<HTMLCanvasElement>(null),surfaceRef=useRef<HTMLSpanElement>(null),hideControlsTimer=useRef<number|undefined>(undefined),holdTimer=useRef<number|undefined>(undefined),holdTriggered=useRef(false);
   useEffect(()=>{
     let cancelled=false,objectUrl='';
-    setUrl('');setUnavailable(false);setPlaying(false);setHasPlayed(false);setLoopVideo(true);setControlsVisible(true);setPlaybackRate(1);setFullscreen(false);setCurrentTime(0);setDuration(0);
+    setUrl('');setUnavailable(false);setPlaying(false);setHasPlayed(false);setLoopVideo(true);setControlsVisible(false);setPlaybackRate(1);setFullscreen(false);setCurrentTime(0);setDuration(0);
     const load=async()=>{
       try{
         const local=isLocalMode();
@@ -45,40 +117,15 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
   },[file,blob,ready,attachment?.id]);
   const kind=attachment?.kind||(file&&isVideoFile(file)?'video':'image');
   const shouldAutoplay=autoplay&&!dataSaver;
-  useEffect(()=>{if(!shouldAutoplay&&autoStarted.current){videoRef.current?.pause();autoStarted.current=false;}},[shouldAutoplay,url]);
   useEffect(()=>{
     const video=videoRef.current;
     const surface=surfaceRef.current;
-    if(!shouldAutoplay||kind!=='video'||!video||!surface||!url)return;
-    let cancelled=false;
-    let inView=typeof IntersectionObserver==='undefined';
-    const startPlayback=()=>{
-      if(cancelled||!inView||document.visibilityState!=='visible'||!video.paused)return;
-      video.muted=true;
-      video.defaultMuted=true;
-      video.playsInline=true;
-      void video.play().then(()=>{if(!cancelled)autoStarted.current=true;}).catch(()=>undefined);
-    };
-    const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
-      inView=entries.some(entry=>entry.isIntersecting&&entry.intersectionRatio>=0.1);
-      if(inView)startPlayback();
-      else if(autoStarted.current){video.pause();autoStarted.current=false;}
-    },{threshold:[0,0.1]});
-    const onVisibilityChange=()=>{
-      if(document.visibilityState==='visible')startPlayback();
-      else if(autoStarted.current){video.pause();autoStarted.current=false;}
-    };
-    observer?.observe(surface);
-    video.addEventListener('loadeddata',startPlayback);
-    video.addEventListener('canplay',startPlayback);
-    document.addEventListener('visibilitychange',onVisibilityChange);
-    if(!observer)startPlayback();
-    return()=>{cancelled=true;observer?.disconnect();document.removeEventListener('visibilitychange',onVisibilityChange);video.removeEventListener('loadeddata',startPlayback);video.removeEventListener('canplay',startPlayback);};
+    if(kind!=='video'||!video||!surface||!url)return;
+    return observeVideo(surface,{element:video,autoplay:shouldAutoplay,visibility:0,hideControls:()=>setControlsVisible(false)});
   },[shouldAutoplay,kind,url]);
   useEffect(()=>{
     if(hideControlsTimer.current!==undefined)window.clearTimeout(hideControlsTimer.current);
-    if(!playing){setControlsVisible(true);return;}
-    if(!controlsVisible)return;
+    if(!playing||!controlsVisible)return;
     hideControlsTimer.current=window.setTimeout(()=>setControlsVisible(false),2400);
     return()=>{if(hideControlsTimer.current!==undefined)window.clearTimeout(hideControlsTimer.current);};
   },[playing,controlsVisible]);
@@ -113,7 +160,21 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
   const posterUrl=isLocalMode()?undefined:attachment?.posterUrl||(kind==='video'&&attachment?.id?`/api/media/${encodeURIComponent(attachment.id)}/thumbnail`:undefined);
   if(!url)return <span className={`post-media${kind==='video'?' has-video':''}`}>{kind==='video'&&posterUrl?<span className="video-poster-frame" aria-hidden="true"><img className="video-poster" src={posterUrl} alt="" decoding="async"/></span>:<span className="media-loading" aria-hidden="true"/>}</span>;
   const formatTime=(value:number)=>`${Math.floor(value/60)}:${Math.floor(value%60).toString().padStart(2,'0')}`;
-  const togglePlayback=()=>{const video=videoRef.current;if(!video)return;if(video.paused)void video.play().catch(()=>setPlaying(false));else video.pause();};
+  const togglePlayback=()=>{
+    const surface=surfaceRef.current;
+    const player=surface&&scrollVideos.get(surface);
+    if(!player)return;
+    if(player.element.paused){activateVideo(player);playVideo(player);}
+    else player.element.pause();
+  };
+  const toggleMute=()=>{
+    const video=videoRef.current;
+    if(!video)return;
+    preferMuted=!video.muted;
+    video.muted=preferMuted;
+    if(activeVideo&&activeVideo.element!==video)activeVideo.element.muted=preferMuted;
+    revealControls();
+  };
   const revealControls=()=>{setControlsVisible(true);if(hideControlsTimer.current!==undefined)window.clearTimeout(hideControlsTimer.current);if(playing)hideControlsTimer.current=window.setTimeout(()=>setControlsVisible(false),2400);};
   const startHold=()=>{if(holdTimer.current!==undefined)window.clearTimeout(holdTimer.current);holdTriggered.current=false;holdTimer.current=window.setTimeout(()=>{holdTriggered.current=true;revealControls();},420);};
   const endHold=()=>{if(holdTimer.current!==undefined){window.clearTimeout(holdTimer.current);holdTimer.current=undefined;}};
@@ -124,7 +185,7 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
     {kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'} loading="eager" decoding="async"/>:<>
         {posterUrl&&<span className="video-poster-frame" aria-hidden="true"><img className="video-poster" src={posterUrl} alt="" decoding="async"/></span>}
         <canvas ref={canvasRef} className="video-frame" role="img" aria-label={attachment?.name||file?.name||'Attached video'}/>
-        <video className="video-source" ref={videoRef} src={url} loop={loopVideo} muted={muted} playsInline onPlay={()=>{setPlaying(true);setHasPlayed(true);if(shouldAutoplay)autoStarted.current=true;}} onPause={()=>setPlaying(false)} onTimeUpdate={event=>setCurrentTime(event.currentTarget.currentTime)} onLoadedMetadata={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} onDurationChange={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} controls={false} preload={dataSaver?'none':shouldAutoplay?'auto':preview?'none':'metadata'} disablePictureInPicture disableRemotePlayback controlsList="nodownload noplaybackrate noremoteplayback" aria-hidden="true" tabIndex={-1}/>
+        <video className="video-source" ref={videoRef} src={url} loop={loopVideo} muted={muted} playsInline onPlay={()=>{setPlaying(true);setHasPlayed(true);}} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} onVolumeChange={event=>setMuted(event.currentTarget.muted)} onTimeUpdate={event=>setCurrentTime(event.currentTarget.currentTime)} onLoadedMetadata={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} onDurationChange={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} controls={false} preload={dataSaver?'none':shouldAutoplay?'auto':preview?'none':'metadata'} disablePictureInPicture disableRemotePlayback controlsList="nodownload noplaybackrate noremoteplayback" aria-hidden="true" tabIndex={-1}/>
         <div className="video-interaction-shield" aria-hidden="true" onClick={handleSurfaceClick} onPointerDown={startHold} onPointerUp={endHold} onPointerCancel={endHold} onPointerLeave={endHold} onContextMenu={event=>{event.preventDefault();event.stopPropagation();}}/>
         <div className={`video-top-controls${controlsVisible?'':' is-hidden'}`} aria-label="Video options" onClick={event=>event.stopPropagation()}>
           <button type="button" className="video-control-button" aria-label={loopVideo?'Turn looping off':'Turn looping on'} aria-pressed={loopVideo} title={loopVideo?'Looping on':'Looping off'} onClick={()=>{setLoopVideo(value=>!value);revealControls();}}><Repeat size={17}/></button>
@@ -136,7 +197,7 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
           <button type="button" className="video-control-button" aria-label={playing?'Pause video':'Play video'} onClick={()=>{togglePlayback();revealControls();}}>{playing?<Pause size={17} fill="currentColor"/>:<Play size={17} fill="currentColor"/>}</button>
           <div className="video-seek" role="slider" tabIndex={duration?0:-1} aria-label="Seek video" aria-valuemin={0} aria-valuemax={duration} aria-valuenow={Math.min(currentTime,duration||0)} aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`} aria-disabled={!duration} onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);const rect=event.currentTarget.getBoundingClientRect(),video=videoRef.current;if(video&&duration){video.currentTime=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width))*duration;setCurrentTime(video.currentTime);}}} onPointerMove={event=>{if(!event.currentTarget.hasPointerCapture(event.pointerId))return;const rect=event.currentTarget.getBoundingClientRect(),video=videoRef.current;if(video&&duration){video.currentTime=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width))*duration;setCurrentTime(video.currentTime);}}} onKeyDown={event=>{const video=videoRef.current;if(!video||!duration)return;let next=video.currentTime;if(event.key==='ArrowLeft')next-=5;else if(event.key==='ArrowRight')next+=5;else if(event.key==='Home')next=0;else if(event.key==='End')next=duration;else return;event.preventDefault();video.currentTime=Math.max(0,Math.min(duration,next));setCurrentTime(video.currentTime);}}><span className="video-seek-track"><span className="video-seek-progress" style={{width:`${duration?Math.min(100,(currentTime/duration)*100):0}%`}}/><span className="video-seek-thumb" style={{left:`${duration?Math.min(100,(currentTime/duration)*100):0}%`}}/></span></div>
           <span className="video-time" aria-live="off">{formatTime(currentTime)} / {formatTime(duration)}</span>
-          <button type="button" className="video-control-button" aria-label={muted?'Unmute video':'Mute video'} aria-pressed={!muted} onClick={()=>{const next=!muted;setMuted(next);if(videoRef.current)videoRef.current.muted=next;revealControls();}}>{muted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button>
+          <button type="button" className="video-control-button" aria-label={muted?'Unmute video':'Mute video'} aria-pressed={!muted} onClick={toggleMute}>{muted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button>
         </div>
     </>}
   </span>;

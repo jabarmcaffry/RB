@@ -57,7 +57,6 @@ export function SettingsPage({data,section,storageError,onSection,onUpdate,onHom
     data:<>{storageError&&<p className="settings-note" role="alert">{storageError}</p>}<Row title="Export your data" description="Download the information stored for your account as a JSON file. Uploaded media files are not included."><button className="button secondary small-button" onClick={onExport}><Download size={15}/>Export</button></Row>{me&&preferences.personalizeInterests&&<Row title="Clear recommendation activity" description="Remove activity used to personalize your feed without deleting posts or interactions."><button className="button secondary small-button" onClick={onResetFeedActivity}><Trash2 size={15}/>Clear</button></Row>}</>,
     about:<><Row title="Help center" description="Find answers and guidance for using Rebur."><button className="button secondary small-button" onClick={()=>onInfo('about')}>Get help</button></Row><Row title="Community guidelines" description="Review the standards for participating on Rebur."><button className="button secondary small-button" onClick={()=>onInfo('guidelines')}>Guidelines</button></Row><Row title="Privacy information" description="Learn how information is handled by Rebur."><button className="button secondary small-button" onClick={()=>onInfo('privacy')}>Privacy</button></Row><Row title="About Rebur" description="Learn more about Rebur."><button className="button secondary small-button" onClick={()=>onInfo('about')}>About</button></Row></>
   };
-  const PageIcon=selected?.[2];
   return <section className="settings-shell" aria-label="Settings">
     <h1 className="sr-only">{settingsPageTitle(section)}</h1>
     {isLocalMode()&&<p className="settings-note settings-local-note">Local testing: email, push notifications, and sign-in security are previews. Nothing is sent or changed on your live account.</p>}<div className="settings-page-stack">
@@ -65,7 +64,10 @@ export function SettingsPage({data,section,storageError,onSection,onUpdate,onHom
         <nav className="settings-categories" aria-label="Settings categories">{sections.map(([id,label,Icon])=><button className="settings-category" key={id} onClick={()=>onSection(id)}><span className="settings-category-icon"><Icon size={18}/></span><span><strong>{label}</strong></span><ChevronRight size={17}/></button>)}</nav>
         <p className="settings-save-note">Changes are saved automatically.</p>
       </section>}
-      {selected&&<section className="settings-detail" key={selected[0]}><div className="settings-detail-heading">{PageIcon&&<span><PageIcon size={19}/></span>}<div><h2>{selected[1]}</h2></div></div><div className="settings-detail-content">{contents[selected[0]]}</div><p className="settings-save-note">Changes are saved automatically.</p></section>}
+      {selected&&<section className="settings-detail" key={selected[0]}>
+        <div className="settings-detail-content">{contents[selected[0]]}</div>
+        <p className="settings-save-note">Changes are saved automatically.</p>
+      </section>}
     </div>
   </section>;
 }
