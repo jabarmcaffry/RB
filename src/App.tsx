@@ -1196,8 +1196,9 @@ function ProfileContributions({data,profile,postIds,loading,postCard,replyCard,e
   const reposts=contributions.filter(p=>p.quotedPost||p.quotedReply).slice().sort((a,b)=>b.created-a.created);
   const visiblePosts=new Map(data.posts.filter(post=>!blocked.includes(post.author)).map(post=>[post.id,post]));
   const replies=data.replies.flatMap(reply=>{
+    if(reply.parent||reply.author!==profile.id)return [];
     const post=visiblePosts.get(reply.post);
-    return reply.author===profile.id&&post?[{post,reply}]:[];
+    return post?[{post,reply}]:[];
   });
   return <><div className="profile-tabs" role="tablist" aria-label="Profile contributions">
     <button role="tab" aria-selected={tab==='posts'} onClick={()=>setTab('posts')}>Posts <span>{posts.length}</span></button>
