@@ -33,7 +33,7 @@ Use the repository `Dockerfile` for the Render web service and background worker
 
 ## Boundaries
 
-Public accounts and social content are stored in Neon and are not restored from browser storage. Text posts, reply text, and repost comments remain unpublished until OpenAI Moderation returns a clear result. Image uploads stay private for an initial human review; moderator approval starts the OpenAI image check, and flagged images remain held for review. Videos receive human review while Google Content Safety and CSAI Match are unavailable. Paid promotion stays unavailable until a billing provider and campaign delivery are configured. Personalized ranking remains a client-side calculation over server-supplied content and the signed-in viewer's saved preferences and activity.
+Public accounts and social content are stored in Neon and are not restored from browser storage. Text posts, reply text, and repost comments remain unpublished until OpenAI Moderation returns a clear result. Post images that clear automated checks and processed videos can appear before manual review. Both stay in the moderation queue. Flagged and restricted media remain private. Paid promotion stays unavailable until a billing provider and campaign delivery are configured. Personalized ranking remains a client-side calculation over server-supplied content and the signed-in viewer's saved preferences and activity.
 
 ## Repository layout
 

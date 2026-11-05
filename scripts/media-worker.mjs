@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { database } from '../server/db.mjs';
 import { readApprovedObject, readQuarantinedObject, storeApprovedObject, storeQuarantinedObject } from '../server/storage.mjs';
 import { extractVideoPoster, processVideoFastStart } from '../server/media/fast-start.ts';
+import { finishProcessedPostMedia, stagePostMedia } from '../server/pending-post-media.mjs';
 
 const sql=database();
 const workerId=`render-media-${randomUUID()}`;
@@ -50,18 +51,50 @@ async function generatePublishedVideoPoster(job){
   }finally{await rm(dir,{recursive:true,force:true});}
 }
 async function processUpload(job){
-  const rows=await sql`select m.id,m.quarantine_key,m.content_type,m.byte_size,m.state from media_assets m where m.id=${job.aggregate_id} limit 1`;
-  if(!rows.length)throw Object.assign(new Error('Media record missing'),{code:'media_missing'});const media=rows[0];if(!['uploaded','processing'].includes(media.state))throw Object.assign(new Error('Media is not ready for processing'),{code:'invalid_media_state'});
-  const dir=await mkdtemp(join(tmpdir(),'rebur-media-'));const source=join(dir,'source'),output=join(dir,'processed.mp4'),poster=join(dir,'poster.jpg');
+  const [media]=await sql`
+    update media_assets set state='processing',updated_at=now() where id=${job.aggregate_id}
+      and (state in ('uploaded','processing') or (state='held' and processing_version is null and ${job.attempts}>1))
+    returning id,quarantine_key,content_type,byte_size,purpose
+  `;
+  if(!media){
+    await sql`update job_outbox set state='done',locked_at=null,updated_at=now() where id=${job.id} and attempts=${job.attempts}`;
+    return;
+  }
+  const dir=await mkdtemp(join(tmpdir(),'rebur-media-'));
+  let stage=null;
   try{
-    const object=await readQuarantinedObject(media.quarantine_key);const bytes=await object.Body.transformToByteArray();if(bytes.byteLength!==Number(media.byte_size))throw Object.assign(new Error('Stored upload size mismatch'),{code:'size_mismatch'});const originalSha256=createHash('sha256').update(bytes).digest('hex');await sql`update media_assets set sha256=decode(${originalSha256},'hex'),sha256_verified_at=now(),updated_at=now() where id=${media.id}`;await writeFile(source,bytes,{flag:'wx'});
-    let derivative=null,processedBytes=bytes.byteLength,fastStart=null;
-    if(media.content_type.startsWith('video/')){const result=await processVideoFastStart(source,output);derivative=output;processedBytes=result.bytes;fastStart=new Date();}
-    if(derivative){const processed=await readFile(derivative);const derivativeKey=`quarantine/processed/${media.id}.mp4`;await storeQuarantinedObject(derivativeKey,processed,'video/mp4',processed.length);let posterKey=null;try{await extractVideoPoster(derivative,poster);const posterBytes=await readFile(poster);posterKey=`quarantine/posters/${media.id}.jpg`;await storeQuarantinedObject(posterKey,posterBytes,'image/jpeg',posterBytes.byteLength);}catch(error){console.error(`Could not create opening-frame thumbnail for ${media.id}:`,String(error?.message||error).slice(0,180));}const result=await sql`with media as (update media_assets set derivative_key=${derivativeKey},poster_key=${posterKey},state='held',fast_start_verified_at=${fastStart.toISOString()},processing_version='fresh-start-v1',updated_at=now() where id=${media.id} returning id), check_result as (update detector_runs set state='passed',result_code='faststart_verified',safe_summary='MP4 uses browser-compatible H.264/AAC and places moov before media data',completed_at=now() where case_id in(select id from moderation_cases where media_id=${media.id}) and provider='upload_processor' returning id), job as (update job_outbox set state='done',locked_at=null,updated_at=now() where id=${job.id} returning id) select media.id from media join check_result on true join job on true`;if(!result.length)throw new Error('Could not record video processing result');
-    }else{const result=await sql`with media as (update media_assets set state='held',processing_version='image-upload-verified-v1',updated_at=now() where id=${media.id} returning id), check_result as (update detector_runs set state='passed',result_code='upload_size_verified',safe_summary='Private image verified and ready for first manual review',completed_at=now() where case_id in(select id from moderation_cases where media_id=${media.id}) and provider='upload_processor' returning id), openai as (update detector_runs set state='pending',result_code='awaiting_precheck',safe_summary='OpenAI image check waits for moderator pre-approval' where case_id in(select id from moderation_cases where media_id=${media.id}) and provider='openai' returning id), job as (update job_outbox set state='done',locked_at=null,updated_at=now() where id=${job.id} returning id) select media.id from media join check_result on true join openai on true join job on true`;if(!result.length)throw new Error('Could not record image processing result');}
+    const object=await readQuarantinedObject(media.quarantine_key),bytes=await object.Body.transformToByteArray();
+    if(bytes.byteLength!==Number(media.byte_size))throw Object.assign(new Error('Stored upload size mismatch'),{code:'size_mismatch'});
+    const originalSha256=createHash('sha256').update(bytes).digest('hex');
+    await sql`update media_assets set sha256=decode(${originalSha256},'hex'),sha256_verified_at=now(),updated_at=now() where id=${media.id} and state='processing'`;
+    let processed=bytes,derivativeKey=null,posterKey=null,posterBytes=null,fastStart=null;
+    if(media.content_type.startsWith('video/')){
+      const source=join(dir,'source'),output=join(dir,'processed.mp4'),poster=join(dir,'poster.jpg');
+      await writeFile(source,bytes,{flag:'wx'});
+      await processVideoFastStart(source,output);
+      fastStart=new Date().toISOString();
+      processed=await readFile(output);
+      derivativeKey=`quarantine/processed/${media.id}.mp4`;
+      await storeQuarantinedObject(derivativeKey,processed,'video/mp4',processed.byteLength);
+      try{
+        await extractVideoPoster(output,poster);
+        const frame=await readFile(poster),key=`quarantine/posters/${media.id}.jpg`;
+        await storeQuarantinedObject(key,frame,'image/jpeg',frame.byteLength);
+        posterBytes=frame;posterKey=key;
+      }catch(error){console.error(`Could not create opening-frame thumbnail for ${media.id}:`,String(error?.message||error).slice(0,180));}
+    }
+    stage=await stagePostMedia(sql,media,processed,posterBytes);
+    await finishProcessedPostMedia(sql,job,media,{derivativeKey,posterKey,fastStart,stage});
+  }catch(error){
+    // A failed database response can be ambiguous. Keep the serving copy if its key was recorded.
+    if(stage?.key){
+      const [saved]=await sql`select approved_key from media_assets where id=${media.id}`.catch(()=>[]);
+      if(saved&&saved.approved_key!==stage.key)await stage.discard();
+    }
+    throw error;
   }finally{await rm(dir,{recursive:true,force:true});}
 }
-async function fail(job,error,repairApproved=false,posterRepair=false){const code=String(error?.code||'processing_failed').replace(/[^a-z0-9_-]/gi,'_').slice(0,80),maintenance=repairApproved||posterRepair;await sql`with failed as (update job_outbox set state=case when attempts>=5 then 'dead' else 'retry' end,available_at=now()+make_interval(secs=>least(3600,15*(2^least(attempts,8)))),locked_at=null,last_error_code=${code},updated_at=now() where id=${job.id} returning aggregate_id,id,state), detector as (update detector_runs d set state='failed',result_code=${code},safe_summary='Upload processing failed; media remains held',completed_at=now() where not ${maintenance} and d.provider='upload_processor' and d.case_id in(select c.id from moderation_cases c join failed f on f.aggregate_id=c.media_id) returning d.id), media as (update media_assets m set state=case when (select state from failed)='dead' then 'failed' else 'held' end,updated_at=now() where not ${maintenance} and m.id=${job.aggregate_id} returning m.id), logged as (insert into audit_events(event_type,entity_type,entity_id,request_id,reason,new_value) values (${posterRepair?'video_poster_generation_failed':repairApproved?'approved_video_fresh_start_failed':'upload_processing_failed'},'media_asset',${job.aggregate_id}::text,${randomUUID()},${code},jsonb_build_object('worker',${workerId}::text,'attempt',${job.attempts}::integer,'repairApproved',${repairApproved}::boolean,'posterRepair',${posterRepair}::boolean)) returning id) select 1`;
+async function fail(job,error,repairApproved=false,posterRepair=false){const code=String(error?.code||'processing_failed').replace(/[^a-z0-9_-]/gi,'_').slice(0,80),maintenance=repairApproved||posterRepair;await sql`with failed as (update job_outbox set state=case when attempts>=5 then 'dead' else 'retry' end,available_at=now()+make_interval(secs=>least(3600,15*(2^least(attempts,8)))),locked_at=null,last_error_code=${code},updated_at=now() where id=${job.id} and state='running' and attempts=${job.attempts} returning aggregate_id,id,state), detector as (update detector_runs d set state='failed',result_code=${code},safe_summary='Upload processing failed; media remains held',completed_at=now() where not ${maintenance} and d.provider='upload_processor' and d.case_id in(select c.id from moderation_cases c join failed f on f.aggregate_id=c.media_id) returning d.id), media as (update media_assets m set state=case when (select state from failed)='dead' then 'failed' else 'processing' end,updated_at=now() where not ${maintenance} and m.id=${job.aggregate_id} and m.state in ('uploaded','processing') and exists(select 1 from failed) returning m.id), logged as (insert into audit_events(event_type,entity_type,entity_id,request_id,reason,new_value) values (${posterRepair?'video_poster_generation_failed':repairApproved?'approved_video_fresh_start_failed':'upload_processing_failed'},'media_asset',${job.aggregate_id}::text,${randomUUID()},${code},jsonb_build_object('worker',${workerId}::text,'attempt',${job.attempts}::integer,'repairApproved',${repairApproved}::boolean,'posterRepair',${posterRepair}::boolean)) returning id) select 1`;
 }
 const once=process.argv.includes('--once');
 if(!process.env.DATABASE_URL||!process.env.R2_ENDPOINT_URL)throw new Error('DATABASE_URL and R2 configuration are required for the media worker');

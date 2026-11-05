@@ -1,5 +1,9 @@
 import features from '../src/features.json' with {type:'json'};
 
+export function publishPostMediaBeforeReview(){
+  return process.env.POST_MEDIA_BEFORE_REVIEW!=='false';
+}
+
 export function publicUploadPause(pathname,method,enabled=features.publicMediaUploads) {
   if(enabled||method!=='POST'||!(pathname==='/api/media/uploads'||pathname.startsWith('/api/media/uploads/')))return null;
   return Response.json({error:'Media uploads are paused. You can still publish text posts.',code:'media_uploads_paused'},{status:503,headers:{'cache-control':'no-store'}});

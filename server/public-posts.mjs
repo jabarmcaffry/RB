@@ -3,7 +3,7 @@ import { database } from './db.mjs';
 import { publicSession, rateLimit } from './public-auth.mjs';
 import { deliverNotification } from './notification-delivery.mjs';
 import { moderateTextAndImages } from './detectors.mjs';
-import {hasPausedAttachments} from './media-policy.mjs';
+import {hasPausedAttachments,publishPostMediaBeforeReview} from './media-policy.mjs';
 import limits from '../src/content-limits.json' with {type:'json'};
 import {discoveryOptions,discoveryPage} from './discovery.mjs';
 
@@ -154,7 +154,20 @@ export async function createPublicPost(request,dependencies={}){
   const contentBlocks=Array.isArray(data.contentBlocks)?data.contentBlocks:(text?[{type:'text',text},...attachments.map((_,position)=>({type:'media',position}))]:attachments.map((_,position)=>({type:'media',position})));
   const mediaPositions=contentBlocks.filter(block=>block?.type==='media').map(block=>block.position),blockTextLength=contentBlocks.filter(block=>block?.type==='text').reduce((sum,block)=>sum+(typeof block.text==='string'?block.text.length:Infinity),0);
   if(contentBlocks.length>100||contentBlocks.some(block=>!block||!['text','media'].includes(block.type)||(block.type==='text'&&(typeof block.text!=='string'||block.text.length>MAX_POST_CHARS))||(block.type==='media'&&(!Number.isSafeInteger(block.position)||block.position<0||block.position>=attachments.length)))||blockTextLength>MAX_POST_CHARS||contentBlocks.filter(block=>block.type==='text').map(block=>block.text).join('\n').trim()!==text||mediaPositions.length!==attachments.length||new Set(mediaPositions).size!==attachments.length||mediaPositions.some(position=>!attachments.some(item=>item.position===position)))throw Object.assign(new Error('Ordered post content is invalid.'),{status:400,code:'invalid_content_blocks'});
-  if(attachments.length){const ids=attachments.map(item=>item.id);if(new Set(ids).size!==ids.length)throw Object.assign(new Error('The same media cannot be attached twice.'),{status:400,code:'invalid_attachments'});const owned=await sql`select id,content_type from media_assets where id=any(${ids}::uuid[]) and account_id=${account.id} and purpose='post' and (state='held' or (state='published' and approved_key is not null)) and not exists(select 1 from public_post_media pm where pm.media_id=media_assets.id)`;if(owned.length!==attachments.length||owned.some(item=>attachments.find(x=>x.id===item.id)?.kind!==(item.content_type.startsWith('video/')?'video':'image')))throw Object.assign(new Error('Uploads must finish private processing and moderation before they can be attached.'),{status:409,code:'media_not_ready'});}
+  if(attachments.length){
+    const ids=attachments.map(item=>item.id);
+    if(new Set(ids).size!==ids.length)throw Object.assign(new Error('The same media cannot be attached twice.'),{status:400,code:'invalid_attachments'});
+    const owned=await sql`
+      select m.id,m.content_type from media_assets m where m.id=any(${ids}::uuid[]) and m.account_id=${account.id} and m.purpose='post'
+        and (m.state='published' and m.approved_key is not null or m.state='held' and exists(
+          select 1 from moderation_cases c join detector_runs d on d.case_id=c.id
+          where c.media_id=m.id and c.source='upload' and d.provider='upload_processor' and d.state='passed'
+        ))
+        and not exists(select 1 from public_post_media pm where pm.media_id=m.id)
+    `;
+    if(owned.length!==attachments.length||owned.some(item=>attachments.find(x=>x.id===item.id)?.kind!==(item.content_type.startsWith('video/')?'video':'image')))
+      throw Object.assign(new Error('Uploads must finish processing before they can be attached.'),{status:409,code:'media_not_ready'});
+  }
   const requestId=randomUUID();
   let source=[];
   if(replyQuoteId){
@@ -172,11 +185,51 @@ export async function createPublicPost(request,dependencies={}){
   try{
     const result=text?await moderate(text):{provider:'openai',model:'not_applicable',flagged:false,scores:{}};
     const state=result.flagged?'flagged':'passed';
-    const updated=await sql`with checked as (update detector_runs set state=${state},model_version=${result.model},category_scores=${JSON.stringify({scores:result.scores,categories:result.categories})},result_code=${text?(result.flagged?'flagged':'clear'):'no_text'},safe_summary=${text?(result.flagged?'Flagged for trained reviewer decision':'Post text checked by OpenAI Moderation'):'No text to check; media has its own review'},completed_at=now() where case_id=${rows[0].case_id} and provider='openai' and state='pending' returning case_id), published as (update public_posts p set publication_state='published',published_at=now() from checked c join moderation_cases mc on mc.id=c.case_id where p.id=mc.target_id and ${!result.flagged} and not exists(select 1 from public_post_media pm join media_assets ma on ma.id=pm.media_id where pm.post_id=p.id and ma.state<>'published') returning p.id), resolved as (update moderation_cases c set status=case when ${!result.flagged} then 'resolved' else c.status end,outcome=case when ${!result.flagged} then 'approved' else null end,publication_state=case when ${!result.flagged} and not exists(select 1 from public_post_media pm join media_assets ma on ma.id=pm.media_id where pm.post_id=c.target_id and ma.state<>'published') then 'published' else 'held' end,reason='Required content checks completed',resolved_at=case when ${!result.flagged} then now() else null end,updated_at=now() from checked x where c.id=x.case_id returning c.id), logged as (insert into audit_events(event_type,entity_type,entity_id,request_id,reason,new_value) select ${result.flagged?'post_held_for_review':attachments.length?'post_text_check_passed_media_held':'post_published'},'public_post',${id},${randomUUID()},${result.flagged?'OpenAI flagged the text for review':attachments.length?'Text check passed; media remains unpublished until media approval':'Required OpenAI check passed'},jsonb_build_object('provider',${result.provider}::text,'model',${result.model}::text,'flagged',${result.flagged}::boolean,'mediaCount',${attachments.length}::integer) returning id) select (select id from published limit 1) published_id,(select case_id from checked limit 1) case_id`;
+    const updated=await sql`
+      with checked as (
+        update detector_runs set state=${state},model_version=${result.model},
+          category_scores=${JSON.stringify({scores:result.scores,categories:result.categories})}::jsonb,
+          result_code=${text?(result.flagged?'flagged':'clear'):'no_text'},
+          safe_summary=${text?(result.flagged?'Flagged for trained reviewer decision':'Post text checked by OpenAI Moderation'):'No text to check; media has its own review'},completed_at=now()
+        where case_id=${rows[0].case_id} and provider='openai' and state='pending' returning case_id
+      ), published as (
+        update public_posts p set publication_state='published',published_at=now()
+        from checked c join moderation_cases mc on mc.id=c.case_id
+        where p.id=mc.target_id and p.publication_state='held' and ${!result.flagged}
+          and not exists(select 1 from moderation_cases rc where rc.target_kind='post' and rc.target_id=p.id and rc.restricted and rc.status<>'resolved')
+          and not exists(
+            select 1 from public_post_media pm join media_assets ma on ma.id=pm.media_id
+            where pm.post_id=p.id and (ma.state<>'published' or ma.approved_key is null or exists(
+              select 1 from moderation_cases rc where rc.media_id=ma.id
+                and (rc.restricted and rc.status<>'resolved' or rc.source='upload'
+                  and (rc.status='escalated' or not ${publishPostMediaBeforeReview()} and rc.status<>'resolved'))
+            ))
+          )
+        returning p.id
+      ), resolved as (
+        update moderation_cases c set status=case when ${!result.flagged} then 'resolved' else c.status end,
+          outcome=case when ${!result.flagged} then 'approved' else null end,
+          publication_state=case when exists(select 1 from published) then 'published' else 'held' end,
+          reason='Required text check completed',resolved_at=case when ${!result.flagged} then now() else null end,updated_at=now()
+        from checked x where c.id=x.case_id and c.status<>'resolved' returning c.id
+      ), logged as (
+        insert into audit_events(event_type,entity_type,entity_id,request_id,reason,new_value)
+        select case when exists(select 1 from published) then 'post_published' else 'post_held_for_review' end,
+          'public_post',${id},${randomUUID()},
+          case when ${result.flagged} then 'OpenAI flagged the text for review'
+               when exists(select 1 from published) then 'Required prepublication checks passed'
+               else 'Attachments still require review' end,
+          jsonb_build_object('provider',${result.provider}::text,'model',${result.model}::text,'flagged',${result.flagged}::boolean,'mediaCount',${attachments.length}::integer)
+        returning id
+      )
+      select (select id from published limit 1) published_id,(select case_id from checked limit 1) case_id
+    `;
     const published=!!updated[0]?.published_id;
-    if(published&&isRepost)await sendNotification(sql,source[0].account_id,account.id,source[0].target_id,'repost',`${account.display_name} reposted your ${replyQuoteId?'reply':'post'}.`,'notifyReposts');
-    else if(published){const recipients=await sql`select f.recipient_id from public_follows f where f.requester_id=${account.id} and coalesce((select state->'settings'->>'notifyFollowedPosts' from public_account_state where account_id=f.recipient_id),'true')<>'false'`;for(const recipient of recipients)await sendNotification(sql,recipient.recipient_id,account.id,id,'post',`${account.display_name} published a post.`,'notifyFollowedPosts');const mentioned=await sql`select a.id from user_accounts a where a.id<>${account.id} and lower(${text}) like '%@'||lower(a.username)||'%' and coalesce((select state->'settings'->>'notifyMentions' from public_account_state where account_id=a.id),'true')<>'false'`;for(const recipient of mentioned)await sendNotification(sql,recipient.id,account.id,id,'mention',`${account.display_name} mentioned you in a post.`,'notifyMentions');}
-    return json({post:{id,status:published?'published':'held',caseId:updated[0]?.case_id},message:published?'Post published after its required text check.':'Post is held for reviewer assessment.'},published?201:202);
+    try{
+      if(published&&isRepost)await sendNotification(sql,source[0].account_id,account.id,source[0].target_id,'repost',`${account.display_name} reposted your ${replyQuoteId?'reply':'post'}.`,'notifyReposts');
+      else if(published){const recipients=await sql`select f.recipient_id from public_follows f where f.requester_id=${account.id} and coalesce((select state->'settings'->>'notifyFollowedPosts' from public_account_state where account_id=f.recipient_id),'true')<>'false'`;for(const recipient of recipients)await sendNotification(sql,recipient.recipient_id,account.id,id,'post',`${account.display_name} published a post.`,'notifyFollowedPosts');const mentioned=await sql`select a.id from user_accounts a where a.id<>${account.id} and lower(${text}) like '%@'||lower(a.username)||'%' and coalesce((select state->'settings'->>'notifyMentions' from public_account_state where account_id=a.id),'true')<>'false'`;for(const recipient of mentioned)await sendNotification(sql,recipient.id,account.id,id,'mention',`${account.display_name} mentioned you in a post.`,'notifyMentions');}
+    }catch(error){console.error('Post publication notification failed:',error?.code||'notification_failed');}
+    return json({post:{id,status:published?'published':'held',caseId:updated[0]?.case_id},message:published?'Post published.':'Post is held for reviewer assessment.'},published?201:202);
   }catch(error){
     const code=String(error?.code||'detector_failed').replace(/[^a-z0-9_-]/gi,'_').slice(0,80);
     await sql`with failed as (update detector_runs set state='failed',result_code=${code},safe_summary='Required automated text check unavailable; post remains unpublished',completed_at=now() where case_id=${rows[0].case_id} and provider='openai' and state='pending' returning case_id), logged as (insert into audit_events(event_type,entity_type,entity_id,request_id,reason,new_value) values ('post_moderation_failed','public_post',${id},${randomUUID()},${code},jsonb_build_object('publicationState','held')) returning id) select 1`;
