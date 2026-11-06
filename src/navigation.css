@@ -802,4 +802,7 @@ html[data-theme="dark"] .button.primary,html[data-theme="dark"] .primary,html[da
   .post-thread-header .avatar[data-avatar-size="medium"]{font-size:9px}
 }
 
-.page-bar-actions>.more-menu>summary{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;color:var(--muted)}
+.post-main-content{position:relative}
+.post-main-menu{position:absolute;top:8px;right:24px;z-index:5}
+.post-main-menu>.more-menu>summary{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;color:var(--muted)}
+@media(max-width:600px){.post-main-menu{right:20px}}
