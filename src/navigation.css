@@ -804,4 +804,5 @@ html[data-theme="dark"] .button.primary,html[data-theme="dark"] .primary,html[da
 
 .post-main-content{position:relative}
 .post-main-menu{position:absolute;top:0;right:0;z-index:5}
-.post-main-menu>.more-menu>summary{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;color:var(--muted)}
+.post-main-menu>.more-menu>summary{display:grid;place-items:center;width:28px;min-width:28px;height:28px;min-height:28px;padding:0;color:var(--muted)}
+.post-main-menu>.more-menu>.dropdown{top:28px}
