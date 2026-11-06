@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {ChevronRight} from 'lucide-react';
+import {Check,ChevronRight,Plus} from 'lucide-react';
 import {Avatar} from './Avatar';
 import {appFetch,isLocalMode} from './app-mode';
 import type {Data,Person} from './model';
@@ -7,7 +7,7 @@ import {getSettings} from './settings';
 
 export type ConnectionList='followers'|'following';
 
-export function ProfileConnections({data,profile,list,onOpen}:{data:Data;profile:Person;list:ConnectionList;onOpen:(username:string)=>void}){
+export function ProfileConnections({data,profile,list,onOpen,onFollow}:{data:Data;profile:Person;list:ConnectionList;onOpen:(username:string)=>void;onFollow:(id:string)=>void}){
   const local=isLocalMode();
   const [people,setPeople]=useState<Person[]>([]);
   const [offset,setOffset]=useState<number|null>(0);
@@ -43,9 +43,17 @@ export function ProfileConnections({data,profile,list,onOpen}:{data:Data;profile
 
   return <div className="profile-connections">
     <p className="dialog-description">@{profile.username}</p>
-    {visible.map(person=><button className="person-result" key={person.id} onClick={()=>onOpen(person.username)}>
-      <Avatar person={person}/><span className="person-summary"><strong>{person.name}</strong><small>@{person.username}</small></span><ChevronRight size={17}/>
-    </button>)}
+    {visible.map(person=>{
+      const following=!!viewer&&(data.follows[viewer]||[]).includes(person.id);
+      return <div className="person-result connection-result" key={person.id}>
+        <button type="button" className="connection-person" onClick={()=>onOpen(person.username)}>
+          <Avatar person={person}/><span className="person-summary"><strong>{person.name}</strong><small>@{person.username}</small></span><ChevronRight size={17}/>
+        </button>
+        {person.id!==viewer&&<button type="button" className={`button secondary small-button connection-follow ${following?'is-following':''}`} aria-pressed={following} onClick={()=>onFollow(person.id)}>
+          {following?<Check size={14}/>:<Plus size={14}/>}<span>{following?'Following':'Follow'}</span>
+        </button>}
+      </div>;
+    })}
     {!loading&&!error&&!visible.length&&<p className="dialog-description">{list==='followers'?'No followers yet.':'Not following anyone yet.'}</p>}
     {loading&&<p role="status" className="dialog-description">Loading people…</p>}
     {error&&<div className="profile-connections-status"><p role="alert" className="form-error">{error}</p><button className="button secondary small-button" onClick={()=>setRetry(value=>value+1)}>Try again</button></div>}

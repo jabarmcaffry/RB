@@ -11,6 +11,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --include=dev
 
 COPY --chown=node:node . .
+ARG REBUR_DEPLOY_ENV=production
+ENV REBUR_DEPLOY_ENV=${REBUR_DEPLOY_ENV}
 RUN npm run build && chown -R node:node /app
 
 USER node

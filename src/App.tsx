@@ -1,10 +1,12 @@
 import {ConversationPreview,PostBylineMeta} from './ReplyPreview';
+import {ConversationSheet} from './ConversationSheet';
+import {conversationAncestors,conversationReplyTarget,replyFeedback,savedContributions,previousReplyView,type ReplyConversationHistory} from './conversation';
 import {mergePublicContent} from './public-content';
 import {useDiscovery} from './useDiscovery';
 import {LocalGate, LocalAccountForm, LOCAL_TEST_PASSCODE} from './LocalGate';
 import {LOCAL_DATA_KEY, loadLocalData} from './local-data';
 import {saveLocalMedia, removeLocalMedia} from './local-media';
-import {appFetch as fetch, isLocalMode, isLocalPath, isPublicServer, LOCAL_PREFIX, PUBLIC_MEDIA_UPLOADS_ENABLED, postCharacterLimit} from './app-mode';
+import {appFetch as fetch, isLocalMode, isLocalPath, isPublicServer, LOCAL_PREFIX, LOCAL_TESTING_ENABLED, PUBLIC_MEDIA_UPLOADS_ENABLED, postCharacterLimit} from './app-mode';
 import {AnalyticsPage,BoostForm} from './CreatorTools';
 import {Avatar} from './Avatar';
 import {ProfileForm} from './ProfileForm';
@@ -16,10 +18,11 @@ import {getSettings,indexingDirective,updateSettings,clearFeedActivity,filterMut
 import {personalizedFeed,recordEngagement,votePost,searchContext,readingThresholdMs} from './ranking';
 import {useEngagement,type EntryContext} from './useEngagement';
 import {SearchPreview} from './SearchPreview';
+import {PreviewText} from './PreviewText';
 import {MediaSet,PostMedia,removeMedia,purgeLegacyMedia,isSupportedMediaFile} from './media';
-import { useLocation, useNavigate, useNavigationType } from 'react-router';
+import { useLocation, useNavigate, useNavigationType, type ClientLoaderFunctionArgs } from 'react-router';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Bell, BarChart3, TrendingUp, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, ImagePlus, Flag, Heart, ThumbsUp, ThumbsDown, Share2, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, SlidersHorizontal, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bell, BarChart3, TrendingUp, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, ImagePlus, Flag, Heart, ThumbsUp, ThumbsDown, Share2, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from './model';
 
 import { buildConversationIndex, searchConversations, matchingReply, chooseSurpriseCandidate, searchPreviewGroups, searchPreviewTarget, surpriseCandidates } from './search';
@@ -41,244 +44,58 @@ function Dialog({title,close,children,wide=false}:{title?:string;close:()=>void;
   useEffect(()=>{ref.current?.showModal();const el=ref.current;return()=>el?.close();},[]);
   return <dialog ref={ref} className={wide?'legal-dialog':''} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===ref.current)close();}} aria-label={title||'Compose'}><div className={`dialog-inner ${title?'':'dialog-inner-plain'}`}>{title&&<div className="dialog-heading"><h2>{title}</h2><button className="icon-button" onClick={close} aria-label="Close dialog"><X size={20}/></button></div>}{!title&&<button className="icon-button plain-dialog-close" onClick={close} aria-label="Close dialog"><X size={20}/></button>}{children}</div></dialog>;
 }
-type ReplyViewProps={replies:Reply[];person:(id:string)=>Person|undefined;postMenu:(id:string,author:string,type:'post'|'reply')=>ReactNode;onLike:(id:string)=>void;onReply:(id:string)=>void;onOpen:(id:string)=>void;onProfile:(id:string)=>void;isLiked:(id:string)=>boolean;likeCount:(id:string)=>number;repostButton:(reply:Reply)=>ReactNode};
+type ReplyViewProps={replies:Reply[];person:(id:string)=>Person|undefined;postMenu:(id:string,author:string,type:'post'|'reply')=>ReactNode;actions:(reply:Reply)=>ReactNode;onOpen:(id:string)=>void;onProfile:(id:string)=>void};
 const compactNumber=(n:number)=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n);
-function ReplyArticle({reply,...v}:ReplyViewProps&{reply:Reply}) {
-  const likes=v.likeCount(reply.id);
-  return <article className="reply">
-    <button type="button" className="reply-author-avatar" aria-label={`View ${v.person(reply.author)?.name||'reply author'} profile`} onClick={()=>v.onProfile(reply.author)}><Avatar person={v.person(reply.author)} size="small"/></button>
+function ReplyArticle({reply,detail=false,...v}:ReplyViewProps&{reply:Reply;detail?:boolean}) {
+  return <article className={detail?'reply reply-detail':'reply'}>
+    <button type="button" className="reply-author-avatar" aria-label={'View '+(v.person(reply.author)?.name||'reply author')+' profile'} onClick={()=>v.onProfile(reply.author)}><Avatar person={v.person(reply.author)} size="small"/></button>
     <div className="reply-main">
-      <div className="reply-header"><button type="button" className="reply-author-profile" aria-label={`View @${v.person(reply.author)?.username||'unknown'} profile`} onClick={()=>v.onProfile(reply.author)}><PersonName person={v.person(reply.author)}/></button><time dateTime={new Date(reply.created).toISOString()}>{relative(reply.created)}{reply.edited&&<span className="edited"> · edited</span>}</time>{v.postMenu(reply.id,reply.author,'reply')}</div>
-      <p>{reply.text}</p>
-      <div className="reply-actions"><button className={`text-action ${v.isLiked(reply.id)?'active':''}`} aria-pressed={v.isLiked(reply.id)} aria-label="Like reply" onClick={()=>v.onLike(reply.id)}><ThumbsUp size={15} fill={v.isLiked(reply.id)?'currentColor':'none'}/>{likes>0?compactNumber(likes):''}</button><button className="text-action" aria-hidden="true" tabIndex={-1}><ThumbsDown size={15}/></button><button className="text-action" onClick={()=>v.onReply(reply.id)}><MessageCircle size={15}/>Reply</button>{v.repostButton(reply)}</div>
+      <div className="reply-header"><button type="button" className="reply-author-profile" aria-label={'View @'+(v.person(reply.author)?.username||'unknown')+' profile'} onClick={()=>v.onProfile(reply.author)}><PersonName person={v.person(reply.author)}/></button><PostBylineMeta entry={reply} timeLabel={relative(reply.created)}/>{v.postMenu(reply.id,reply.author,'reply')}</div>
+      <p>{detail?reply.text:<button type="button" className="reply-content-open" title={'Open reply by '+(v.person(reply.author)?.name||'author')} onClick={()=>v.onOpen(reply.id)}>{reply.text}</button>}</p>
+      {v.actions(reply)}
     </div>
   </article>;
 }
-function ReplyEntry({reply,small=false,...v}:ReplyViewProps&{reply:Reply;small?:boolean}) {
+function ReplyEntry({reply,...v}:ReplyViewProps&{reply:Reply}) {
   const count=directReplies(v.replies,reply.id).length;
-  const label=`${count} ${count===1?'reply':'replies'}`;
-  return <div className={`reply-entry ${small?'small':''} ${count?'has-replies':''}`}>
+  const label=count+' '+(count===1?'reply':'replies');
+  return <div className={'reply-entry '+(count?'has-replies':'')}>
     <ReplyArticle reply={reply} {...v}/>
-    {count>0&&<button className="reply-open" aria-label={`Show ${label}`} onClick={()=>v.onOpen(reply.id)}>{label}<ArrowRight size={15}/></button>}
+    {count>0&&<button className="reply-open" aria-label={'Show '+label} onClick={()=>v.onOpen(reply.id)}>{label}<ArrowRight size={15}/></button>}
   </div>;
 }
-function ReplyPanel({parentId,roots,...v}:ReplyViewProps&{parentId?:string;roots:Reply[]}) {
-  const viewRef=useRef<HTMLDivElement>(null);
-  const historyRef=useRef<HTMLDivElement>(null);
-  const historyPull=useRef(0);
-  const revealDistance=useRef(0);
-  const touchY=useRef<number|null>(null);
-  const touchStartedBelowBoundary=useRef(false);
-  const wheelStartedBelowBoundary=useRef(false);
-  const wheelTimer=useRef<number|undefined>(undefined);
-  const pullTimer=useRef<number|undefined>(undefined);
-  const historyTimer=useRef<number|undefined>(undefined);
-  const historyFree=useRef(false);
-  const wasInHistory=useRef(false);
-  const [historyRevealed,setHistoryRevealed]=useState(false);
-  const [historyLocked,setHistoryLocked]=useState(false);
-  const lockedScrollTop=useRef(0);
-  const lockedHistoryHeight=useRef(0);
-  useEffect(()=>{
-    historyPull.current=0;
-    touchY.current=null;
-    touchStartedBelowBoundary.current=false;
-    wheelStartedBelowBoundary.current=false;
-    historyFree.current=false;
-    wasInHistory.current=false;
-    setHistoryLocked(false);
-    if(wheelTimer.current!==undefined)window.clearTimeout(wheelTimer.current);
-    if(pullTimer.current!==undefined)window.clearTimeout(pullTimer.current);
-    pullTimer.current=undefined;
-    if(historyTimer.current!==undefined)window.clearTimeout(historyTimer.current);
-    setHistoryRevealed(false);
-    return()=>{
-      if(wheelTimer.current!==undefined)window.clearTimeout(wheelTimer.current);
-      if(pullTimer.current!==undefined)window.clearTimeout(pullTimer.current);
-      if(historyTimer.current!==undefined)window.clearTimeout(historyTimer.current);
-    };
-  },[parentId]);
-  useLayoutEffect(()=>{
-    if(!parentId||!historyRevealed)return;
-    const panel=getPanel();
-    if(!(panel instanceof HTMLElement))return;
-    if(historyLocked){
-      panel.scrollTop=Math.max(0,lockedScrollTop.current-lockedHistoryHeight.current);
-    }else if(historyRef.current){
-      panel.scrollTop=Math.max(0,historyRef.current.offsetHeight-revealDistance.current);
-    }
-    revealDistance.current=0;
-    historyPull.current=0;
-  },[parentId,historyRevealed,historyLocked]);
+function ReplyPanel({postId,parentId,roots,originalPost,originalContext,scrollPositions,...v}:ReplyViewProps&{postId:string;parentId?:string;roots:Reply[];originalPost:ReactNode;originalContext:ReactNode;scrollPositions:Map<string,number>}) {
+  const viewRef=useRef<HTMLDivElement>(null),selectedRef=useRef<HTMLDivElement>(null),historyRef=useRef<HTMLDivElement>(null);
   const parent=parentId?v.replies.find(reply=>reply.id===parentId):undefined;
-  const ancestors:Reply[]=[];
-  if(parent){
-    const seen=new Set([parent.id]);
-    let ancestorId=parent.parent;
-    while(ancestorId&&!seen.has(ancestorId)){
-      seen.add(ancestorId);
-      const ancestor=v.replies.find(reply=>reply.id===ancestorId&&reply.post===parent.post);
-      if(!ancestor)break;
-      ancestors.push(ancestor);
-      ancestorId=ancestor.parent;
-    }
-    ancestors.reverse();
-  }
-  const children=parent?directReplies(v.replies,parent.id):[];
-  const getPanel=():HTMLDivElement|null=>{
-    const panel=viewRef.current?.closest('.replies-panel');
-    return panel instanceof HTMLDivElement?panel:null;
-  };
-  const getBoundary=()=>historyRevealed&&!historyLocked?historyRef.current?.offsetHeight||0:0;
-  const isHistoryInView=(panel:HTMLElement)=>{
-    const history=historyRef.current;
-    if(!history)return false;
-    const historyRect=history.getBoundingClientRect();
-    const header=panel.closest('.replies-sheet')?.querySelector('.replies-sheet-header');
-    const headerBottom=header?.getBoundingClientRect().bottom??panel.getBoundingClientRect().top;
-    return historyRect.bottom>headerBottom;
-  };
-  const clearHistoryTimer=()=>{if(historyTimer.current!==undefined)window.clearTimeout(historyTimer.current);historyTimer.current=undefined;};
-  const addIntentionalPull=(distance:number)=>{
-    historyPull.current+=distance;
-    return historyPull.current>=56;
-  };
-  const startHistoryTimer=()=>{
-    clearHistoryTimer();
-    historyTimer.current=window.setTimeout(()=>{
-      historyFree.current=false;
-      historyTimer.current=undefined;
-      historyPull.current=0;
-      const panel=getPanel();
-      if(panel&&panel.getAttribute('aria-hidden')!=='true'){
-        lockedScrollTop.current=panel.scrollTop;
-        lockedHistoryHeight.current=historyRef.current?.offsetHeight||0;
-        setHistoryLocked(true);
-      }
-    },5000);
-  };
-  const revealHistory=(panel:Element|null)=>{
-    if(!historyRevealed){revealDistance.current=historyPull.current;historyFree.current=true;wasInHistory.current=true;setHistoryRevealed(true);}
-    else if(historyLocked){
-      revealDistance.current=historyPull.current;
-      historyFree.current=true;
-      wasInHistory.current=true;
-      clearHistoryTimer();
-      setHistoryLocked(false);
-    }
-    else{
-      historyFree.current=true;
-      wasInHistory.current=true;
-      clearHistoryTimer();
-      if(panel instanceof HTMLElement)panel.scrollTop=Math.max(0,getBoundary()-historyPull.current);
-    }
-    historyPull.current=0;
-    touchY.current=null;
-  };
-  const handleHistoryScroll=()=>{
-    if(!historyRevealed||!ancestors.length)return;
-    const panel=getPanel();
-    if(!(panel instanceof HTMLElement)||panel.getAttribute('aria-hidden')==='true')return;
-    const inHistory=isHistoryInView(panel);
-    if(inHistory){
-      wasInHistory.current=true;
-      if(historyFree.current)clearHistoryTimer();
-    }else if(wasInHistory.current){
-      wasInHistory.current=false;
-      if(historyFree.current)startHistoryTimer();
-    }
-  };
-  useEffect(()=>{
-    const view=viewRef.current;
-    const panel=getPanel();
-    if(!view||!panel)return;
-    panel?.addEventListener('scroll',handleHistoryScroll,{passive:true});
-    panel.addEventListener('wheel',onWheel,{passive:false});
-    panel.addEventListener('touchstart',onTouchStart,{passive:true});
-    panel.addEventListener('touchmove',onTouchMove,{passive:false});
-    panel.addEventListener('touchend',onTouchEnd,{passive:true});
-    panel.addEventListener('touchcancel',onTouchEnd,{passive:true});
-    return()=>{
-      panel?.removeEventListener('scroll',handleHistoryScroll);
-      panel.removeEventListener('wheel',onWheel);
-      panel.removeEventListener('touchstart',onTouchStart);
-      panel.removeEventListener('touchmove',onTouchMove);
-      panel.removeEventListener('touchend',onTouchEnd);
-      panel.removeEventListener('touchcancel',onTouchEnd);
-    };
-  },[parentId,historyRevealed,historyLocked]);
-  const onWheel=(event:WheelEvent)=>{
-    const panel=getPanel();
-    if(!ancestors.length||!(panel instanceof HTMLElement)||event.deltaY>=0){
-      historyPull.current=0;
-      if(pullTimer.current!==undefined)window.clearTimeout(pullTimer.current);
-      pullTimer.current=undefined;
-      return;
-    }
-    const boundary=getBoundary();
-    const atBoundary=panel.scrollTop<=boundary+1;
-    const lineHeight=Number.parseFloat(getComputedStyle(panel).lineHeight)||16;
-    const scrollDelta=event.deltaY*(event.deltaMode===1?lineHeight:event.deltaMode===2?panel.clientHeight:1);
-    const continuingWheel=wheelTimer.current!==undefined;
-    if(continuingWheel)window.clearTimeout(wheelTimer.current);
-    else wheelStartedBelowBoundary.current=panel.scrollTop>boundary+1;
-    wheelTimer.current=window.setTimeout(()=>{wheelStartedBelowBoundary.current=false;wheelTimer.current=undefined;},300);
-    if(wheelStartedBelowBoundary.current&&!historyFree.current){
-      historyPull.current=0;
-      if(panel.scrollTop>boundary&&panel.scrollTop+scrollDelta<=boundary){
-        event.preventDefault();
-        panel.scrollTop=boundary;
-      }else if(atBoundary){
-        event.preventDefault();
-        if(panel.scrollTop<boundary)panel.scrollTop=boundary;
-      }
-      return;
-    }
-    if(!atBoundary&&(!historyFree.current||panel.scrollTop>boundary))return;
-    if(historyRevealed&&historyFree.current)return;
-    event.preventDefault();
-    if(pullTimer.current!==undefined)window.clearTimeout(pullTimer.current);
-    pullTimer.current=window.setTimeout(()=>{historyPull.current=0;pullTimer.current=undefined;},900);
-    if(addIntentionalPull(Math.min(Math.abs(scrollDelta),32)))revealHistory(panel);
-  };
-  const onTouchStart=(event:TouchEvent)=>{
-    historyPull.current=0;
-    if(pullTimer.current!==undefined)window.clearTimeout(pullTimer.current);
-    pullTimer.current=undefined;
-    touchY.current=event.touches[0]?.clientY??null;
-    const panel=getPanel();
-    touchStartedBelowBoundary.current=panel instanceof HTMLElement&&panel.scrollTop>getBoundary()+1;
-  };
-  const onTouchEnd=()=>{touchY.current=null;touchStartedBelowBoundary.current=false;historyPull.current=0;};
-  const onTouchMove=(event:TouchEvent)=>{
-    if(!ancestors.length||touchY.current===null)return;
-    const y=event.touches[0]?.clientY;
-    if(y===undefined)return;
-    const delta=y-touchY.current;
-    touchY.current=y;
-    if(delta<=0){historyPull.current=0;return;}
-    const panel=getPanel();
-    if(!(panel instanceof HTMLElement))return;
-    const boundary=getBoundary();
-    const atBoundary=panel.scrollTop<=boundary+1;
-    if(touchStartedBelowBoundary.current&&!historyFree.current){
-      if(panel.scrollTop>boundary&&panel.scrollTop-delta<=boundary){
-        event.preventDefault();
-        panel.scrollTop=boundary;
-      }else if(atBoundary){
-        event.preventDefault();
-        if(panel.scrollTop<boundary)panel.scrollTop=boundary;
-      }
-      return;
-    }
-    if(!atBoundary&&!historyFree.current)return;
-    if(historyRevealed&&historyFree.current)return;
-    event.preventDefault();
-    if(addIntentionalPull(delta))revealHistory(panel);
-  };
-  if(!parentId)return roots.length?<div className="reply-list">{roots.map(root=><ReplyEntry key={root.id} reply={root} {...v}/>)}</div>:<div className="reply-empty">No replies yet.</div>;
-  if(!parent)return <div className="reply-empty">This reply is no longer available.</div>;
-  return <div ref={viewRef} className="replies-view">{historyRevealed&&!historyLocked&&ancestors.length>0&&<div className="replies-history" ref={historyRef}>{ancestors.map(ancestor=><div className="replies-history-entry" key={ancestor.id}><ReplyArticle reply={ancestor} {...v}/></div>)}</div>}<div className={`replies-pinned ${children.length?'has-children':''}`}><ReplyArticle reply={parent} {...v}/></div>{children.length?<div className="replies-children">{children.map(child=><ReplyEntry key={child.id} reply={child} small {...v}/>)}</div>:<div className="reply-empty">No replies yet.</div>}</div>;
+  const ancestors=parent?conversationAncestors(v.replies,parent.id):[];
+  const children=parent?directReplies(v.replies,parent.id):roots;
+  useLayoutEffect(()=>{
+    const panel=viewRef.current;
+    if(!panel)return;
+    const key=postId+':'+(parentId||'post'),saved=scrollPositions.get(key);
+    if(!parentId&&saved===undefined)return()=>{scrollPositions.set(key,panel.scrollTop);};
+    if(parentId)panel.focus({preventScroll:true});
+    let userScrolled=false;
+    const align=()=>{if(!userScrolled&&selectedRef.current)panel.scrollTop=saved??Math.max(0,selectedRef.current.offsetTop-12);};
+    const markScrolled=()=>{userScrolled=true;};
+    align();
+    const observer=new ResizeObserver(align);
+    if(historyRef.current)observer.observe(historyRef.current);
+    observer.observe(panel);
+    panel.addEventListener('wheel',markScrolled,{passive:true});panel.addEventListener('touchstart',markScrolled,{passive:true});panel.addEventListener('pointerdown',markScrolled,{passive:true});panel.addEventListener('keydown',markScrolled);
+    return()=>{scrollPositions.set(key,panel.scrollTop);observer.disconnect();panel.removeEventListener('wheel',markScrolled);panel.removeEventListener('touchstart',markScrolled);panel.removeEventListener('pointerdown',markScrolled);panel.removeEventListener('keydown',markScrolled);};
+  },[postId,parentId,scrollPositions]);
+  const count=parent?replyDescendantCount(v.replies,parent.id):v.replies.length;
+  return <div ref={viewRef} className="replies-panel conversation-panel" onScroll={event=>scrollPositions.set(postId+':'+(parentId||'post'),event.currentTarget.scrollTop)} tabIndex={0} aria-label={parent?'Reply conversation':'Post and replies'}>
+    {parentId&&!parent?<div className="reply-empty">This reply is no longer available.</div>:<>
+      {parent&&<div ref={historyRef} className="conversation-history">{originalContext}{ancestors.map(ancestor=><div className="replies-history-entry" key={ancestor.id}><ReplyArticle reply={ancestor} {...v}/></div>)}</div>}
+      <div className={parent?'conversation-focal-content':undefined}>
+        <div ref={selectedRef} className="conversation-selected">{parent?<ReplyArticle reply={parent} detail {...v}/>:originalPost}</div>
+        <div className="conversation-replies-heading"><h3>Replies <span>{compactNumber(count)}</span></h3></div>
+        {children.length?<div className="reply-list">{children.map(child=><ReplyEntry key={child.id} reply={child} {...v}/>)}</div>:<div className="reply-empty">No replies yet. Start the conversation.</div>}
+      </div>
+    </>}
+  </div>;
 }
 const MAX_POST_MEDIA=8;
 function AutoTextarea({value,onChange,onCaret,placeholder,label,autoFocus,maxLength,rows=1}:{value:string;onChange:(value:string)=>void;onCaret:(position:number)=>void;placeholder:string;label:string;autoFocus?:boolean;maxLength:number;rows?:number}) {
@@ -293,31 +110,9 @@ function AutoTextarea({value,onChange,onCaret,placeholder,label,autoFocus,maxLen
   return <textarea ref={ref} className="create-post-body result-body" autoFocus={autoFocus} aria-label={label} placeholder={placeholder} value={value} rows={rows} maxLength={maxLength} onChange={e=>{onChange(e.target.value);caret();}} onSelect={caret} onFocus={caret}/>;
 }
 function ClampedPreviewText({text,maxLines,href,onOpen,className,anchorRef}:{text:string;maxLines:number;href:string;onOpen:()=>void;className:string;anchorRef?:{current:HTMLAnchorElement|null}}){
-  const localRef=useRef<HTMLAnchorElement>(null);
-  const ref=anchorRef||localRef;
-  const [visible,setVisible]=useState(text);
-  useLayoutEffect(()=>{
-    const element=ref.current;
-    if(!element)return;
-    const style=getComputedStyle(element),lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.8;
-    const probe=document.createElement('div');
-    Object.assign(probe.style,{position:'absolute',left:'-100000px',top:'0',visibility:'hidden',width:`${element.getBoundingClientRect().width}px`,font:style.font,lineHeight:style.lineHeight,letterSpacing:style.letterSpacing,whiteSpace:'pre-wrap',overflowWrap:'break-word',wordBreak:'normal'});
-    document.body.append(probe);
-    const fits=(candidate:string)=>{probe.textContent=candidate;return probe.getBoundingClientRect().height<=lineHeight*maxLines+0.5;};
-    try{
-      if(fits(text)){setVisible(text);return;}
-      let low=1,high=text.length,best='';
-      while(low<=high){
-        const middle=Math.floor((low+high)/2);
-        const base=text.slice(0,middle).trimEnd().replace(/\s+\S*$/u,'').trimEnd();
-        if(!base){high=middle-1;continue;}
-        const candidate=base+(base.endsWith('.')?'..':'...');
-        if(fits(candidate)){best=candidate;low=middle+1;}else high=middle-1;
-      }
-      setVisible(best||text.trimEnd());
-    }finally{probe.remove();}
-  },[text,maxLines,ref]);
-  return <a ref={ref} className={className} href={href} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onOpen();}}}>{visible}</a>;
+  return <a ref={anchorRef} className={className} href={href} onClick={event=>{
+    if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onOpen();}
+  }}><PreviewText text={text} maxLines={maxLines}/></a>;
 }
 // Feed preview: text is limited to PREVIEW_LINES lines in total, and the preview stops before a second image group.
 function PostPreviewBody({groups,href,onOpen,transform,dataSaver,autoplay,repost,searchQuery}:{groups:PostGroup[];href:string;onOpen:()=>void;transform:(text:string,maxLines:number)=>ReactNode;dataSaver:boolean;autoplay:boolean;repost:boolean;searchQuery?:string}) {
@@ -364,7 +159,7 @@ function PostPreviewBody({groups,href,onOpen,transform,dataSaver,autoplay,repost
     const lines=order===0?PREVIEW_LINES:Math.max(0,PREVIEW_LINES-used);
     if(lines===0)return null;
     if(!searchQuery)return <ClampedPreviewText key={`text-${index}`} text={group.text} maxLines={lines} href={href} onOpen={onOpen} className={`${repost?'result-body repost-comment':'result-body'} measured-preview`} anchorRef={order===0?firstText:order===1?secondText:undefined}/>;
-    return <a key={`text-${index}`} ref={order===0?firstText:order===1?secondText:undefined} className={repost?'result-body repost-comment':'result-body'} style={{WebkitLineClamp:lines,lineClamp:lines}} href={href} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onOpen();}}}>{transform(group.text,lines)}</a>;
+    return <a key={`text-${index}`} ref={order===0?firstText:order===1?secondText:undefined} className={`${repost?'result-body repost-comment':'result-body'} measured-preview`} href={href} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onOpen();}}}>{transform(group.text,lines)}</a>;
   })}</>;
 }
 function EditBlocksForm({texts,hasMedia,onSave}:{texts:string[];hasMedia:boolean;onSave:(texts:string[])=>void}) {
@@ -381,6 +176,11 @@ function useDraft(key:string,initialValue='') {
   const [draft,setDraft]=useState(()=>({key,value:initialValue}));
   if(draft.key!==key)setDraft({key,value:initialValue});
   return [draft.key===key?draft.value:'',(value:string)=>setDraft({key,value})] as const;
+}
+
+export function clientLoader({request}:ClientLoaderFunctionArgs) {
+  if(!LOCAL_TESTING_ENABLED&&isLocalPath(new URL(request.url).pathname))throw new Response('Not found',{status:404});
+  return null;
 }
 
 export default function App() {
@@ -443,12 +243,15 @@ function PublicApp({local}:{local:boolean}) {
   const caretRef=useRef<{id:string;pos:number}|null>(null);
   const [focusBlock,setFocusBlock]=useState<string|null>(null);
   const [repliesPostId,setRepliesPostId]=useState<string|null>(null);
-  const [replyDraft,setReplyDraft]=useDraft(`rebur.reply-draft.${route.page==='post'?route.value:repliesPostId||'none'}`);
-  const [replyParent,setReplyParent]=useState<string|undefined>();
+  const [replyDraft,setReplyDraft]=useDraft(`rebur.reply-draft.${repliesPostId||(route.page==='post'?route.value:'none')}`);
+  const [replyParent,setReplyParent]=useState<string|null|undefined>();
   const [repliesOpen,setRepliesOpen]=useState(false);
   const [replyNav,setReplyNav]=useState<{stack:string[];depth:number}>({stack:[],depth:0});
-  const resetReplyNav=()=>setReplyNav({stack:[],depth:0});
-  useEffect(()=>{if(replyNav.stack.length<=replyNav.depth)return;const timer=setTimeout(()=>setReplyNav(n=>n.stack.length>n.depth?{...n,stack:n.stack.slice(0,n.depth)}:n),320);return()=>clearTimeout(timer);},[replyNav]);
+  const [repliesHistory,setRepliesHistory]=useState<ReplyConversationHistory[]>([]);
+  const repliesSwitchRequest=useRef<AbortController|null>(null);
+  useEffect(()=>()=>repliesSwitchRequest.current?.abort(),[]);
+  const replyScrollPositions=useRef(new Map<string,number>());
+  const resetReplyNav=()=>{replyScrollPositions.current.clear();setReplyNav({stack:[],depth:0});};
   const [ai,setAi]=useState(false);
   const replyRef=useRef<HTMLTextAreaElement>(null);
   const menuRef=useRef<HTMLDivElement>(null);
@@ -605,18 +408,19 @@ function PublicApp({local}:{local:boolean}) {
     const canonical=legacy?routeHref(next):current;
     if(current!==canonical)void navigate(canonical,{replace:true,state:routerLocation.state});
   },[routerLocation,data.posts,data.people,navigate]);
+  const openedReplyLocation=useRef<string|null>(null);
   useEffect(()=>{
+    openedReplyLocation.current=null;repliesSwitchRequest.current?.abort();setRepliesHistory([]);
     setConnectionList(null);setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);setMenu(null);setNotificationsOpen(false);
     resetReplyNav();setFeedSearchOpen(false);if(navigationType!=='POP')window.scrollTo(0,0);
   },[routerLocation.key,navigationType]);
-  const openedReplyLocation=useRef<string|null>(null);
   useEffect(()=>{
-    const replyId=(routerLocation.state as {replyId?:string}|null)?.replyId;
+    const replyId=route.replyId||(routerLocation.state as {replyId?:string}|null)?.replyId;
     if(route.page!=='post'||!post||!replyId||openedReplyLocation.current===routerLocation.key)return;
     const reply=visibleContentData.replies.find(reply=>reply.id===replyId&&reply.post===post.id&&!blocked.includes(reply.author));
     if(!reply)return;
     openedReplyLocation.current=routerLocation.key;setRepliesOpen(true);setRepliesPostId(post.id);setReplyNav({stack:[reply.id],depth:1});
-  },[routerLocation.key,routerLocation.state,route.page,post,visibleContentData.replies]);
+  },[routerLocation.key,routerLocation.state,route.page,route.replyId,post,visibleContentData.replies]);
   useEffect(()=>{setQuery(route.page==='search'?route.value:'');},[route.page,route.value]);
   useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(''),4000);return()=>clearTimeout(timer);},[toast]);
   useEffect(()=>{function close(e:PointerEvent){if(menuRef.current&&!menuRef.current.contains(e.target as Node))setMenu(null);}function escape(e:KeyboardEvent){if(e.key==='Escape')setMenu(null);}document.addEventListener('pointerdown',close);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',escape);};},[]);
@@ -631,10 +435,11 @@ function PublicApp({local}:{local:boolean}) {
     return entry;
   };
   const go=(page:string,value='',username?:string,trackClick=true,replyId?:string)=>{
+    repliesSwitchRequest.current?.abort();
     const followProfile=page==='post'&&value.startsWith('profile:')?person(value.slice('profile:'.length)):undefined;
     const destinationPage=followProfile?'profile':page;
     const destinationValue=followProfile?.username||value;
-    const target=routeHref({page:destinationPage,value:destinationValue,username});
+    const target=routeHref({page:destinationPage,value:destinationValue,username,replyId});
     const entry=destinationPage==='post'&&trackClick?noteClick(destinationValue):undefined;
     const current=`${routerLocation.pathname}${routerLocation.search}${routerLocation.hash}`;
     const state={reburCanGoBack:true,entry,replyId};
@@ -770,14 +575,28 @@ function PublicApp({local}:{local:boolean}) {
   };
   const search=(e?:FormEvent,text=query)=>{e?.preventDefault();if(text.trim())go('search',text.trim());};
   const surprise=()=>{const choices=surpriseCandidates(visibleContentData,query);const choice=chooseSurpriseCandidate(visibleContentData,choices);if(choice)go('search',choice);else setToast('There are no post prompts to explore yet.');};
-  const like=(id:string)=>{if(!needAccount())return;const serverReply=data.replies.find(reply=>reply.id===id&&reply.serverBacked);if(isPublicServer()&&serverReply){const liked=!!serverReply.serverLiked;fetch('/api/replies/'+id+'/likes',{method:liked?'DELETE':'POST',credentials:'same-origin'}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not update reply like.');setData(current=>({...current,replies:current.replies.map(reply=>reply.id===id?{...reply,serverLiked:result.liked,serverLikeCount:Number(result.count)}:reply)}));}).catch(error=>setToast(error.message||'Could not update reply like.'));return;}setData(d=>{const already=(d.likes[id]||[]).includes(me!.id);const next={...d,likes:toggle(d.likes,id,me!.id)};const post=d.posts.find(item=>item.id===id),reply=d.replies.find(item=>item.id===id),replyPost=reply?d.posts.find(item=>item.id===reply.post):undefined,target=post||replyPost,recipient=post?.author||reply?.author;return !already&&target&&recipient?{...next,notices:[...d.notices,...makeNotices(d,me!.id,target.id,'like',`${me!.name} liked your ${reply?'reply':'post'}.`,[recipient])]}:next;});};
-  const vote=(id:string,direction:'like'|'dislike')=>{if(!needAccount())return;const serverPost=data.posts.find(item=>item.id===id&&item.serverBacked);if(direction==='like'&&isPublicServer()&&serverPost){const liked=isLiked(id);fetch('/api/posts/'+id+'/likes',{method:liked?'DELETE':'POST',credentials:'same-origin'}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not update like.');setData(current=>({...current,posts:current.posts.map(item=>item.id===id?{...item,serverLiked:result.liked,serverLikeCount:Number(result.count)}:item),likes:{...current.likes,[id]:result.liked?[...new Set([...(current.likes[id]||[]),me!.id])]:((current.likes[id]||[]).filter(person=>person!==me!.id))}}));}).catch(error=>setToast(error.message||'Could not update like.'));return;}setData(d=>{const wasLiked=(d.likes[id]||[]).includes(me!.id);const next=votePost(d,id,me!.id,direction);const target=d.posts.find(post=>post.id===id);return direction==='like'&&!wasLiked&&target?{...next,notices:[...next.notices,...makeNotices(d,me!.id,id,'like',`${me!.name} liked your post.`,[target.author])]}:next;});setToast(direction==='like'?'Like saved.':'Recommendation preference saved.');};
-  const share=async(p:Post)=>{
-    const url=new URL(routeHref({page:'post',value:p.id}),window.location.origin).href;
+  const like=(id:string)=>{if(!needAccount())return;const serverReply=data.replies.find(reply=>reply.id===id&&reply.serverBacked);if(isPublicServer()&&serverReply){const liked=!!serverReply.serverLiked;fetch('/api/replies/'+id+'/likes',{method:liked?'DELETE':'POST',credentials:'same-origin'}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not update reply like.');setData(current=>({...current,replies:current.replies.map(reply=>reply.id===id?{...reply,serverLiked:result.liked,serverLikeCount:Number(result.count)}:reply),likes:{...current.likes,[id]:result.liked?[...new Set([...(current.likes[id]||[]),me!.id])]:(current.likes[id]||[]).filter(user=>user!==me!.id)},dislikes:result.liked?{...current.dislikes,[id]:(current.dislikes?.[id]||[]).filter(user=>user!==me!.id)}:current.dislikes}));}).catch(error=>setToast(error.message||'Could not update reply like.'));return;}setData(d=>{const already=(d.likes[id]||[]).includes(me!.id);const next=replyFeedback(d,id,me!.id,'like');const post=d.posts.find(item=>item.id===id),reply=d.replies.find(item=>item.id===id),replyPost=reply?d.posts.find(item=>item.id===reply.post):undefined,target=post||replyPost,recipient=post?.author||reply?.author;return !already&&target&&recipient?{...next,notices:[...d.notices,...makeNotices(d,me!.id,target.id,'like',`${me!.name} liked your ${reply?'reply':'post'}.`,[recipient])]}:next;});};
+  const vote=(id:string,direction:'like'|'dislike')=>{if(!needAccount())return;const serverPost=data.posts.find(item=>item.id===id&&item.serverBacked);if(direction==='dislike'&&isPublicServer()&&serverPost&&isLiked(id)){fetch('/api/posts/'+id+'/likes',{method:'DELETE',credentials:'same-origin'}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not update feedback.');setData(current=>{const next=votePost(current,id,me!.id,'dislike');return {...next,posts:next.posts.map(item=>item.id===id?{...item,serverLiked:false,serverLikeCount:Number(result.count)}:item)};});}).catch(error=>setToast(error.message||'Could not update feedback.'));return;}if(direction==='like'&&isPublicServer()&&serverPost){const liked=isLiked(id);fetch('/api/posts/'+id+'/likes',{method:liked?'DELETE':'POST',credentials:'same-origin'}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not update like.');setData(current=>({...current,posts:current.posts.map(item=>item.id===id?{...item,serverLiked:result.liked,serverLikeCount:Number(result.count)}:item),dislikes:result.liked?{...current.dislikes,[id]:(current.dislikes?.[id]||[]).filter(user=>user!==me!.id)}:current.dislikes,likes:{...current.likes,[id]:result.liked?[...new Set([...(current.likes[id]||[]),me!.id])]:((current.likes[id]||[]).filter(person=>person!==me!.id))}}));}).catch(error=>setToast(error.message||'Could not update like.'));return;}setData(d=>{const wasLiked=(d.likes[id]||[]).includes(me!.id);const next=votePost(d,id,me!.id,direction);const target=d.posts.find(post=>post.id===id);return direction==='like'&&!wasLiked&&target?{...next,notices:[...next.notices,...makeNotices(d,me!.id,id,'like',`${me!.name} liked your post.`,[target.author])]}:next;});setToast(direction==='like'?'Like saved.':'Recommendation preference saved.');};
+  const dislikeReply=async(reply:Reply)=>{
+    if(!needAccount())return;
     try{
-      if(navigator.share)await navigator.share({title:'Rebur',text:excerptOf(p),url});
-      else {await navigator.clipboard.writeText(url);setToast('Post link copied.');}
-      setData(d=>recordEngagement(d,{post:p.id,viewer,context:'share',kind:'share',at:Date.now()}));
+      let count:number|undefined;
+      if(isPublicServer()&&reply.serverBacked&&isLiked(reply.id)){
+        const response=await fetch('/api/replies/'+reply.id+'/likes',{method:'DELETE',credentials:'same-origin'});
+        const result=await response.json().catch(()=>({}));
+        if(!response.ok)throw new Error(result.error||'Could not update feedback.');
+        count=Number(result.count);
+      }
+      setData(current=>{const next=replyFeedback(current,reply.id,me!.id,'dislike');return count===undefined?next:{...next,replies:next.replies.map(item=>item.id===reply.id?{...item,serverLiked:false,serverLikeCount:count}:item)};});
+    }catch(error){setToast(error instanceof Error?error.message:'Could not save feedback.');}
+  };
+  const share=async(p:Post|Reply)=>{
+    const reply='post' in p;
+    const url=new URL(routeHref({page:'post',value:reply?p.post:p.id,...(reply?{replyId:p.id}:{})}),window.location.origin).href;
+    try{
+      if(navigator.share)await navigator.share({title:'Rebur',text:reply?p.text:excerptOf(p),url});
+      else {await navigator.clipboard.writeText(url);setToast(reply?'Reply link copied.':'Post link copied.');}
+      if(!reply)setData(d=>recordEngagement(d,{post:p.id,viewer,context:'share',kind:'share',at:Date.now()}));
     }catch(error){if(!(error instanceof DOMException&&error.name==='AbortError'))setToast('Could not share the link. Please try again.');}
   };
   const save=(id:string)=>{if(!needAccount())return;setData(d=>({...d,saves:toggle(d.saves,me!.id,id)}));};
@@ -887,8 +706,9 @@ function PublicApp({local}:{local:boolean}) {
     setPostBody('');setDraftBlocks([{id:uid(),type:'text',text:''}]);caretRef.current=null;setPublishing(false);setComposing(false);setAi(false);
     go('post',id,me!.username);setToast(local?'Your test post is saved on this browser.':'Your post is saved for this session.');
   };
-  useEffect(()=>{if(!repliesOpen)return;const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape'){setRepliesOpen(false);setRepliesPostId(null);resetReplyNav();}};const prev=document.body.style.overflow;document.body.style.overflow='hidden';window.addEventListener('keydown',onKey);return()=>{document.body.style.overflow=prev;window.removeEventListener('keydown',onKey);};},[repliesOpen]);
   useEffect(()=>{if(!composing)return;const previousOverflow=document.body.style.overflow,previousOverscroll=document.body.style.overscrollBehavior;document.body.style.overflow='hidden';document.body.style.overscrollBehavior='none';return()=>{document.body.style.overflow=previousOverflow;document.body.style.overscrollBehavior=previousOverscroll;};},[composing]);
+  useLayoutEffect(()=>{const element=replyRef.current;if(!element)return;element.style.height='auto';element.style.height=Math.min(120,element.scrollHeight)+'px';},[replyDraft,repliesOpen]);
+  useEffect(()=>{if(repliesOpen&&replyParent)replyRef.current?.focus();},[repliesOpen,replyParent]);
   const sendReply=async(e:FormEvent)=>{
     e.preventDefault();
     const targetPost=visibleContentData.posts.find(item=>item.id===(repliesPostId||post?.id));
@@ -896,8 +716,8 @@ function PublicApp({local}:{local:boolean}) {
     if(!canReplyToPost(data,targetPost,me!.id)){setToast('This post only accepts replies from people the author allows.');return;}
     if(!mentionsAllowed(replyDraft))return;
     const text=replyDraft.trim();
-    if(isPublicServer()&&targetPost.serverBacked){try{const response=await fetch('/api/replies',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({postId:targetPost.id,text,...(replyParent?{parentId:replyParent}:{})})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not submit reply.');if(result.status==='published'&&result.reply){const row=result.reply;setData(current=>({...current,replies:[...current.replies.filter(reply=>reply.id!==row.id),{id:row.id,post:row.post_id,author:row.account_id,text:row.body,parent:row.parent_id||undefined,created:new Date(row.created_at).getTime(),serverBacked:true}]}));}setReplyDraft('');setReplyParent(undefined);setToast(result.message||'Reply submitted.');}catch(error){setToast(error instanceof Error?error.message:'Could not submit reply.');}return;}
-    const targetReply=replyParent?visibleContentData.replies.find(reply=>reply.id===replyParent&&reply.post===targetPost.id):undefined;
+    const targetReply=conversationReplyTarget(visibleContentData.replies,targetPost.id,replyNav.depth?replyNav.stack[replyNav.depth-1]:undefined,replyParent);
+    if(isPublicServer()&&targetPost.serverBacked){try{const response=await fetch('/api/replies',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({postId:targetPost.id,text,...(targetReply?{parentId:targetReply.id}:{})})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not submit reply.');if(result.status==='published'&&result.reply){const row=result.reply;setData(current=>({...current,replies:[...current.replies.filter(reply=>reply.id!==row.id),{id:row.id,post:row.post_id,author:row.account_id,text:row.body,parent:row.parent_id||undefined,created:new Date(row.created_at).getTime(),serverBacked:true}]}));}setReplyDraft('');setReplyParent(undefined);replyRef.current?.focus();setToast(result.message||'Reply submitted.');}catch(error){setToast(error instanceof Error?error.message:'Could not submit reply.');}return;}
     const root=targetReply?replyThreadRoot(visibleContentData.replies.filter(reply=>reply.post===targetPost.id),targetReply.id):undefined;
     const target=targetReply?.author||targetPost.author,created=Date.now();
     setData(d=>{
@@ -905,7 +725,7 @@ function PublicApp({local}:{local:boolean}) {
       const notices=[...makeNotices(d,me!.id,targetPost.id,'reply',`${me!.name} replied to your ${root?'reply':'post'}.`,[target],created),...makeNotices(d,me!.id,targetPost.id,'mention',`${me!.name} mentioned you in a reply.`,mentionsInText(d,text),created)];
       return {...d,replies:[...d.replies,reply],notices:[...d.notices,...notices]};
     });
-    setReplyDraft('');setReplyParent(undefined);setToast('Reply added.');
+    setReplyDraft('');setReplyParent(undefined);replyRef.current?.focus();setToast('Reply added.');
   };
   const replyThreads=(id:string)=>{
     const replies=visibleContentData.replies.filter(r=>r.post===id&&!blocked.includes(r.author));
@@ -975,21 +795,61 @@ function PublicApp({local}:{local:boolean}) {
     const previewPerson=person(preview.author);
     return <ConversationPreview variant="detail" person={previewPerson} entry={preview} replyCount={previewReplyCount(preview.id)} timeLabel={relative(preview.created)} onProfile={()=>go('profile',previewPerson?.username||'')} onOpen={()=>{openReplies(id);setReplyNav({stack:[preview.id],depth:1});}}>{preview.text}</ConversationPreview>;
   };
-  const closeReplies=()=>{setRepliesOpen(false);setRepliesPostId(null);setReplyParent(undefined);resetReplyNav();};
-  const openReplies=(id:string)=>{setRepliesPostId(id);setReplyParent(undefined);resetReplyNav();setRepliesOpen(true);};
-  const openReply=(replyId:string)=>setReplyNav(n=>({stack:[...n.stack.slice(0,n.depth),replyId],depth:n.depth+1}));
-  const backReply=()=>setReplyNav(n=>({...n,depth:Math.max(0,n.depth-1)}));
+  const closeReplies=()=>{repliesSwitchRequest.current?.abort();setRepliesHistory([]);setRepliesOpen(false);setRepliesPostId(null);setReplyParent(undefined);resetReplyNav();};
+  const openReplies=(id:string)=>{repliesSwitchRequest.current?.abort();if(!repliesOpen)setRepliesHistory([]);setRepliesPostId(id);setReplyParent(undefined);resetReplyNav();setRepliesOpen(true);};
+  const openReply=(replyId:string)=>{repliesSwitchRequest.current?.abort();setReplyParent(undefined);setReplyNav(n=>({stack:[...n.stack.slice(0,n.depth),replyId],depth:n.depth+1}));};
+  const openOriginalInReplies=async(id:string,replyId?:string)=>{
+    repliesSwitchRequest.current?.abort();
+    const controller=new AbortController();repliesSwitchRequest.current=controller;
+    try{
+      if(isPublicServer()){
+        const response=await fetch('/api/posts?'+new URLSearchParams({post:id,limit:'1'}),{credentials:'same-origin',signal:controller.signal});
+        const payload=await response.json().catch(()=>({}));
+        if(!response.ok)throw new Error(payload.error||'Could not open the original conversation.');
+        if(!payload.posts?.some((item:{id:string})=>item.id===id))throw new Error('Original post unavailable.');
+        if(controller.signal.aborted)return;
+        const merged=mergePublicContent(latestData.current,payload);
+        const visible=filterMutedContent(merged,getSettings(merged).mutedWords);
+        const blockedAuthors=merged.current?merged.blocks[merged.current]||[]:[];
+        if(!visible.posts.some(post=>post.id===id&&!blockedAuthors.includes(post.author)))throw new Error('Original post unavailable.');
+        if(replyId&&!visible.replies.some(reply=>reply.id===replyId&&reply.post===id&&!blockedAuthors.includes(reply.author)))throw new Error('Original reply unavailable.');
+        setData(current=>mergePublicContent(current,payload));
+      }else if(!visibleContentData.posts.some(post=>post.id===id&&!blocked.includes(post.author))){
+        throw new Error('Original post unavailable.');
+      }
+      if(controller.signal.aborted)return;
+      if(repliesPost&&(repliesPost.id!==id||replyId&&replyNav.stack[replyNav.depth-1]!==replyId))setRepliesHistory(history=>[...history,{postId:repliesPost.id,nav:{stack:[...replyNav.stack],depth:replyNav.depth},targetPostId:id,entryDepth:replyId?1:0}]);
+      setRepliesPostId(id);setReplyParent(undefined);setReplyNav(replyId?{stack:[replyId],depth:1}:{stack:[],depth:0});
+    }catch(error){if(!controller.signal.aborted)setToast(error instanceof Error?error.message:'Could not open the original conversation.');}
+    finally{if(repliesSwitchRequest.current===controller)repliesSwitchRequest.current=null;}
+  };
+  const backConversation=()=>{
+    repliesSwitchRequest.current?.abort();
+    if(!repliesPost)return;
+    const previous=previousReplyView(repliesPost.id,replyNav,repliesHistory);
+    if(!previous)return;
+    setRepliesHistory(previous.history);
+    setRepliesPostId(previous.postId);setReplyParent(undefined);setReplyNav(previous.nav);
+  };
   const repliesSheet=(p:Post)=>{
     const replies=visibleContentData.replies.filter(r=>r.post===p.id&&!blocked.includes(r.author));
     const canReply=!!me&&canReplyToPost(data,p,me.id);
     const roots=replyThreads(p.id).map(thread=>thread.root);
-    const view:ReplyViewProps={replies,person,postMenu,repostButton:replyRepostButton,onLike:like,onReply:replyId=>{setReplyParent(replyId);replyRef.current?.focus();},onOpen:openReply,onProfile:id=>go('profile',person(id)?.username||''),isLiked,likeCount:replyId=>{const reply=data.replies.find(item=>item.id===replyId);return reply?.serverBacked?reply.serverLikeCount||0:(data.likes[replyId]||[]).length}};
-    const panels:(string|undefined)[]=[undefined,...replyNav.stack];
-    const activeReplyCount=replyNav.depth?replyDescendantCount(replies,replyNav.stack[replyNav.depth-1]):visibleReplies(p.id).length;
-    return <div className="replies-sheet-layer"><div className="replies-sheet-backdrop" onClick={closeReplies}/><section className="replies-sheet" role="dialog" aria-modal="true" aria-label="Replies"><div className="replies-sheet-handle" aria-hidden="true"/>
-      <div className="replies-sheet-header"><div className="replies-sheet-title">{replyNav.depth>0&&<button type="button" className="icon-button" aria-label="Back" onClick={backReply}><ArrowLeft size={22}/></button>}<h2>Replies <span className="reply-count">{compactNumber(activeReplyCount)}</span></h2></div><div className="replies-sheet-header-actions">{replyNav.depth===0&&<button type="button" className="icon-button" aria-hidden="true" tabIndex={-1}><SlidersHorizontal size={19}/></button>}<button type="button" className="icon-button" aria-label="Close replies" onClick={closeReplies}><X size={22}/></button></div></div>
-      <div className="replies-sheet-body">{panels.map((parentId,index)=><div key={`${index}:${parentId||'root'}`} className={`replies-panel ${index===0?'base':''} ${index>replyNav.depth?'leaving':index<replyNav.depth?'covered':''}`} aria-hidden={index!==replyNav.depth}><ReplyPanel parentId={parentId} roots={roots} {...view}/></div>)}</div>
-      <div className="replies-sheet-footer"><form className="reply-composer notes-composer" onSubmit={sendReply}>{replyParent&&<div className="replying-to">Replying to @{person(visibleContentData.replies.find(r=>r.id===replyParent)?.author||'')?.username}<button type="button" className="icon-button" aria-label="Cancel reply to person" onClick={()=>setReplyParent(undefined)}><X size={14}/></button></div>}<div className="reply-input-row"><Avatar person={me} size="small"/><textarea ref={replyRef} aria-label="Your reply" placeholder={me&&!canReply?'Replies are limited for this post.':'Add a reply…'} disabled={!!me&&!canReply} value={replyDraft} onChange={e=>setReplyDraft(e.target.value)} maxLength={3000} rows={1} required/></div><div><button className="button primary small-button" disabled={!replyDraft.trim()||!!me&&!canReply}>{me?'Post reply':'Join to reply'}<ArrowRight size={15}/></button></div></form></div></section></div>;
+    const selectedId=replyNav.depth?replyNav.stack[replyNav.depth-1]:undefined;
+    const targetReply=conversationReplyTarget(replies,p.id,selectedId,replyParent);
+    const author=person(p.author),replyingTo=targetReply?person(targetReply.author):replyParent===null?person(p.author):undefined,attachments=attachmentsOf(p),hasVideo=attachments.some(item=>item.kind==='video');
+    const view:ReplyViewProps={replies,person,postMenu,actions:replyActions,onOpen:openReply,onProfile:id=>go('profile',person(id)?.username||'')};
+    const content=(docked:boolean)=>postGroups(p).map((group,index)=>group.type==='text'?<a className="post-body conversation-post-link" key={index} href={routeHref({page:'post',value:p.id})} onClick={event=>{if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();go('post',p.id);}}}>{group.text}</a>:!docked&&<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>);
+    return <ConversationSheet onClose={closeReplies} onBack={replyNav.depth||repliesHistory.length?backConversation:undefined}
+      media={hasVideo?<MediaSet attachments={attachments} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos}/>:undefined}
+      footer={<form className="reply-composer notes-composer" onSubmit={sendReply}>
+        {(targetReply||replyParent===null)&&<div className="replying-to"><span>Replying to @{replyingTo?.username||'unknown'}</span>{replyParent!==undefined&&<button type="button" className="icon-button" aria-label="Cancel reply to person" onClick={()=>setReplyParent(undefined)}><X size={14}/></button>}</div>}
+        <div className="reply-input-row"><Avatar person={me} size="small"/><textarea ref={replyRef} aria-label="Your reply" placeholder={me&&!canReply?'Replies are limited for this post.':targetReply?'Reply to this comment…':'Post your reply…'} disabled={!!me&&!canReply} value={replyDraft} onChange={event=>setReplyDraft(event.target.value)} maxLength={3000} rows={1} required/><button className="button primary small-button conversation-send" aria-label={me?'Post reply':'Join to reply'} disabled={!replyDraft.trim()||!!me&&!canReply}><ArrowRight size={18}/></button></div>
+      </form>}>
+      {docked=><ReplyPanel key={p.id+':'+(selectedId||'post')} postId={p.id} parentId={selectedId} roots={roots} scrollPositions={replyScrollPositions.current} {...view}
+        originalPost={<article className="conversation-original" onClick={event=>{const target=event.target as Element;if(target.closest('a,button,input,textarea,select,summary,.media-set'))return;go('post',p.id);}}><div className="conversation-original-header">{postIdentity(p)}{postMenu(p.id,p.author,'post')}</div>{content(docked)}{renderQuote(p,true)}{p.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(p,true,true)}</article>}
+        originalContext={<article className="conversation-original-context" onClick={event=>{const target=event.target as Element;if(target.closest('a,button,input,textarea,select,summary,.media-set'))return;go('post',p.id);}}><div className="conversation-context-avatar"><button className="reply-author-avatar" aria-label={'View '+(author?.name||'author')+' profile'} onClick={()=>go('profile',author?.username||'')}><Avatar person={author} size="small"/></button></div><div className="conversation-context-main"><div className="conversation-context-header"><button className="reply-author-profile" onClick={()=>go('profile',author?.username||'')}><PersonName person={author}/></button><a className="conversation-original-link" href={routeHref({page:'post',value:p.id})} onClick={event=>{if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();go('post',p.id);}}}>Original post<ArrowRight size={13}/></a></div>{content(docked)}{renderQuote(p,true)}{postActions(p,false,true)}</div></article>}/>}
+    </ConversationSheet>;
   };
   const compactCount=(count:number)=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(count);
   const voteButtons=(p:Post)=><span className="post-votes" role="group" aria-label="Post feedback">{(['like','dislike'] as const).map(direction=>{const active=direction==='like'?isLiked(p.id):!!me&&(data.dislikes?.[p.id]||[]).includes(me.id);const Icon=direction==='like'?ThumbsUp:ThumbsDown;return <button key={direction} className={`vote-button ${active?'active':''}`} title={direction==='like'?'Show me more like this':'Show me less of this post'} aria-label={direction==='like'?'Show me more like this':'Show me less of this post'} aria-pressed={!!active} onClick={()=>vote(p.id,direction)}><Icon size={17} fill={active?'currentColor':'none'}/>{direction==='like'&&<span className="action-count">{compactCount(p.serverBacked?(p.serverLikeCount||0):(data.likes[p.id]||[]).length)}</span>}</button>;})}</span>;
@@ -1004,7 +864,22 @@ function PublicApp({local}:{local:boolean}) {
       {ownPost&&local&&<button className="creator-post-tool creator-boost-tool" aria-label="Boost post" onClick={()=>startBoost(p.id)}><TrendingUp size={14}/>Boost</button>}
     </div>;
   };
-  const postActions=(p:Post,detail=false)=><div className={`post-footer ${detail?'detail-footer':''}`}>{postStats(p,detail)}<div className="post-action-row" role="group" aria-label="Post actions">{!detail&&<button className="post-action" title="Reply" aria-label={`${visibleReplies(p.id).length} ${visibleReplies(p.id).length===1?'reply':'replies'}`} onClick={()=>openReplies(p.id)}><MessageCircle size={17}/><span className="action-count">{compactCount(visibleReplies(p.id).length)}</span><span className="action-label">{visibleReplies(p.id).length===1?'reply':'replies'}</span></button>}{voteButtons(p)}{repostButton(p)}{shareButton(p)}<button className={`post-action post-save ${isSaved(p.id)?'active':''}`} title={isSaved(p.id)?'Unsave post':'Save post'} aria-label={isSaved(p.id)?'Unsave post':'Save post'} aria-pressed={isSaved(p.id)} onClick={()=>save(p.id)}><Bookmark size={17} fill={isSaved(p.id)?'currentColor':'none'}/><span className="action-label">{isSaved(p.id)?'Saved':'Save'}</span></button></div></div>;
+  const saveButton=(p:Post|Reply)=>{
+    const kind='post' in p?'reply':'post',saved=isSaved(p.id);
+    return <button className={'post-action post-save '+(saved?'active':'')} title={(saved?'Unsave ':'Save ')+kind} aria-label={(saved?'Unsave ':'Save ')+kind} aria-pressed={saved} onClick={()=>save(p.id)}><Bookmark size={17} fill={saved?'currentColor':'none'}/><span className="action-label">{saved?'Saved':'Save'}</span></button>;
+  };
+  const replyActions=(reply:Reply)=>{
+    const likes=reply.serverBacked?(reply.serverLikeCount||0):(data.likes[reply.id]||[]).length;
+    const disliked=!!me&&(data.dislikes?.[reply.id]||[]).includes(me.id);
+    return <div className="reply-actions" role="group" aria-label="Comment actions">
+      <button type="button" className="text-action" title="Reply" aria-label="Reply to comment" onClick={()=>{if(!repliesOpen||repliesPost?.id!==reply.post)openReplies(reply.post);setReplyParent(reply.id);replyRef.current?.focus();}}><MessageCircle size={16}/><span>{compactNumber(replyDescendantCount(visibleContentData.replies,reply.id))}</span></button>
+      <button type="button" className={'text-action '+(isLiked(reply.id)?'active':'')} title="Like reply" aria-label="Like reply" aria-pressed={isLiked(reply.id)} onClick={()=>like(reply.id)}><ThumbsUp size={16} fill={isLiked(reply.id)?'currentColor':'none'}/><span>{compactNumber(likes)}</span></button>
+      <button type="button" className={'text-action '+(disliked?'active':'')} title="Dislike reply" aria-label="Dislike reply" aria-pressed={disliked} onClick={()=>void dislikeReply(reply)}><ThumbsDown size={16} fill={disliked?'currentColor':'none'}/></button>
+      {replyRepostButton(reply)}{saveButton(reply)}
+      <button type="button" className="text-action" title="Share reply" aria-label="Share reply" onClick={()=>void share(reply)}><Share2 size={16}/></button>
+    </div>;
+  };
+  const postActions=(p:Post,detail=false,inReplies=false)=><div className={`post-footer ${detail?'detail-footer':''}`}>{postStats(p,detail)}<div className="post-action-row" role="group" aria-label="Post actions">{<button className="post-action" title="Reply" aria-label={`${visibleReplies(p.id).length} ${visibleReplies(p.id).length===1?'reply':'replies'}`} onClick={()=>{if(inReplies){setReplyParent(null);replyRef.current?.focus();}else openReplies(p.id);}}><MessageCircle size={17}/><span className="action-count">{compactCount(visibleReplies(p.id).length)}</span><span className="action-label">{visibleReplies(p.id).length===1?'reply':'replies'}</span></button>}{voteButtons(p)}{repostButton(p)}{saveButton(p)}{shareButton(p)}</div></div>;
   const postIdentity=(post:Post)=>{
     const author=person(post.author);
     return <div className="repost-identity">
@@ -1015,14 +890,15 @@ function PublicApp({local}:{local:boolean}) {
       <PostBylineMeta entry={post} timeLabel={relative(post.created)}/>
     </div>;
   };
-  const previewText=(text:string,maxLines=PREVIEW_LINES)=>route.page==='search'?<SearchPreview text={text} query={route.value} maxLines={maxLines}/>:text;
-  const renderQuote=(p:Post)=>{
+  const previewText=(text:string,maxLines=PREVIEW_LINES)=>route.page==='search'?<SearchPreview text={text} query={route.value} maxLines={maxLines}/>:<PreviewText text={text} maxLines={maxLines}/>;
+  const renderQuote=(p:Post,inReplies=false)=>{
     if(p.quotedReply){
       const reply=p.quotedReplyData||visibleContentData.replies.find(reply=>reply.id===p.quotedReply);
       if(!reply||blocked.includes(reply.author))return <div className="context-preview quote-context unavailable-quote">Original reply unavailable.</div>;
       const author=person(reply.author);
       return <ConversationPreview person={author} entry={reply} timeLabel={relative(reply.created)} variant="quote" label="Reposted reply"
         onProfile={()=>go('profile',author?.username||'')} onOpen={()=>{
+          if(inReplies){void openOriginalInReplies(reply.post,reply.id);return;}
           const sourceLoaded=visibleContentData.posts.some(post=>post.id===reply.post);
           if(route.page==='post'||!sourceLoaded){
             go('post',reply.post,undefined,true,reply.id);
@@ -1039,7 +915,7 @@ function PublicApp({local}:{local:boolean}) {
     if(!original||blocked.includes(original.author))return <div className="context-preview quote-context unavailable-quote">Original post unavailable.</div>;
     const author=person(original.author),attachments=attachmentsOf(original);
     return <ConversationPreview person={author} entry={original} timeLabel={relative(original.created)} kind="post" variant="quote" label="Reposted"
-      href={routeHref({page:'post',value:original.id})} onOpen={()=>go('post',original.id)} onProfile={()=>go('profile',author?.username||'')}
+      href={routeHref({page:'post',value:original.id})} onOpen={()=>{if(inReplies)void openOriginalInReplies(original.id);else go('post',original.id);}} onProfile={()=>go('profile',author?.username||'')}
       media={<>{attachments.length>0&&<MediaSet dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={attachments} preview/>}
         {original.ai&&<span className="ai-label">AI-assisted</span>}</>}>
       {original.text&&previewText(original.text,3)}
@@ -1084,7 +960,7 @@ function PublicApp({local}:{local:boolean}) {
   const composerContent=<>
     <div className="composer-blocks">{draftBlocks.map((block,index)=>block.type==='text'
       ?<div className="composer-text-block" key={block.id}><AutoTextarea value={block.text} label={draftBlocks.length>1?`Post text ${index+1}`:'Post text'} placeholder={draftBlocks.length>1?'Add more text…':'Write a post…'} autoFocus={focusBlock===block.id||(index===0&&draftBlocks.length===1)} rows={index===0&&draftBlocks.length===1?6:1} maxLength={Math.max(block.text.length,MAX_POST_CHARS-(draftTextLength-block.text.length))} onCaret={pos=>{caretRef.current={id:block.id,pos};}} onChange={text=>applyDraft(draftBlocks.map(item=>item.id===block.id?{...item,text}:item))}/>{block.keep&&!block.text&&index!==draftBlocks.length-1&&<button type="button" className="icon-button composer-remove-text" aria-label="Remove text box" onClick={()=>applyDraft(draftBlocks.filter(item=>item.id!==block.id))}><X size={14}/></button>}</div>
-      :<Fragment key={block.id}>{(index===0||draftBlocks[index-1].type==='media')&&<button type="button" className="composer-add-text" onClick={()=>addDraftText(index)}>Add text</button>}<div className="composer-media-row"><span className="composer-media-thumb"><PostMedia dataSaver={preferences.dataSaver} file={block.file} preview/></span><span className="composer-media-name">{block.file.name}</span><span className="composer-media-controls"><button type="button" className="icon-button" aria-label={`Move ${block.file.name} up`} disabled={publishing||index===0} onClick={()=>moveDraftBlock(index,-1)}><ChevronUp size={16}/></button><button type="button" className="icon-button" aria-label={`Move ${block.file.name} down`} disabled={publishing||!draftBlocks.slice(index+1).some(item=>item.type==='media'||item.text.trim())} onClick={()=>moveDraftBlock(index,1)}><ChevronDown size={16}/></button><button type="button" className="icon-button" aria-label={`Remove ${block.file.name}`} disabled={publishing} onClick={()=>applyDraft(draftBlocks.filter(item=>item.id!==block.id))}><X size={15}/></button></span></div></Fragment>)}</div>
+      :<Fragment key={block.id}>{(index===0||draftBlocks[index-1].type==='media')&&<button type="button" className="composer-add-text" onClick={()=>addDraftText(index)}>Add text</button>}<div className="composer-media-row"><span className="composer-media-thumb"><PostMedia dataSaver={preferences.dataSaver} file={block.file} preview/></span><span className="composer-media-name"><PreviewText text={block.file.name} maxLines={1}/></span><span className="composer-media-controls"><button type="button" className="icon-button" aria-label={`Move ${block.file.name} up`} disabled={publishing||index===0} onClick={()=>moveDraftBlock(index,-1)}><ChevronUp size={16}/></button><button type="button" className="icon-button" aria-label={`Move ${block.file.name} down`} disabled={publishing||!draftBlocks.slice(index+1).some(item=>item.type==='media'||item.text.trim())} onClick={()=>moveDraftBlock(index,1)}><ChevronDown size={16}/></button><button type="button" className="icon-button" aria-label={`Remove ${block.file.name}`} disabled={publishing} onClick={()=>applyDraft(draftBlocks.filter(item=>item.id!==block.id))}><X size={15}/></button></span></div></Fragment>)}</div>
     <div className="composer-toolbar"><div className="composer-options">{mediaUploadsEnabled&&<><input ref={mediaInput} type="file" accept="image/*,video/*" multiple hidden onChange={e=>{const selected=Array.from(e.target.files||[]);e.target.value='';if(!selected.length)return;const supported=selected.filter(isSupportedMediaFile);const accepted=supported.filter(file=>file.size<=100*1024*1024);const messages:string[]=[];if(supported.length!==selected.length)messages.push('Choose image or video files.');if(accepted.length!==supported.length)messages.push('Each file must be under 100 MB.');const room=MAX_POST_MEDIA-draftBlocks.filter(block=>block.type==='media').length;if(accepted.length>room)messages.push('A post can include up to eight photos or videos.');if(messages.length)setToast(messages.join(' '));const take=accepted.slice(0,Math.max(0,room));if(take.length)addDraftMedia(take);}}/><button type="button" className="button secondary small-button" disabled={publishing||draftBlocks.filter(block=>block.type==='media').length>=MAX_POST_MEDIA} onClick={()=>mediaInput.current?.click()}><ImagePlus size={17}/>{draftBlocks.some(block=>block.type==='media')?`Add media (${draftBlocks.filter(block=>block.type==='media').length}/${MAX_POST_MEDIA})`:'Add photos/videos'}</button></>}<label className="checkbox-label"><input type="checkbox" checked={ai} onChange={e=>setAi(e.target.checked)}/>AI-assisted content</label></div>
     <div className="composer-bottom"><small aria-live="polite">{draftTextLength.toLocaleString()} / {MAX_POST_CHARS.toLocaleString()} characters</small><button className="button primary" disabled={publishing||draftTextLength>MAX_POST_CHARS||!draftBlocks.some(block=>block.type==='media'||block.text.trim())}>{publishing?'Saving…':'Publish post'}<ArrowRight size={15}/></button></div></div>
   </>;
@@ -1094,12 +970,12 @@ function PublicApp({local}:{local:boolean}) {
   if(!local&&window.location.hostname==='admin.rebur.co')return <AdminDashboard/>;
   if(route.page==='admin')return <AdminRedirect/>;
   const browsePage=['home','for-you','following','search'].includes(route.page);
-  const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='saved'?'Saved posts':route.page==='analytics'?'Post analytics':'Page not found';
+  const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='saved'?'Saved':route.page==='analytics'?'Post analytics':'Page not found';
   return <div className={`app ${browsePage?'browse-app':'focus-app'} ${route.page==='home'?'home-app':''} ${route.page==='for-you'||route.page==='following'?'feed-app':''} ${route.page==='settings'?'settings-app':''}`}>
     {browsePage&&<><header className="header"><a className="wordmark" href={routeHref({page:defaultTab(data),value:''})} aria-label="Rebur home" onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(defaultTab(data));}}}><img className="brand-logo" src="/logo.svg" alt="" width={32} height={32}/><span className="brand-name">Rebur</span></a>{route.page!=='home'&&route.page!=='for-you'&&route.page!=='following'&&route.page!=='settings'&&<div className="header-search">{searchBox()}</div>}<div className="header-actions" ref={menuRef}>
       {(route.page==='for-you'||route.page==='following')&&<button className={`icon-button ${feedSearchOpen?'selected':''}`} aria-label={feedSearchOpen?'Close search':'Search'} aria-expanded={feedSearchOpen} aria-controls="feed-search" onClick={()=>setFeedSearchOpen(open=>!open)}>{feedSearchOpen?<X size={20}/>:<Search size={20} strokeWidth={1.6}/>}</button>}
       {me&&<div className="menu-anchor"><button className="icon-button header-create-button" aria-label="Create post" title="Create post" onClick={startPost}><Plus size={19}/></button></div>}
-      <div className="menu-anchor">{me?<button className="account-button" aria-label="Account menu" aria-expanded={menu==='account'} onClick={()=>{setMenu(menu==='account'?null:'account');setNotificationsOpen(false);}}><Avatar person={me} size="small"/><ChevronDown size={13}/></button>:<button className="button join-button" onClick={()=>setModal({kind:'account'})}>Join Rebur<ArrowRight size={15}/></button>}{menu==='account'&&me&&<div className="dropdown account-panel"><div className="account-info"><PersonName person={me}/></div><button onClick={()=>go('profile',me.username)}><UserRound size={17}/>Your profile</button><button onClick={()=>go('saved')}><Bookmark size={17}/>Saved posts</button><button onClick={()=>{setMenu(null);go('settings');}}><Settings size={17}/>Settings</button><div className="menu-divider"/><section className="account-notifications" aria-label="Notifications"><button className="account-notifications-trigger" aria-expanded={notificationsOpen} onClick={()=>setNotificationsOpen(open=>!open)}><span><Bell size={16}/>Notifications{unread>0&&<strong className="unread-notice-count">{unread} new</strong>}</span><ChevronDown size={15}/></button>{notificationsOpen&&<div className="account-notification-panel"><div className="panel-title"><strong>Notifications</strong>{unread>0&&<button className="link" onClick={()=>void markNotificationsRead()}>Mark all read</button>}</div>{notices.length?notices.slice().reverse().map(n=><button key={n.id} className={`notice ${n.read?'':'unread'}`} onClick={()=>{void markNotificationsRead([n.id]);if(n.post.startsWith('profile:')){const target=person(n.post.slice(8));if(target)go('profile',target.username);}else go('post',n.post);}}><Avatar person={person(n.actor)} size="small"/><span className="notice-content"><PersonName person={person(n.actor)}/><span>{n.text}</span><small>{relative(n.created)}</small></span></button>):<div className="panel-empty"><Bell size={25}/><strong>No notifications yet</strong><p>Updates about replies and followed accounts will appear here.</p></div>}</div>}</section><div className="menu-divider"/><button onClick={()=>{setMenu(null);setModal({kind:'account'});}}><Users size={17}/>Switch account</button><button onClick={()=>void signOut()}><LogOut size={17}/>Sign out</button></div>}</div>
+      <div className="menu-anchor">{me?<button className="account-button" aria-label="Account menu" aria-expanded={menu==='account'} onClick={()=>{setMenu(menu==='account'?null:'account');setNotificationsOpen(false);}}><Avatar person={me} size="small"/><ChevronDown size={13}/></button>:<button className="button join-button" onClick={()=>setModal({kind:'account'})}>Join Rebur<ArrowRight size={15}/></button>}{menu==='account'&&me&&<div className="dropdown account-panel"><div className="account-info"><PersonName person={me}/></div><button onClick={()=>go('profile',me.username)}><UserRound size={17}/>Your profile</button><button onClick={()=>go('saved')}><Bookmark size={17}/>Saved</button><button onClick={()=>{setMenu(null);go('settings');}}><Settings size={17}/>Settings</button><div className="menu-divider"/><section className="account-notifications" aria-label="Notifications"><button className="account-notifications-trigger" aria-expanded={notificationsOpen} onClick={()=>setNotificationsOpen(open=>!open)}><span><Bell size={16}/>Notifications{unread>0&&<strong className="unread-notice-count">{unread} new</strong>}</span><ChevronDown size={15}/></button>{notificationsOpen&&<div className="account-notification-panel"><div className="panel-title"><strong>Notifications</strong>{unread>0&&<button className="link" onClick={()=>void markNotificationsRead()}>Mark all read</button>}</div>{notices.length?notices.slice().reverse().map(n=><button key={n.id} className={`notice ${n.read?'':'unread'}`} onClick={()=>{void markNotificationsRead([n.id]);if(n.post.startsWith('profile:')){const target=person(n.post.slice(8));if(target)go('profile',target.username);}else go('post',n.post);}}><Avatar person={person(n.actor)} size="small"/><span className="notice-content"><PersonName person={person(n.actor)}/><span>{n.text}</span><small>{relative(n.created)}</small></span></button>):<div className="panel-empty"><Bell size={25}/><strong>No notifications yet</strong><p>Updates about replies and followed accounts will appear here.</p></div>}</div>}</section><div className="menu-divider"/><button onClick={()=>{setMenu(null);setModal({kind:'account'});}}><Users size={17}/>Switch account</button><button onClick={()=>void signOut()}><LogOut size={17}/>Sign out</button></div>}</div>
     </div>{(route.page==='for-you'||route.page==='following')&&feedSearchOpen&&<div id="feed-search" className="feed-search-form" onKeyDown={e=>{if(e.key==='Escape'){setFeedSearchOpen(false);document.querySelector<HTMLButtonElement>('[aria-controls="feed-search"]')?.focus();}}}>{searchBox(false,true)}</div>}</header>
     {me&&<nav className="primary-tabs" aria-label="Main navigation"><div className="primary-tabs-inner"><button className={route.page==='for-you'||route.page==='following'?'active':''} aria-current={route.page==='for-you'||route.page==='following'?'page':undefined} onClick={()=>go(preferences.followingFeed?'following':'for-you')}>For You</button><button className={route.page==='home'||route.page==='search'?'active':''} aria-current={route.page==='home'||route.page==='search'?'page':undefined} onClick={()=>go('home')}>Search</button></div></nav>}</>}
     {!browsePage&&<PageBar title={pageTitle} onBack={back} backLabel={route.page==='settings'&&route.value?'Back to Settings':'Go back'} actions={route.page==='post'?<button type="button" onClick={surprise} aria-label="Surprise me" title="Surprise me"><Shuffle size={18}/><span className="page-action-label">Surprise me</span></button>:undefined}/>}
@@ -1110,7 +986,7 @@ function PublicApp({local}:{local:boolean}) {
       {(route.page==='for-you'||route.page==='following')&&<div className="content-shell results-layout feed-layout"><section className="results-main"><div className="feed-view-controls" role="group" aria-label="Feed view"><button aria-pressed={route.page==='for-you'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:false}));go('for-you');}}>Recommended</button><button aria-pressed={route.page==='following'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:true}));go('following');}}>Following</button></div>{rankedPosts.length?(route.page==='following'?followingPosts.map(feedCard):renderRanked(rankedPosts,'feed')):!discovery.loading&&!discovery.error&&empty(route.page==='following'?'Your Following feed starts with a follow':'No posts yet',route.page==='following'?'Follow people from their profiles to see their latest posts here.':'New posts will show up here.')}{discoveryControls}</section></div>}
 
       {route.page==='search'&&<div className="content-shell results-layout search-layout"><section className="results-main"><div className="results-heading search-results-heading"><h1 className="sr-only">Search results</h1><p className="search-result-count">{discovery.loading&&!resultCount?'Searching…':`${resultCount.toLocaleString()} ${resultCount===1?'result':'results'}${discovery.hasMore?' loaded':''}`}</p></div>{route.value.startsWith('@')?<div className="profile-results">{data.people.filter(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id)).map(p=><button className="person-result" key={p.id} onClick={()=>go('profile',p.username)}><Avatar person={p}/><span className="person-summary"><PersonName person={p}/>{p.bio&&<small>{p.bio}</small>}</span><ChevronRight size={18}/></button>)}{!data.people.some(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id))&&empty('No profiles found','Try a different username.')}</div>:results.length?renderRanked(results,'search'):!discovery.loading&&!discovery.error&&empty('No conversations found',`No posts or replies match “${route.value}” yet. Try another search.`,<Search size={26}/>) }{!route.value.startsWith('@')&&discoveryControls}</section></div>}
-      {route.page==='post'&&(post&&!blocked.includes(post.author)?<div className="discussion-shell"><article className="discussion"><div className="discussion-meta">{postIdentity(post)}<div className="discussion-controls">{post.author!==me?.id&&followButton(post.author)}{postMenu(post.id,post.author,'post')}</div></div><h1 className="sr-only">Post</h1>{postGroups(post).map((group,index)=>group.type==='text'?<div className="post-body" key={index}>{group.text}</div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {renderQuote(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section>{repliesOpen&&repliesSheet(post)}</div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
+      {route.page==='post'&&(post&&!blocked.includes(post.author)?<div className="discussion-shell"><article className="discussion"><div className="discussion-meta">{postIdentity(post)}<div className="discussion-controls">{post.author!==me?.id&&followButton(post.author)}{postMenu(post.id,post.author,'post')}</div></div><h1 className="sr-only">Post</h1>{postGroups(post).map((group,index)=>group.type==='text'?<div className="post-body" key={index}>{group.text}</div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {renderQuote(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section></div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
       {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-top"><Avatar person={profile} size="large"/><div className="profile-identity">
         <div className="profile-counts">
           <button type="button" onClick={()=>setConnectionList('followers')}>Followers <strong>{profile.followers??Object.values(data.follows).filter(ids=>ids.includes(profile.id)).length}</strong></button>
@@ -1142,14 +1018,14 @@ function PublicApp({local}:{local:boolean}) {
         {profile.id!==me?.id&&<div className="profile-side-follow">{followButton(profile.id)}</div>}
       </div>
       </div>{blocked.includes(profile.id)?empty('You’ve blocked this person','Unblock them from Profile options to see their contributions.'):<><ProfileContributions data={visibleContentData} profile={profile} postIds={discovery.ids} loading={discovery.loading} postCard={postCard} replyCard={(post,reply)=>renderPostCard(post,{reply})} empty={empty}/>{discoveryControls}</>}</div>:<div className="narrow-content">{empty('Profile not found','Try searching for another username.')}</div>)}
-      {route.page==='saved'&&<div className="profile-shell"><h1 className="sr-only">Saved posts</h1><p className="page-subtitle">View posts you have saved.</p>{me?visibleContentData.posts.filter(p=>isSaved(p.id)&&!blocked.includes(p.author)).length?visibleContentData.posts.filter(p=>isSaved(p.id)&&!blocked.includes(p.author)).map(postCard):empty('No saved posts yet','Save a post to find it here.',<Bookmark size={26}/>):<>{empty('Save posts for later','Create an account to save posts across devices.')}<button className="button primary centered" onClick={()=>setModal({kind:'account'})}>Create account</button></>}</div>}
+      {route.page==='saved'&&<div className="profile-shell"><h1 className="sr-only">Saved</h1><p className="page-subtitle">Posts and replies you saved.</p>{me?savedContributions(visibleContentData,me.id).length?savedContributions(visibleContentData,me.id).map(item=>item.kind==='post'?postCard(item.post):<div className="saved-reply-card" key={'saved:'+item.reply.id}><span className="saved-reply-label">Saved reply</span><ConversationPreview person={person(item.reply.author)} entry={item.reply} timeLabel={relative(item.reply.created)} variant="search" href={routeHref({page:'post',value:item.post.id,replyId:item.reply.id})} onProfile={()=>go('profile',person(item.reply.author)?.username||'')} onOpen={()=>{openReplies(item.post.id);setReplyNav({stack:[item.reply.id],depth:1});}} media={replyActions(item.reply)}><PreviewText text={item.reply.text} maxLines={3}/></ConversationPreview></div>):!discovery.loading&&!discovery.error&&empty('Nothing saved yet','Save a post or reply to find it here.',<Bookmark size={26}/>):<>{empty('Save for later','Create an account to save posts and replies across devices.')}<button className="button primary centered" onClick={()=>setModal({kind:'account'})}>Create account</button></>}{me&&discoveryControls}</div>}
       {route.page==='settings'&&<SettingsPage data={data} section={route.value} storageError={storageError} onSection={openSettingsSection} onUpdate={patch=>{const next=updateSettings(data,patch);if(isPublicServer()&&me&&Object.keys(patch).some(key=>['privateAccount','allowCrawling','allowReplies','allowMentions','postAudience'].includes(key))){fetch('/api/profile',{method:'PATCH',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({name:me.name,bio:me.bio,...Object.fromEntries(Object.entries(patch).filter(([key])=>['privateAccount','allowCrawling','allowReplies','allowMentions','postAudience'].includes(key)))})}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not save account settings.');setData(current=>updateSettings(current,patch));}).catch(error=>setToast(error.message||'Could not save account settings.'));}else setData(next);}} onHomepage={setHomepage} onEdit={()=>setModal({kind:'editProfile'})} onJoin={()=>setModal({kind:'account'})} onSwitchProfile={()=>setModal({kind:'account'})} onSignOut={()=>void signOut()} onUnblock={id=>{if(!me)return;if(isPublicServer()){fetch(`/api/blocks/${id}`,{method:'DELETE',credentials:'same-origin'}).then(()=>syncSocial()).catch(()=>setToast('Could not unblock account.'));}else setData(d=>({...d,blocks:toggle(d.blocks,me.id,id)}));}} onResolveFollow={(requester,approve)=>{if(!me)return;if(isPublicServer()){fetch(`/api/follow-requests/${requester}`,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:approve?'approve':'decline'})}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not update request.');await syncSocial();await refreshPublicPosts();setToast(approve?'Follow request approved.':'Follow request declined.');}).catch(error=>setToast(error.message||'Could not update request.'));}else setData(d=>resolveFollowRequest(d,me.id,requester,approve));}} onExport={exportAccount} onMarkRead={()=>void markNotificationsRead()} onResetFeedActivity={()=>{const reset=()=>{setData(d=>clearFeedActivity(d));setToast('Activity-based recommendations have been reset.');};if(isPublicServer())fetch('/api/account/activity',{method:'DELETE',credentials:'same-origin'}).then(async response=>{const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not reset feed activity.');reset();}).catch(error=>setToast(error.message||'Could not reset feed activity.'));else reset();}} onInfo={kind=>setModal({kind})} twoStepEnabled={twoStepEnabled} onSetTwoStep={requestTwoStepChange}/>}
       {!['home','search','for-you','following','post','profile','saved','settings','analytics'].includes(route.page)&&<div className="narrow-content">{empty('Page not found','This page doesn’t exist.')}</div>}
       {route.page==='analytics'&&<div className="narrow-content"><h1 className="sr-only">Post analytics</h1><AnalyticsPage data={data} id={route.value} local={local} onBack={back} onBoost={startBoost} onToggle={id=>setData(d=>toggleBoost(d,id))}/></div>}
     </main>
-    {route.page!=='post'&&repliesOpen&&repliesPost&&repliesSheet(repliesPost)}
+    {repliesOpen&&repliesPost&&repliesSheet(repliesPost)}
     {connectionList&&route.page==='profile'&&profile&&<Dialog title={connectionList==='followers'?'Followers':'Following'} close={()=>setConnectionList(null)}>
-      <ProfileConnections key={profile.id+connectionList} data={data} profile={profile} list={connectionList} onOpen={username=>{setConnectionList(null);go('profile',username);}}/>
+      <ProfileConnections key={profile.id+connectionList} data={data} profile={profile} list={connectionList} onOpen={username=>{setConnectionList(null);go('profile',username);}} onFollow={follow}/>
     </Dialog>}
     {analyticsOpenId&&<Dialog title="Post analytics" close={()=>setAnalyticsOpenId(null)}><AnalyticsPage data={data} id={analyticsOpenId} local={local} onBack={()=>setAnalyticsOpenId(null)} onBoost={id=>{setAnalyticsOpenId(null);startBoost(id);}} onToggle={id=>setData(d=>toggleBoost(d,id))}/></Dialog>}
     {browsePage&&<footer className="footer"><span>© {new Date().getFullYear()} Rebur</span><nav aria-label="Footer"><button onClick={()=>setModal({kind:'about'})}>About</button><button onClick={()=>setModal({kind:'terms'})}>Terms</button><button onClick={()=>setModal({kind:'privacy'})}>Privacy</button><button onClick={()=>setModal({kind:'guidelines'})}>Guidelines</button></nav></footer>}
@@ -1279,7 +1155,7 @@ function RepostForm({post,author,reposter,onCancel,onSubmit}:{post:Pick<Post,'te
     <p className="dialog-description">Add a comment to your repost, or repost without one.</p>
     <div className="repost-composer-person"><Avatar person={reposter}/><PersonName person={reposter}/></div>
     <label>Your comment<textarea autoFocus value={comment} onChange={e=>setComment(e.target.value)} rows={3} maxLength={MAX_POST_CHARS} placeholder="Write a comment…"/></label>
-    <div className="quoted-post repost-composer-quote"><div className="repost-identity"><Avatar person={author} size="small"/><PersonName person={author}/></div><p className="quoted-post-body">{post.text}</p></div>
+    <div className="quoted-post repost-composer-quote"><div className="repost-identity"><Avatar person={author} size="small"/><PersonName person={author}/></div><p className="quoted-post-body"><PreviewText text={post.text} maxLines={4}/></p></div>
     <div className="dialog-actions"><button type="button" className="button secondary" onClick={onCancel}>Cancel</button><button className="button primary" disabled={busy}><Repeat2 size={16}/>{busy?'Reposting…':'Repost'}</button></div>
   </form>;
 }

@@ -3,7 +3,7 @@ import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, 
 import './styles.css';
 import './navigation.css';
 import {PageBar} from './PageBar';
-import {isLocalPath} from './app-mode';
+import {isLocalPath,LOCAL_TESTING_ENABLED} from './app-mode';
 
 export function links() {
   return [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }];
@@ -45,6 +45,6 @@ export default function Root() {
 export function ErrorBoundary() {
   const error = useRouteError();
   const heading = isRouteErrorResponse(error) && error.status === 404 ? 'Page not found' : 'Could not load Rebur';
-  const back=()=>{if(window.history.state?.idx>0&&window.history.state?.usr?.reburCanGoBack)window.history.back();else window.location.assign(isLocalPath(window.location.pathname)?'/local':'/');};
+  const back=()=>{if(window.history.state?.idx>0&&window.history.state?.usr?.reburCanGoBack)window.history.back();else window.location.assign(LOCAL_TESTING_ENABLED&&isLocalPath(window.location.pathname)?'/local':'/');};
   return <div className="app focus-app"><PageBar title={heading} onBack={back}/><main><section className="narrow-content"><h1>{heading}</h1><p>Try reloading the page.</p></section></main></div>;
 }

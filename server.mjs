@@ -20,6 +20,7 @@ import { handlePublicNotifications } from './server/public-notifications.mjs';
 import { getPublicPostAnalytics } from './server/public-analytics.mjs';
 import { handlePublicAccount } from './server/public-account.mjs';
 import {publicUploadPause} from './server/media-policy.mjs';
+import {localTestingEnabled,rejectLocalTesting} from './server/local-testing.mjs';
 
 
 // Apply versioned schema changes before accepting requests. This also supports
@@ -44,6 +45,7 @@ const inlineScriptHashes = [...appHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/s
   .map(([, , source]) => `'sha256-${createHash('sha256').update(source).digest('base64')}'`);
 const scriptPolicy = ["'self'", ...inlineScriptHashes].join(' ');
 const port = Number(process.env.PORT || 3000);
+const localTesting = localTestingEnabled(process.env,process.env.NODE_ENV==='development');
 const adminOrigin = process.env.ADMIN_ORIGIN ? new URL(process.env.ADMIN_ORIGIN).host.toLowerCase() : '';
 const r2ConnectOrigin = (()=>{try{const endpoint=new URL(process.env.R2_ENDPOINT_URL||'');return endpoint.protocol==='https:'?endpoint.origin:'';}catch{return '';}})();
 // React Router's static SPA shell uses inline bootstrap scripts. Allow only those exact build-time scripts by hash.
@@ -64,6 +66,7 @@ function requestBody(request,maxBytes=256_000){
 
 const server = createServer(async (request, response) => {
   for (const [name,value] of Object.entries(securityHeaders)) response.setHeader(name,value);
+  if(rejectLocalTesting(request,response,localTesting))return;
   const requestUrl = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);
   const isAdmin = !!adminOrigin && String(request.headers.host || '').toLowerCase() === adminOrigin;
   const publicOrigin=process.env.PUBLIC_APP_ORIGIN?new URL(process.env.PUBLIC_APP_ORIGIN).host.toLowerCase():'';

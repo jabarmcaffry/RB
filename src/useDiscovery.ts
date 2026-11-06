@@ -4,7 +4,7 @@ import {appFetch,isPublicServer} from './app-mode';
 type PageState={key:string;ids:string[];nextCursor:string|null;loading:boolean;error:string};
 
 export function useDiscovery({page,query,viewer,authorId,onContent}:{page:string;query:string;authorId?:string;viewer:string|null;onContent:(payload:unknown)=>void}) {
-  const enabled=isPublicServer()&&(page==='for-you'||page==='following'||page==='search'&&!query.startsWith('@')||page==='profile'&&!!authorId);
+  const enabled=isPublicServer()&&(page==='for-you'||page==='following'||page==='search'&&!query.startsWith('@')||page==='profile'&&!!authorId||page==='saved'&&!!viewer);
   const key=JSON.stringify([page,page==='search'?query:'',viewer,authorId]);
   const [state,setState]=useState<PageState>({key:'',ids:[],nextCursor:null,loading:false,error:''});
   const onContentRef=useRef(onContent);onContentRef.current=onContent;
@@ -21,6 +21,7 @@ export function useDiscovery({page,query,viewer,authorId,onContent}:{page:string
       const params=new URLSearchParams({limit:page==='search'?'30':'100'});
       if(page==='search')params.set('q',query);
       if(page==='following')params.set('feed','following');
+      if(page==='saved')params.set('saved','1');
       if(page==='profile'&&authorId)params.set('author',authorId);
       if(cursor)params.set('cursor',cursor);
       const response=await appFetch(`/api/posts?${params}`,{credentials:'same-origin',signal:active.controller.signal});

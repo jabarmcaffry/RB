@@ -8,4 +8,12 @@
 .profile-counts button:hover{text-decoration:underline;text-underline-offset:3px}
 .profile-counts button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .profile-connections>.button,.profile-connections-status{margin-top:14px}
-.profile-connections .person-result{padding:12px 0}
+.profile-connections .person-result{padding:10px 0}
+.connection-result{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border)}
+.connection-result:last-of-type{border-bottom:0}
+.connection-person{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:2px 0;text-align:left;color:var(--ink)}
+.connection-person:hover .person-summary strong{text-decoration:underline;text-underline-offset:3px}
+.connection-person>svg{color:var(--muted)}
+.connection-follow{flex:0 0 auto;min-width:92px;padding:7px 10px;min-height:34px}
+.connection-follow.is-following{background:var(--soft);color:var(--ink)}
+@media(max-width:500px){.connection-follow{min-width:34px;width:34px;padding:7px}.connection-follow span{display:none}.connection-person{gap:8px}}

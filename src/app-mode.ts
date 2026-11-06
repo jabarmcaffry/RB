@@ -2,6 +2,8 @@ import features from './features.json';
 import limits from './content-limits.json';
 
 export const LOCAL_PREFIX = '/local';
+declare const __REBUR_LOCAL_TESTING_ENABLED__:boolean;
+export const LOCAL_TESTING_ENABLED = typeof __REBUR_LOCAL_TESTING_ENABLED__ !== 'undefined' && __REBUR_LOCAL_TESTING_ENABLED__;
 export const PUBLIC_MEDIA_UPLOADS_ENABLED = features.publicMediaUploads;
 
 export function isLocalPath(pathname: string): boolean {

@@ -2,7 +2,7 @@ import {isLocalPath, LOCAL_PREFIX} from './app-mode';
 import { migratePostId, type Data } from './model';
 import {getSettings} from './settings';
 
-export type Route = { page: string; value: string; username?: string };
+export type Route = { page: string; value: string; username?: string; replyId?:string };
 
 export const defaultTab = (data: Data) => {const tab=data.current?data.preferences?.[data.current]||'home':'home';return tab==='following'||tab==='for-you'&&getSettings(data).followingFeed?'following':tab;};
 
@@ -20,12 +20,13 @@ export function readRoute(data: Data, location: { pathname: string; search: stri
       return { page: value.trim() ? 'search' : 'home', value };
     }
     const [page, ...parts] = path.slice(1).split('/').map(part => decodeURIComponent(part));
+    const replyId=new URLSearchParams(location.search).get('reply')||undefined;
     if (page.startsWith('@')) {
       const username = page.slice(1);
       if (!parts.length) return { page: 'profile', value: username };
-      return parts[0] === 'p' && parts[1] ? { page: 'post', value: parts[1], username } : { page: 'not-found', value: '' };
+      return parts[0] === 'p' && parts[1] ? { page: 'post', value: parts[1], username, ...(replyId?{replyId}:{}) } : { page: 'not-found', value: '' };
     }
-    return { page: page === 'p' ? 'post' : page === 'post' || page === 'admin' ? 'not-found' : page, value: parts.join('/') };
+    return { page: page === 'p' ? 'post' : page === 'post' || page === 'admin' ? 'not-found' : page, value: parts.join('/'),...(page==='p'&&replyId?{replyId}:{}) };
   } catch {
     return { page: defaultTab(data), value: '' };
   }
@@ -49,7 +50,8 @@ function publicRouteHref(data: Data, target: Route): string {
     const post = data.posts.find(post => post.id === id);
     const username = data.people.find(person => person.id === post?.author)?.username || target.username;
     // Publishing passes the known username before React commits the new post.
-    return username ? `/@${encodeURIComponent(username)}/p/${encodeURIComponent(id)}` : `/p/${encodeURIComponent(id)}`;
+    const path=username ? `/@${encodeURIComponent(username)}/p/${encodeURIComponent(id)}` : `/p/${encodeURIComponent(id)}`;
+    return path+(target.replyId?`?reply=${encodeURIComponent(target.replyId)}`:'');
   }
   return `/${page}${value ? `/${encodeURIComponent(value)}` : ''}`;
 }

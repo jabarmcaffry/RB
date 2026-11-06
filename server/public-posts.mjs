@@ -102,6 +102,12 @@ export async function listPublicPosts(request,dependencies={}){
       and ${!options.query||!!tsquery}::boolean
       and (${postId}::uuid is null or p.id=${postId}::uuid)
       and (${authorId}::uuid is null or p.account_id=${authorId}::uuid)
+      and (${!options.saved}::boolean or (v.id is not null and exists(
+        select 1 from public_account_state saved_state where saved_state.account_id=v.id and (
+          (saved_state.state->'saves') ? p.id::text
+          or exists(select 1 from jsonb_array_elements(coalesce(reply_data.replies,'[]'::jsonb)) saved_reply where (saved_state.state->'saves') ? (saved_reply->>'id'))
+        )
+      )))
       and (${!following}::boolean or (v.id is not null and exists(select 1 from public_follows f where f.requester_id=v.id and f.recipient_id=p.account_id)))
       and (${tsquery}::text is null or to_tsvector('simple',p.body)@@to_tsquery('simple',${tsquery}) or to_tsvector('simple',coalesce(qr.body,''))@@to_tsquery('simple',${tsquery}) or exists(
         select 1 from public_replies sr join user_accounts sra on sra.id=sr.account_id

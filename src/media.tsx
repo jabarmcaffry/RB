@@ -41,10 +41,12 @@ function playVideo(player:ScrollVideo,automatic=false){
 
 function updateScrollPlayback(){
   if(document.visibilityState!=='visible'){activateVideo(undefined);return;}
+  const scope=document.querySelector('[data-media-scope]');
+  const inScope=(player:ScrollVideo)=>!scope||scope.contains(player.element);
   // Keep the current video on a tie to avoid restarting clips while scrolling.
-  let next=activeVideo&&activeVideo.visibility>=visibleThreshold?activeVideo:undefined;
+  let next=activeVideo&&inScope(activeVideo)&&activeVideo.visibility>=visibleThreshold?activeVideo:undefined;
   for(const player of scrollVideos.values()){
-    if(player.autoplay&&player.visibility>=visibleThreshold&&(!next||player.visibility>next.visibility))next=player;
+    if(inScope(player)&&player.autoplay&&player.visibility>=visibleThreshold&&(!next||player.visibility>next.visibility))next=player;
   }
   if(next===activeVideo)return;
   activateVideo(next);
@@ -54,6 +56,7 @@ function updateScrollPlayback(){
 function observeVideo(surface:HTMLElement,player:ScrollVideo){
   if(!scrollVideos.size){
     document.addEventListener('visibilitychange',updateScrollPlayback);
+    document.addEventListener('rebur:media-scope-change',updateScrollPlayback);
     if(typeof IntersectionObserver!=='undefined'){
       videoObserver=new IntersectionObserver(entries=>{
         for(const entry of entries){
@@ -75,6 +78,7 @@ function observeVideo(surface:HTMLElement,player:ScrollVideo){
       videoObserver?.disconnect();
       videoObserver=undefined;
       document.removeEventListener('visibilitychange',updateScrollPlayback);
+      document.removeEventListener('rebur:media-scope-change',updateScrollPlayback);
     }
   };
 }

@@ -8,9 +8,10 @@ type PreviewEntry=Pick<Post,'created'|'edited'|'views'>;
 export function PostBylineMeta({entry,timeLabel}:{entry:PreviewEntry;timeLabel:string}){
   const views=entry.views||0;
   return <div className="post-byline-meta">
-    <time dateTime={new Date(entry.created).toISOString()}>{timeLabel}{entry.edited?' · edited':''}</time>{' '}
+    <span className="byline-item"><span className="byline-separator" aria-hidden="true">·</span><time dateTime={new Date(entry.created).toISOString()}>{timeLabel}</time></span>
+    {entry.edited&&<span className="byline-item"><span className="byline-separator" aria-hidden="true">·</span><span>edited</span></span>}
     <span className="post-view-count">
-      <span aria-hidden="true">· </span>{views.toLocaleString()} {views===1?'view':'views'}
+      <span className="byline-separator" aria-hidden="true">·</span><span>{views.toLocaleString()} {views===1?'view':'views'}</span>
     </span>
   </div>;
 }
@@ -29,9 +30,7 @@ export function ConversationPreview({person,entry,timeLabel,onProfile,onOpen,kin
     <div className="reply-preview-main">
       <div className={`reply-preview-byline ${kind==='post'?'quoted-post-byline':''}`}>
         <button type="button" className="reply-preview-person" aria-label={`View @${person?.username||'unknown'} profile`} onClick={onProfile}><strong>{person?.name||'Deleted profile'}</strong><span>@{person?.username||'unknown'}</span></button>
-        {kind==='post'
-          ?<PostBylineMeta entry={entry} timeLabel={timeLabel}/>
-          :<time dateTime={new Date(entry.created).toISOString()}>{timeLabel}{entry.edited?' · edited':''}</time>}
+        <PostBylineMeta entry={entry} timeLabel={timeLabel}/>
         {label&&<span className="reply-preview-label">
           {variant==='quote'&&<Repeat2 size={12} aria-hidden="true"/>}{label}
         </span>}

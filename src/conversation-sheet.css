@@ -1,0 +1,102 @@
+/* Conversation details share the same sheet on every entry point. */
+.conversation-layer{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;isolation:isolate}
+.conversation-layer .replies-sheet-backdrop{position:absolute;inset:0;background:#0009;backdrop-filter:blur(5px);animation:conversation-fade .2s ease-out}
+.conversation-layer .conversation-sheet{position:relative;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);height:min(88dvh,900px);max-height:calc(100dvh - 16px);width:min(680px,100%);border:1px solid var(--border);border-bottom:0;border-radius:24px 24px 0 0;overflow:hidden;box-shadow:0 -12px 70px #0002;animation:conversation-up .24s cubic-bezier(.2,.8,.2,1)}
+.conversation-layer.is-expanded .conversation-sheet{height:calc(100dvh - 16px)}
+.conversation-handle{display:flex;align-items:center;justify-content:center;width:100%;height:22px;min-height:22px;padding:0;touch-action:none}
+.conversation-handle span{width:38px;height:4px;border-radius:99px;background:var(--muted);opacity:.3}
+.conversation-handle:hover span{opacity:.6}
+.conversation-header{display:flex;align-items:center;position:relative;flex-shrink:0;min-height:50px;padding:0 12px 8px;border-bottom:1px solid var(--border)}
+.conversation-header h2{position:absolute;left:50%;transform:translateX(-50%);margin:0;font-size:16px;line-height:1.4;font-weight:650;pointer-events:none}
+.conversation-header .icon-button{width:36px;height:36px;min-width:36px;color:var(--ink);border-radius:50%}
+.conversation-header-actions{display:flex;gap:2px;margin-left:auto}
+.conversation-sheet .replies-sheet-body{position:relative;flex:1;min-height:0;overflow:hidden}
+.conversation-sheet .conversation-panel{position:absolute;inset:0;overflow:auto;padding:0 20px 24px;scrollbar-width:thin;outline:none;animation:none;background:var(--paper);overscroll-behavior:contain}
+.conversation-focal-content{min-height:100%}
+.conversation-original{padding:20px 0 6px}
+.conversation-original-header{display:flex;align-items:flex-start;gap:12px;margin-bottom:18px}
+.conversation-original-header>.repost-identity{flex:1;min-width:0}
+.conversation-original-header>.more-menu{margin-left:auto;flex-shrink:0}
+.conversation-sheet .conversation-original .post-body{margin:16px 0;color:var(--ink);font-size:17px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.conversation-sheet .post-action-row{flex-wrap:wrap;gap:12px 20px}
+.conversation-sheet .post-footer{padding-top:4px;margin-top:16px}
+.conversation-sheet .post-footer .post-stats:empty{display:none}
+.conversation-replies-heading{display:flex;align-items:center;min-height:52px;margin:10px -20px 0;padding:14px 20px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.conversation-replies-heading h3{display:flex;gap:7px;align-items:baseline;margin:0;font-size:13px;font-weight:600}
+.conversation-replies-heading h3 span{font-weight:400;color:var(--muted)}
+.conversation-sheet .reply-list>.reply-entry{margin:0 -20px;padding:18px 20px;border-bottom:1px solid var(--border)}
+.conversation-sheet .reply{display:flex;align-items:flex-start;gap:12px;padding:0;border:0;margin:0}
+.conversation-sheet .reply-main{flex:1;min-width:0}
+.conversation-sheet .reply-author-avatar .avatar{width:36px;height:36px;margin:0}
+.conversation-sheet .reply-header{display:flex;justify-content:flex-start;align-items:baseline;column-gap:4px;row-gap:3px;flex-wrap:wrap;margin:0 0 4px}
+.conversation-sheet .reply-header .reply-author-profile .repost-person{display:flex;align-items:baseline;flex-direction:row;flex-wrap:wrap;gap:3px 6px}
+.conversation-sheet .reply-header .reply-author-profile .repost-person>span{display:inline;font-size:12px;color:var(--muted)}
+.conversation-sheet .reply-header time{font-size:11px}
+.conversation-sheet .reply-header time::before{content:none}
+.conversation-sheet .reply-header .more-menu{margin-left:auto}
+.conversation-sheet .reply-main>p{margin:0 0 10px;font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.reply-content-open{display:block;width:100%;padding:0;color:inherit;font:inherit;text-align:left;white-space:inherit;overflow-wrap:inherit}
+.reply-content-open:focus-visible{border-radius:3px;outline-offset:4px}
+.reply-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap;margin:0}
+.reply-actions :is(.text-action,.post-action){display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:30px;min-height:36px;padding:4px 0;font-size:11px;color:var(--muted);border-radius:6px}
+.reply-actions :is(.text-action,.post-action):hover{color:var(--ink);background:var(--soft)}
+.reply-actions :is(.text-action,.post-action).active{color:var(--ink)}
+.reply-actions .action-label,.reply-actions .reply-repost>span:last-child:not(.action-count){display:none}
+.conversation-sheet .reply-open{margin-top:10px;font-size:12px;font-weight:500}
+.conversation-sheet .reply-entry.has-replies>.reply::after{bottom:-23px}
+.conversation-sheet .reply-entry{--av:36px;--gap:12px;position:relative}
+.conversation-sheet .reply-entry.has-replies>.reply{position:relative}
+.conversation-sheet .reply-entry.has-replies>.reply::after{content:'';position:absolute;left:18px;top:42px;bottom:-23px;width:27px;border-left:1px solid var(--muted);border-bottom:1px solid var(--muted);border-bottom-left-radius:14px;opacity:.55;pointer-events:none}
+.conversation-sheet .reply-open{display:inline-flex;align-items:center;gap:6px;min-height:24px;line-height:20px;margin:10px 0 0 48px;padding:0;background:none;border:0;color:var(--ink);font-size:12px}
+.conversation-sheet .reply-open svg{color:var(--muted)}
+.conversation-sheet .reply.reply-detail{display:grid;grid-template-columns:40px minmax(0,1fr);gap:18px 12px;padding:12px 0 2px}
+.conversation-sheet .reply-detail>.reply-author-avatar .avatar{width:40px;height:40px}
+.conversation-sheet .reply-detail .reply-main{display:contents}
+.conversation-sheet .reply-detail .reply-header{grid-column:2;align-self:center;align-items:center;flex-wrap:nowrap;margin:0;min-height:40px}
+.conversation-sheet .reply-detail .reply-header .reply-author-profile .repost-person{flex-direction:column;align-items:flex-start;gap:3px}
+.conversation-sheet .reply-detail .reply-header .repost-person strong{font-size:14px}
+.conversation-sheet .reply-detail .reply-header .repost-person>span{font-size:12px}
+.conversation-sheet .reply-detail .reply-main>p{grid-column:1/-1;font-size:17px;line-height:1.65;margin:0}
+.conversation-sheet .reply-header .post-byline-meta{align-self:baseline;padding-top:0;font-size:11px;color:var(--muted);line-height:1.6}
+.conversation-sheet .reply-detail .reply-header{flex-wrap:wrap;row-gap:5px}
+.conversation-sheet .reply-detail .reply-actions{grid-column:1/-1;padding:0 0 4px}
+.saved-reply-card{padding:22px 0;border-bottom:1px solid var(--border)}
+.saved-reply-label{display:block;margin-bottom:12px;color:var(--muted);font-size:11px}
+.saved-reply-card .reply-actions{margin-top:12px;white-space:normal}
+.conversation-history{padding-top:16px}
+.conversation-original-context{position:relative;display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;padding:0 0 24px}
+.conversation-original-context::after{content:'';position:absolute;left:18px;top:44px;bottom:0;border-left:1px solid var(--muted);opacity:.45;pointer-events:none}
+.conversation-context-main{min-width:0}
+.conversation-post-link{display:block;color:inherit}
+.conversation-post-link:hover{color:var(--ink)}
+.conversation-context-header{display:flex;align-items:baseline;gap:10px;margin:0 0 5px}
+.conversation-context-header .repost-person{display:flex;align-items:baseline;gap:4px 6px;flex-wrap:wrap}
+.conversation-context-header .repost-person strong{font-size:13px}
+.conversation-context-header .repost-person>span{font-size:12px;color:var(--muted)}
+.conversation-original-link{display:inline-flex;align-items:center;gap:4px;margin-left:auto;color:var(--muted);font-size:10px;white-space:nowrap}
+.conversation-original-link:hover{color:var(--ink)}
+.conversation-sheet .conversation-context-main .post-body{font-size:14px;line-height:1.6;white-space:pre-wrap;margin:0 0 12px;overflow-wrap:anywhere}
+.conversation-context-main .post-action-row{gap:10px 14px}
+.conversation-context-main .post-action-row .action-label{display:none}
+.conversation-sheet .replies-history-entry{position:relative;padding-bottom:24px}
+.conversation-sheet .replies-history-entry::after{content:'';position:absolute;left:18px;top:44px;bottom:0;border-left:1px solid var(--muted);opacity:.45;pointer-events:none}
+.conversation-sheet .reply-empty{padding:36px 12px;text-align:center;color:var(--muted);font-size:13px;line-height:1.6}
+.conversation-sheet .replies-sheet-footer{flex-shrink:0;border-top:1px solid var(--border);padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--paper)}
+.conversation-sheet .reply-composer.notes-composer{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;border:0}
+.conversation-sheet .reply-composer.notes-composer .reply-input-row{display:flex;align-items:flex-end;gap:10px;width:100%}
+.conversation-sheet .reply-input-row>.avatar{width:32px;height:32px;margin:4px 0;flex-shrink:0}
+.conversation-sheet .reply-input-row textarea{flex:1;min-width:0;height:42px;min-height:42px!important;max-height:120px!important;padding:10px 14px!important;line-height:20px;font-size:13px;border-radius:22px;background:var(--soft);border:1px solid transparent;resize:none}
+.conversation-sheet .reply-input-row textarea:focus{border-color:var(--border);outline:none}
+.conversation-sheet .reply-composer.notes-composer .conversation-send{display:flex;align-items:center;justify-content:center;flex-shrink:0;min-width:38px;width:38px;height:38px;min-height:38px;margin:2px 0;padding:0;border-radius:50%}
+.conversation-sheet .reply-composer.notes-composer .replying-to{display:flex;justify-content:space-between;min-height:24px;margin:0 0 0 42px;font-size:11px;color:var(--muted)}
+.conversation-media-stage{position:absolute;bottom:min(68dvh,670px);left:50%;transform:translateX(-50%);width:min(680px,100%);height:min(30dvh,300px);display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000;z-index:1}
+.conversation-layer.has-docked-media .conversation-sheet{height:min(68dvh,670px);z-index:2}
+.conversation-media-stage .media-set,.conversation-media-stage .media-carousel-track,.conversation-media-stage .media-carousel-item{width:100%;height:100%;margin:0;border-radius:0}
+.conversation-media-stage .media-carousel-frame{height:100%;width:100%;border-radius:0;background:transparent}
+.conversation-media-stage .post-media{height:100%;width:100%;margin:0;border-radius:0;background:#000}
+.conversation-media-stage .post-media img,.conversation-media-stage .post-media video,.conversation-media-stage .post-media.has-video .video-poster-frame,.conversation-media-stage .post-media.has-video .video-poster{height:100%;width:100%;max-height:100%;object-fit:contain}
+@media(min-width:760px){.conversation-layer .conversation-sheet{border-radius:20px 20px 0 0}.conversation-sheet .conversation-panel{padding-left:24px;padding-right:24px}.conversation-replies-heading{margin-left:-24px;margin-right:-24px;padding-left:24px;padding-right:24px}.conversation-sheet .reply-list>.reply-entry{margin-left:-24px;margin-right:-24px;padding-left:24px;padding-right:24px}}
+@media(max-width:600px){.conversation-layer .conversation-sheet{height:90dvh}.conversation-layer.has-docked-media .conversation-sheet{height:68dvh}.conversation-layer.is-expanded .conversation-sheet{height:calc(100dvh - 8px)}.conversation-sheet .conversation-panel{padding-left:14px;padding-right:14px}.conversation-replies-heading{margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px}.conversation-sheet .reply-list>.reply-entry{margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px}.conversation-original-header .post-byline-meta{font-size:11px}.conversation-sheet .post-action-row{gap:12px 16px}}
+@media(prefers-reduced-motion:reduce){.conversation-sheet,.conversation-layer .replies-sheet-backdrop{animation:none}}
+@keyframes conversation-up{from{transform:translateY(60px);opacity:0}to{transform:none;opacity:1}}
+@keyframes conversation-fade{from{opacity:0}to{opacity:1}}

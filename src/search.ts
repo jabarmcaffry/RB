@@ -1,4 +1,5 @@
 import {personalizedFeed,searchMultiplier,searchContext} from './ranking';
+import {appendEllipsis,slicePreviewParts} from './text-preview';
 import type { Data, Post, PostGroup, Reply } from './model';
 
 const words = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
@@ -202,7 +203,7 @@ export function searchExcerpt(body:string,query:string,maxWords=32):SearchExcerp
   let end=endWord===tokens.length?text.length:tokens[endWord-1].end;
   while(end<text.length&&/[.!?,;:…]/u.test(text[end]))end++;
   const parts:SearchExcerptPart[]=[];
-  if(start>0)parts.push({text:'… ',match:false});
+  if(start>0)parts.push({text:'...',match:false});
   let cursor=start;
   const firstToken=tokens.findIndex(token=>token.start>=start);
   for(const token of tokens.slice(Math.max(0,firstToken),endWord)){
@@ -212,9 +213,8 @@ export function searchExcerpt(body:string,query:string,maxWords=32):SearchExcerp
   }
   if(cursor<end)parts.push({text:text.slice(cursor,end),match:false});
   if(end<text.length&&parts.length){
-    // Keep continuation punctuation in the same text fragment as the visible
-    // ending so the browser cannot move it onto a line by itself.
-    parts[parts.length-1].text+=(text.slice(0,end).trimEnd().endsWith('.')?'..':'...');
+    const ending=appendEllipsis(parts.map(part=>part.text).join(''));
+    return [...slicePreviewParts(parts,0,ending.length-3),{text:'...',match:false}];
   }
   return parts;
 }

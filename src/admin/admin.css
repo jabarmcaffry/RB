@@ -59,8 +59,8 @@
 .admin-sidebar nav button.active { background: var(--admin-soft); color: var(--admin-ink); }
 .admin-nav-lock { margin-left: auto; }
 .admin-sidebar-bottom { display: flex; align-items: center; gap: 9px; margin-top: auto; padding: 15px 2px 0; border-top: 1px solid var(--admin-line); }
-.admin-account { flex: 1; }
-.admin-account strong { overflow: hidden; font-size: 11px; text-overflow: ellipsis; }
+.admin-account { flex: 1; min-width: 0; }
+.admin-account strong { overflow: hidden; font-size: 11px; }
 .admin-account small { color: var(--admin-muted); font-size: 10px; }
 .admin-icon, .admin-refresh { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 10px; border: 1px solid var(--admin-line); border-radius: 6px; background: var(--admin-paper); color: var(--admin-muted); cursor: pointer; }
 

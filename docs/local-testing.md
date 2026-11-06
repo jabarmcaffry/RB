@@ -1,6 +1,8 @@
 # Local testing
 
-Run `npm run dev`, then open http://127.0.0.1:5173/local and enter **0626**. The same `/local` route is available on a deployed build after deployment.
+Run `npm run dev`, then open http://127.0.0.1:5173/local and enter **0626**. Production deployments return 404 for `/local` and all its subpages, before serving the application. Client navigation also rejects those routes before loading test data.
+
+For a separate development or preview deployment, set `REBUR_DEPLOY_ENV=preview` (or `development`) at both build time and runtime. Docker builds accept `--build-arg REBUR_DEPLOY_ENV=preview`; the image retains that setting. Standard Docker builds default to `production`. Unknown deployment names disable local testing. `npm run dev` enables it automatically unless `REBUR_DEPLOY_ENV=production` explicitly disables it. Changing a deployed build's runtime setting alone cannot enable its disabled client.
 
 - The passcode is checked before mounting the public app or loading its data. Reloading the page or pressing **Lock** requires it again; internal navigation stays unlocked.
 - A separate set of sample posts and profiles is provided, with Local Tester selected. Use **Switch account** to try another sample profile or create a test profile without an email/password.
@@ -13,7 +15,7 @@ Run `npm run dev`, then open http://127.0.0.1:5173/local and enter **0626**. The
 - Replies can be reposted with or without a comment and undone using the source reply’s repost button. These reposts and their independent discussions remain in local browser storage. Reply reposts are also available in the regular app, through its normal visibility and moderation checks.
 - **Settings → Your data → Export** downloads the local test state. The JSON does not include the binary media files.
 
-Local routes and copied post links retain `/local`. Public-client network requests are rejected in local mode, including when testing at `www.rebur.co/local`. This mode still loads the application assets from its host; it is not an offline installation.
+Local routes and copied post links retain `/local`. Public-client network requests are rejected in local mode on every hostname. This mode still loads the application assets from its development or preview host; it is not an offline installation.
 
 This is a testing passcode gate, not server authentication or encrypted storage. The passcode is part of the downloadable client, and someone with browser/device access can inspect local test data. Use sample information. Clearing browser site data removes local posts and media; storage failures produce an on-screen error.
 
@@ -25,6 +27,6 @@ Posts and repost comments allow 2,000 characters in both modes, with a shared cl
 
 ## Verification
 
-- `npm test` covers local URL generation/parsing, local state restoration and separation, blocked requests on the production hostname, and enabled public media uploads.
+- `npm test` covers deployment opt-in rules, production 404s before the SPA fallback, local URL generation/parsing, local state separation, blocked service requests, and enabled public media uploads.
 - `npm run build` checks TypeScript and builds the production app.
 - Browser checks cover the wrong/correct passcodes, local publication with an image, refresh persistence, account switching, and settings.

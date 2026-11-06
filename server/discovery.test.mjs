@@ -14,6 +14,7 @@ test('discovery input validates query, post, page size, and scoped microsecond c
   assert.equal(page.posts.length,2);
   assert.equal(discoveryOptions(new URL(`https://rebur.test/api/posts?q=garden&cursor=${page.nextCursor}`)).cursor.at,row.cursor_at);
   assert.throws(()=>discoveryOptions(new URL(`https://rebur.test/api/posts?q=other&cursor=${page.nextCursor}`)),/page link/);
+  assert.throws(()=>discoveryOptions(new URL(`https://rebur.test/api/posts?q=garden&saved=1&cursor=${page.nextCursor}`)),/page link/);
   for(const query of ['limit=NaN','limit=-1','post=wrong','cursor=bad','q='+('a'.repeat(201))])assert.throws(()=>discoveryOptions(new URL('https://rebur.test/api/posts?'+query)));
 });
 
@@ -56,6 +57,12 @@ test('real PostgreSQL search covers old posts and replies, respects visibility, 
   assert.deepEqual((await get('q=aeration')).posts,[]);
   assert.ok((await get('post='+parent)).posts[0].replies.some(item=>item.id===nestedReply.id&&item.parent===directReply.id));
   for(const term of ['Hiddenword','Heldword','Suspendedword'])assert.deepEqual((await get('q='+term)).posts,[]);
+  await sql`insert into public_account_state(account_id,state) values (${accounts.reader},${JSON.stringify({saves:[old,nestedReply.id,privatePost]})}::jsonb)`;
+  const saved=await get('saved=1');
+  assert.deepEqual(new Set(saved.posts.map(post=>post.id)),new Set([old,parent]));
+  assert.ok(saved.posts.find(post=>post.id===parent).replies.some(item=>item.id===nestedReply.id));
+  assert.deepEqual((await get('saved=1',null)).posts,[]);
+  assert.deepEqual((await get('saved=1',accounts.helper)).posts,[]);
   assert.deepEqual((await get('post='+privatePost)).posts,[]);
   assert.equal((await get('post='+old)).posts[0].id,old);
   const authorPage=await get('author='+accounts.author+'&limit=2');

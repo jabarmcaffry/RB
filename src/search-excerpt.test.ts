@@ -7,7 +7,7 @@ test('search excerpts find late matches and preserve authored line breaks',()=>{
   const body='Opening paragraph. '.repeat(40)+'\n\nCollege debt changed my choices.\nI paid it off.';
   const parts=searchExcerpt(body,'college debt');
   assert.deepEqual(hits(parts),['College','debt']);
-  assert.ok(text(parts).startsWith('… '));
+  assert.ok(text(parts).startsWith('...'));
   assert.ok(text(parts).includes('College debt changed my choices.\nI paid it off.'));
 });
 test('excerpts prefer a passage covering more of the query',()=>{
@@ -20,7 +20,7 @@ test('tight excerpts stay near a late match instead of showing distant filler',(
   const body='Bla bla bla bla bla bla bla. '.repeat(6)+'After comparing a few options, solar panels seem like the best next step. '+'Bla bla bla bla bla.';
   const parts=searchExcerpt(body,'solar panels',6);
   assert.deepEqual(hits(parts),['solar','panels']);
-  assert.ok(text(parts).startsWith('… '));
+  assert.ok(text(parts).startsWith('...'));
   assert.ok(text(parts).includes('a few options, solar panels'));
   assert.ok(!text(parts).includes('Bla bla bla bla bla bla bla.'));
 });
@@ -42,7 +42,7 @@ test('excerpts backfill at the end and balance context around middle matches',()
   assert.ok(start.startsWith('college after0'));assert.ok(start.includes('after10'));
   const middle=text(searchExcerpt(prefix+' college '+suffix,'college',12));
   assert.ok(middle.includes('before44'));assert.ok(middle.includes('after4'));
-  assert.ok(middle.startsWith('… '));assert.ok(middle.endsWith('...'));
+  assert.ok(middle.startsWith('...'));assert.ok(middle.endsWith('...'));
 });
 test('excerpts attach continuation dots to a final period',()=>{
   assert.equal(text(searchExcerpt('Relevant. More content follows.','relevant',1)),'Relevant...');
@@ -65,7 +65,7 @@ test('excerpts trim irrelevant opening lines and begin at relevant line boundari
     'It stops me from spending money I meant to save.',
   ].join('\n');
   const preview=text(searchExcerpt(original,'best way to save money'));
-  assert.ok(preview.startsWith('… One thing'));
+  assert.ok(preview.startsWith('...One thing'));
   assert.ok(!preview.includes("I've been working"));
   assert.ok(!preview.includes('pretty exhausting'));
   assert.ok(!preview.includes('playing games'));
