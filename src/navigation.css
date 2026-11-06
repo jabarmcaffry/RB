@@ -569,7 +569,7 @@ html[data-theme="dark"] .auth-form .form-error{border-color:#5a3434;background:#
 .search-actions{margin-top:16px}
 .search-actions .button{border-radius:999px}
 @media(max-width:600px){
-  .profile-page>.profile-top{--profile-avatar-size:64px;--profile-gap:8px}
+  .profile-page>.profile-top{--profile-avatar-size:64px;--profile-gap:12px}
   .profile-page .profile-name-line>.avatar{font-size:19px}
   .profile-page .profile-name-line h1{font-size:21px}
   .profile-page .profile-counts{column-gap:8px;font-size:11px}
