@@ -1,7 +1,7 @@
 export type PreviewPart={text:string;match:boolean};
 
 export function appendEllipsis(text:string):string{
-  return text.replace(/[.\u2026\s]+$/u,'')+'...';
+  return text.replace(/[.\u2026\s]+$/u,'')+'…';
 }
 
 export function slicePreviewParts(parts:PreviewPart[],start:number,end:number):PreviewPart[]{
@@ -15,8 +15,8 @@ export function slicePreviewParts(parts:PreviewPart[],start:number,end:number):P
 
 export function previewRuns(parts:PreviewPart[]){
   const text=parts.map(part=>part.text).join('');
-  const head=text.startsWith('...')?(text.search(/\s/u)<0?text.length:text.search(/\s/u)):0;
-  const tail=text.endsWith('...')?text.search(/\S+$/u):text.length;
+  const head=(text.startsWith('…')||text.startsWith('...'))?(text.search(/\s/u)<0?text.length:text.search(/\s/u)):0;
+  const tail=(text.endsWith('…')||text.endsWith('...'))?text.search(/\S+$/u):text.length;
   const boundaries=[0,head,Math.max(head,tail),text.length];
   return boundaries.slice(1).flatMap((end,index)=>{
     const start=boundaries[index];
@@ -45,5 +45,5 @@ export function fitPreviewText(text:string,fits:(candidate:string)=>boolean):str
     if(fits(candidate)){best=candidate;low=middle+1;}
     else high=middle-1;
   }
-  return best||'...';
+  return best||'…';
 }

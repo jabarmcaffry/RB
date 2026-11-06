@@ -17,7 +17,7 @@ export const getSettings=(data:Data,user=data.current):UserSettings=>{
   const stored=data.settings?.[settingsKey(data,user)]||{};
   return Object.fromEntries(Object.entries({...defaultSettings,...stored}).filter(([key])=>Object.hasOwn(defaultSettings,key))) as UserSettings;
 };
-export const indexingDirective=(data:Data,owner?:string,post?:Data['posts'][number])=>owner&&(!getSettings(data,owner).allowCrawling||getSettings(data,owner).privateAccount||post?.audience==='followers')?'noindex, follow':undefined;
+export const indexingDirective=(data:Data,owner?:string,post?:Data['posts'][number])=>post?.searchOnly?'noindex, nofollow, noimageindex':owner&&(!getSettings(data,owner).allowCrawling||getSettings(data,owner).privateAccount||post?.audience==='followers')?'noindex, follow':undefined;
 function compileMutedWords(mutedWords:string):RegExp[]{
   return mutedWords.split(/\r?\n/u).map(word=>word.trim().normalize('NFKC').toLowerCase()).filter(Boolean)
     .map(word=>new RegExp(`(^|[^\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/gu,'\\$&')}([^\\p{L}\\p{N}]|$)`,'u'));

@@ -32,8 +32,11 @@ test('post and nested-reply reposts publish, retain attribution, moderate commen
   assert.deepEqual(moderated,['Helpful explanation']);
   const source=(await get('post='+parent)).posts[0].replies.find(item=>item.id===reply);
   assert.equal(source.repostCount,2);assert.ok(source.viewerRepostId);
-  const held=await create({quotedReply:reply,text:'flagged'});assert.equal(held.status,202);
-  assert.deepEqual((await get('post='+(await held.json()).post.id)).posts,[]);
+  const flagged=await create({quotedReply:reply,text:'flagged'});assert.equal(flagged.status,202);
+  const flaggedId=(await flagged.json()).post.id;
+  assert.equal((await get('post='+flaggedId)).posts.length,0);
+  const review=await sql`select status,outcome from moderation_cases where target_id=${flaggedId}`;
+  assert.equal(review[0].status,'pending');assert.equal(review[0].outcome,null);
   await assert.rejects(create({quotedReply:reply,quotedPost:parent}),error=>error.status===400);
   await assert.rejects(create({quotedReply:'invalid'}),error=>error.status===400);
 

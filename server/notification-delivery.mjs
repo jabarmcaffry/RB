@@ -1,9 +1,11 @@
 import webpush from 'web-push';
 import { database } from './db.mjs';
+import {sendMail} from './public-auth.mjs';
+import {supportUrl} from './support-contact.mjs';
 
 let vapidPromise;
 async function vapidConfig(){
-  if(process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY){return {publicKey:process.env.VAPID_PUBLIC_KEY,privateKey:process.env.VAPID_PRIVATE_KEY,subject:process.env.VAPID_SUBJECT||'mailto:support@rebur.co'};}
+  if(process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY){return {publicKey:process.env.VAPID_PUBLIC_KEY,privateKey:process.env.VAPID_PRIVATE_KEY,subject:process.env.VAPID_SUBJECT||supportUrl()};}
   if(!vapidPromise){vapidPromise=(async()=>{const sql=database();let rows=await sql`select public_key,private_key,subject from public_push_vapid_keys where singleton=true`;if(!rows.length){const keys=webpush.generateVAPIDKeys();await sql`insert into public_push_vapid_keys(singleton,public_key,private_key) values (true,${keys.publicKey},${keys.privateKey}) on conflict(singleton) do nothing`;rows=await sql`select public_key,private_key,subject from public_push_vapid_keys where singleton=true`;}if(!rows.length)throw new Error('Push keys are unavailable.');return {publicKey:rows[0].public_key,privateKey:rows[0].private_key,subject:rows[0].subject};})();vapidPromise.catch(()=>{vapidPromise=undefined;});}
   return vapidPromise;
 }
@@ -21,7 +23,7 @@ export async function deliverNotification(recipient,actor,targetKind,targetId,ki
     preferences.notifyPush===true?sql`select id,endpoint,p256dh,auth_secret from public_push_subscriptions where account_id=${recipient}`:Promise.resolve([])
   ]);
   if(preferences.notifyEmail===true&&account[0]&&process.env.RESEND_API_KEY&&process.env.EMAIL_FROM){
-    try{const origin=process.env.PUBLIC_APP_ORIGIN||'https://www.rebur.co';const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:`Bearer ${process.env.RESEND_API_KEY}`,'content-type':'application/json'},body:JSON.stringify({from:process.env.EMAIL_FROM,to:[account[0].email],subject:'New activity on Rebur',text:`${text}\n\nOpen Rebur to view this update.\n\nThis is an automated email. This mailbox is not monitored and is not our support address. For help, contact ${process.env.SUPPORT_EMAIL||'support@rebur.co'}.`,html:`<p>${escapeHtml(text)}</p><p><a href="${escapeHtml(origin)}">Open Rebur</a></p><hr><p>This is an automated email. This mailbox is not monitored and is not our support address. For help, contact ${escapeHtml(process.env.SUPPORT_EMAIL||'support@rebur.co')}.</p>`}),signal:AbortSignal.timeout(12_000)});if(!response.ok)console.error('Notification email delivery failed.');}catch{console.error('Notification email delivery failed.');}
+    try{const origin=process.env.PUBLIC_APP_ORIGIN||'https://www.rebur.co';await sendMail(account[0].email,'New activity on Rebur',`${text}\n\nOpen Rebur to view this update.`,`<p>${escapeHtml(text)}</p><p><a href="${escapeHtml(origin)}">Open Rebur</a></p>`);}catch{console.error('Notification email delivery failed.');}
   }
   const sender=preferences.notifyPush===true?await webPush():null;
   if(sender&&subscriptions.length){

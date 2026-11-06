@@ -5,7 +5,7 @@ const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function getPublicPostAnalytics(request,id){
-  const account=await publicSession(request);await rateLimit(request,account.id,60);
+  const account=await publicSession(request);await rateLimit(request,account.id,120,{windowSeconds:60});
   if(!uuid.test(id))return json({error:'Post not found.'},404);
   const sql=database();
   const owned=await sql`select id from public_posts where id=${id} and account_id=${account.id} limit 1`;

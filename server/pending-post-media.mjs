@@ -11,6 +11,7 @@ export async function stagePostMedia(sql,media,bytes,poster,dependencies={}){
     where c.media_id=${media.id} and c.source='upload' and not c.restricted
       and c.status in ('pending','reviewing')
       and not exists(select 1 from moderation_cases other where other.media_id=c.media_id and other.restricted)
+      and not exists(select 1 from media_assets m join prohibited_media_hashes h on h.sha256=m.sha256 where m.id=c.media_id)
       and not exists(select 1 from public_post_media pm where pm.media_id=c.media_id)
     limit 1
   `;
@@ -35,15 +36,17 @@ export async function stagePostMedia(sql,media,bytes,poster,dependencies={}){
       try{
         result=await moderate([{type:'image_url',image_url:{url:await sign(key)}}]);
         if(typeof result?.flagged!=='boolean')throw new Error('Invalid image check result');
-      }catch{
+      }catch(error){
+        const errorCode=String(error?.code||'detector_failed').replace(/[^a-z0-9_-]/gi,'_').slice(0,80);
         await discard();
-        return {reviewId:review.id,result:null,key:null,posterKey:null,discard};
+        return {reviewId:review.id,result:null,errorCode,key:null,posterKey:null,discard};
       }
       if(result.flagged||result.categories?.sexual||result.categories?.['sexual/minors']){
         await discard();
         return {reviewId:review.id,result,key:null,posterKey:null,discard};
       }
     }
+    if(video){await discard();return {reviewId:review.id,result:null,key:null,posterKey:null,discard};}
     return {reviewId:review.id,result,key,posterKey,discard};
   }catch(error){
     await discard();
@@ -53,6 +56,7 @@ export async function stagePostMedia(sql,media,bytes,poster,dependencies={}){
 
 export async function finishProcessedPostMedia(sql,job,media,{derivativeKey,posterKey,fastStart,stage}){
   const result=stage?.result;
+  const errorCode=stage?.errorCode;
   const restricted=result?.categories?.['sexual/minors']===true;
   const flagged=!!(result&&(result.flagged||result.categories?.sexual||restricted));
   const video=media.content_type.startsWith('video/');
@@ -64,6 +68,7 @@ export async function finishProcessedPostMedia(sql,job,media,{derivativeKey,post
       select c.id from moderation_cases c
       where c.id=${stage?.reviewId??null} and not c.restricted and c.status in ('pending','reviewing')
         and not exists(select 1 from moderation_cases other where other.media_id=c.media_id and other.restricted)
+        and not exists(select 1 from media_assets m join prohibited_media_hashes h on h.sha256=m.sha256 where m.id=c.media_id)
     ), processed as (
       update media_assets m set
         derivative_key=${derivativeKey},
@@ -81,10 +86,10 @@ export async function finishProcessedPostMedia(sql,job,media,{derivativeKey,post
       )
       returning d.id
     ), image_check as (
-      update detector_runs d set state=${flagged?'flagged':'passed'},model_version=${result?.model??null},
+      update detector_runs d set state=${errorCode?'failed':flagged?'flagged':'passed'},model_version=${result?.model??null},
         category_scores=${JSON.stringify({scores:result?.scores,categories:result?.categories})}::jsonb,
-        result_code=${flagged?'flagged':'clear'},safe_summary=${flagged?'Image flagged and held for review':'Image passed the automated check and is awaiting manual review'},completed_at=now()
-      where d.provider='openai' and d.case_id=${stage?.reviewId??null} and ${!!result} and exists(select 1 from processed)
+        result_code=${errorCode|| (flagged?'flagged':'clear')},safe_summary=${errorCode?'Image check unavailable; awaiting whole-post review':flagged?'Image flagged for whole-post review':'Image passed the automated check and is awaiting manual review'},completed_at=now()
+      where d.provider='openai' and d.case_id=${stage?.reviewId??null} and ${!!result||!!errorCode} and exists(select 1 from processed)
       returning d.id
     ), signal as (
       insert into moderation_cases(target_kind,target_id,account_id,media_id,source,reason_code,priority,status,publication_state,restricted,reason)

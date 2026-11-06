@@ -1,6 +1,7 @@
 import {personalizedFeed,searchMultiplier,searchContext} from './ranking';
 import {appendEllipsis,slicePreviewParts} from './text-preview';
 import type { Data, Post, PostGroup, Reply } from './model';
+import {isSearchOnly} from './model';
 
 const words = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 const terms = (text: string) => words(text);
@@ -94,7 +95,7 @@ function surprisePrompts(data:Data,currentQuery=''):SurprisePrompt[]{
   const current=words(currentQuery).join(' ');
   const prompts=new Map<string,SurprisePrompt>();
   for(const post of data.posts){
-    if(blocked.includes(post.author))continue;
+    if(isSearchOnly(data,post)||blocked.includes(post.author))continue;
     const text=openingPrompt(post.text);
     const key=words(text).join(' ');
     if(terms(text).length<3||!key||key===current)continue;
@@ -203,7 +204,7 @@ export function searchExcerpt(body:string,query:string,maxWords=32):SearchExcerp
   let end=endWord===tokens.length?text.length:tokens[endWord-1].end;
   while(end<text.length&&/[.!?,;:…]/u.test(text[end]))end++;
   const parts:SearchExcerptPart[]=[];
-  if(start>0)parts.push({text:'...',match:false});
+  if(start>0)parts.push({text:'…',match:false});
   let cursor=start;
   const firstToken=tokens.findIndex(token=>token.start>=start);
   for(const token of tokens.slice(Math.max(0,firstToken),endWord)){
@@ -214,7 +215,7 @@ export function searchExcerpt(body:string,query:string,maxWords=32):SearchExcerp
   if(cursor<end)parts.push({text:text.slice(cursor,end),match:false});
   if(end<text.length&&parts.length){
     const ending=appendEllipsis(parts.map(part=>part.text).join(''));
-    return [...slicePreviewParts(parts,0,ending.length-3),{text:'...',match:false}];
+    return [...slicePreviewParts(parts,0,ending.length-1),{text:'…',match:false}];
   }
   return parts;
 }

@@ -1,6 +1,7 @@
 import { database } from './db.mjs';
 import { publicSession, publicSessionHash, rateLimit } from './public-auth.mjs';
 import { publicVapidKey } from './notification-delivery.mjs';
+import {accountSupportExport} from './support.mjs';
 
 const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
 const bad=(message,status=400)=>Object.assign(new Error(message),{status,code:'invalid_input'});
@@ -26,9 +27,9 @@ export async function handlePublicAccount(request,url){
   }
   if(path==='/api/account/export'&&request.method==='GET'){
     await rateLimit(request,`${user.id}:export`,4);
-    const [account,profile,posts,replies,follows,blocks,postLikes,replyLikes,notifications,reports,state,media]=await Promise.all([
+    const [account,profile,posts,replies,follows,blocks,postLikes,replyLikes,notifications,reports,state,media,supportRequests]=await Promise.all([
       sql`select id,username,display_name,email,email_verified_at,created_at,terms_accepted_at,terms_version,two_step_enabled,status from user_accounts where id=${user.id}`,
-      sql`select bio,private_account,allow_crawling,allow_replies,allow_mentions,post_audience,allow_messages,show_activity_status,show_profile_in_recommendations,avatar_media_id,created_at,updated_at from public_profiles where account_id=${user.id}`,
+      sql`select bio,private_account,allow_crawling,allow_replies,allow_mentions,post_audience,allow_messages,show_activity_status,show_profile_in_recommendations,avatar_media_id,updated_at from public_profiles where account_id=${user.id}`,
       sql`select id,body,audience,publication_state,created_at,published_at,quoted_post_id from public_posts where account_id=${user.id} order by created_at`,
       sql`select r.id,r.post_id,r.parent_id,r.body,r.publication_state,r.created_at,r.published_at from public_replies r where r.account_id=${user.id} order by r.created_at`,
       sql`select a.username,f.created_at,'following'::text direction from public_follows f join user_accounts a on a.id=f.recipient_id where f.requester_id=${user.id} union all select a.username,f.created_at,'follower'::text direction from public_follows f join user_accounts a on a.id=f.requester_id where f.recipient_id=${user.id}`,
@@ -38,9 +39,10 @@ export async function handlePublicAccount(request,url){
       sql`select id,actor_id,target_kind,target_id,kind,body,read_at,created_at from public_notifications where recipient_id=${user.id} order by created_at`,
       sql`select r.id,r.group_id,r.description,r.created_at,g.target_kind,g.target_id,g.category,g.status from user_reports r join grouped_reports g on g.id=r.group_id where r.reporter_account_id=${user.id} order by r.created_at`,
       sql`select state,updated_at from public_account_state where account_id=${user.id}`,
-      sql`select id,content_type,byte_size,state,purpose,created_at,updated_at,fast_start_verified_at,processing_version from media_assets where account_id=${user.id} order by created_at`
+      sql`select id,content_type,byte_size,state,purpose,created_at,updated_at,fast_start_verified_at,processing_version from media_assets where account_id=${user.id} order by created_at`,
+      accountSupportExport(sql,user.id)
     ]);
-    const payload={format:'rebur-account-export-v1',exportedAt:new Date().toISOString(),account:account[0]||null,profile:profile[0]||null,posts,replies,follows,blocks,postLikes,replyLikes,notifications,reports,preferences:state[0]?.state||{},preferencesUpdatedAt:state[0]?.updated_at||null,media};
+    const payload={format:'rebur-account-export-v1',exportedAt:new Date().toISOString(),account:account[0]||null,profile:profile[0]||null,posts,replies,follows,blocks,postLikes,replyLikes,notifications,reports,preferences:state[0]?.state||{},preferencesUpdatedAt:state[0]?.updated_at||null,media,supportRequests};
     return json(payload,200,{'content-disposition':`attachment; filename="rebur-account-export-${new Date().toISOString().slice(0,10)}.json"`});
   }
   if(path==='/api/account/activity'&&request.method==='DELETE'){

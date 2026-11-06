@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { database } from './db.mjs';
+import {automatedEmailNotice} from './support-contact.mjs';
 
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 const emailAddress=value=>{const text=String(value||'').trim();const match=text.match(/<([^<>]+)>/);return (match?.[1]||text).trim().toLowerCase();};
@@ -19,13 +20,14 @@ export async function handleInboundEmail(request){
   if(!validSignature(request,raw))return json({error:'Invalid webhook signature'},401);
   let event;try{event=JSON.parse(raw);}catch{return json({error:'Invalid webhook payload'},400);}
   if(event.type!=='email.received')return json({received:true});
-  const data=event.data||{};const emailId=String(data.email_id||'');const sender=emailAddress(data.from);const from=String(process.env.EMAIL_FROM||'');const automatedAddress=emailAddress(process.env.EMAIL_AUTOREPLY_ADDRESS||from);const support=emailAddress(process.env.SUPPORT_EMAIL||'support@rebur.co');const senderLocal=sender.split('@')[0]||'';const headers=Object.fromEntries(Object.entries(data.headers||{}).map(([key,value])=>[key.toLowerCase(),String(value)]));
+  const data=event.data||{};const emailId=String(data.email_id||'');const sender=emailAddress(data.from);const from=String(process.env.EMAIL_FROM||'');const automatedAddress=emailAddress(process.env.EMAIL_AUTOREPLY_ADDRESS||from);const senderLocal=sender.split('@')[0]||'';const headers=Object.fromEntries(Object.entries(data.headers||{}).map(([key,value])=>[key.toLowerCase(),String(value)]));
   const recipients=Array.isArray(data.to)?data.to.map(emailAddress):[];
-  if(!emailId||!sender||!automatedAddress||!recipients.includes(automatedAddress)||sender===automatedAddress||sender===support||['no-reply','noreply','mailer-daemon','postmaster'].includes(senderLocal)||headers['auto-submitted'])return json({received:true});
+  if(!emailId||!sender||!automatedAddress||!recipients.includes(automatedAddress)||sender===automatedAddress||['no-reply','noreply','mailer-daemon','postmaster'].includes(senderLocal)||headers['auto-submitted'])return json({received:true});
   const sql=database();const claimed=await sql`insert into inbound_email_auto_replies(email_id) values (${emailId}) on conflict do nothing returning email_id`;if(!claimed.length)return json({received:true,duplicate:true});
   try{
-    const text=`Thanks for reaching out. This inbox sends automated account messages and is not monitored by our support team. For help, please email ${support}. We appreciate your understanding.`;
-    const html=`<p>Thanks for reaching out.</p><p>This inbox sends automated account messages and is not monitored by our support team. For help, please email <a href="mailto:${support}">${support}</a>.</p><p>We appreciate your understanding.</p>`;
+    const notice=automatedEmailNotice();
+    const text='Thanks for your message.'+notice.text;
+    const html='<p>Thanks for your message.</p>'+notice.html;
     const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:`Bearer ${process.env.RESEND_API_KEY||''}`,'content-type':'application/json'},body:JSON.stringify({from:from||automatedAddress,to:[sender],subject:'Re: Your message to Rebur',text,html}),signal:AbortSignal.timeout(12_000)});
     if(!response.ok)throw new Error('Email auto-reply delivery failed');
     await sql`update inbound_email_auto_replies set replied_at=now() where email_id=${emailId}`;

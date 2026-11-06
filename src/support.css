@@ -1,0 +1,26 @@
+.support-contact{min-width:0}
+.support-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:20px 0}
+.support-form,.support-reply{margin-top:20px}
+.support-form textarea,.support-reply textarea{width:100%;resize:vertical;min-height:88px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit;line-height:1.6}
+.support-form>.button,.support-reply>.button{align-self:flex-start;min-height:40px}
+.support-list-item{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;padding:16px 0;border-bottom:1px solid var(--border);text-align:left;color:var(--ink)}
+.support-list-item strong{display:block;font-size:13px;overflow-wrap:anywhere}
+.support-list-item small{display:block;margin-top:6px;font-size:11px;line-height:1.6;color:var(--muted)}
+.support-list-item:hover,.support-list-item.selected{background:var(--soft)}
+.support-thread{min-width:0}
+.support-thread-heading{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:16px 0}
+.support-thread-heading h2{font-size:18px;line-height:1.4;overflow-wrap:anywhere}
+.support-thread-heading p{font-size:11px;color:var(--muted);margin-top:6px}
+.support-messages{display:flex;flex-direction:column;gap:12px}
+.support-message{padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--paper);min-width:0}
+.support-message.team-message{background:var(--soft)}
+.support-message header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px}
+.support-message time{color:var(--muted);font-size:10px}
+.support-message p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.7;margin-top:10px}
+.support-notice{font-size:12px;line-height:1.6;padding:12px;border:1px solid var(--border);border-radius:8px;color:var(--ink)}
+.support-admin .support-list-item{padding:14px}
+.support-admin{--ink:var(--admin-ink);--border:var(--admin-line);--paper:var(--admin-paper);--soft:var(--admin-soft);--muted:var(--admin-muted)}
+.support-removal-notice{padding:16px;border:1px solid var(--border);border-radius:12px;margin:16px 0;overflow-wrap:anywhere}
+.support-removal-notice p{margin:8px 0;color:var(--muted);line-height:1.5}
+.support-form .support-confirmation{display:flex;flex-direction:row;align-items:flex-start;gap:10px;line-height:1.5}
+.support-form .support-confirmation input{width:18px;height:18px;flex:0 0 18px;margin-top:3px}

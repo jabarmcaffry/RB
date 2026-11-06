@@ -26,7 +26,7 @@ export async function readProfilePhoto(request,id,dependencies={}){
   `;
   if(!photo)return new Response(null,{status:404,headers:{'cache-control':'no-store'}});
   const sign=dependencies.sign||((key)=>presignPrivateRead(approvedBucket(),key));
-  return new Response(null,{status:302,headers:{location:await sign(photo.approved_key),'cache-control':'private, no-store'}});
+  return new Response(null,{status:302,headers:{location:await sign(photo.approved_key),'cache-control':'private, no-store','x-robots-tag':'noindex, nofollow, noimageindex'}});
 }
 
 export async function readPublicMedia(request, id, dependencies={}) {
@@ -46,5 +46,5 @@ export async function readPublicMediaThumbnail(request,id,dependencies={}){
 }
 
 async function servingRedirect(key,sign=key=>presignPrivateRead(approvedBucket(),key)){
-  return new Response(null,{status:302,headers:{location:await sign(key),'cache-control':'private, no-store'}});
+  return new Response(null,{status:302,headers:{location:await sign(key),'cache-control':'private, no-store','x-robots-tag':'noindex, nofollow, noimageindex'}});
 }

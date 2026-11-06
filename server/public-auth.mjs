@@ -1,15 +1,16 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual, scrypt as scryptCallback } from 'node:crypto';
 import { promisify } from 'node:util';
 import { database } from './db.mjs';
+import {automatedEmailNotice} from './support-contact.mjs';
 const scrypt=promisify(scryptCallback);
 const cookieName='rebur_public_session';
-const termsVersion='2026-10-16';
+const termsVersion='2026-11-06';
 const tokenHash=value=>createHash('sha256').update(value).digest();
 const emailKey=value=>String(value||'').trim().toLowerCase();
 const origin=()=>{if(!process.env.PUBLIC_APP_ORIGIN)throw Object.assign(new Error('Public app origin is not configured'),{status:503,code:'auth_unavailable'});return new URL(process.env.PUBLIC_APP_ORIGIN).origin;};
 const escapeHtml=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 function cookies(request){return Object.fromEntries((request.headers.get('cookie')||'').split(';').map(part=>part.trim().split(/=(.*)/s,2)).filter(([key,value])=>key&&value!==undefined).map(([key,value])=>[key,decodeURIComponent(value)]));}
-function cookie(value,age){const secure=new URL(origin()).protocol==='https:'?'; Secure':'';return `${cookieName}=${encodeURIComponent(value)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${age}${secure}`;}
+function cookie(value,age){const https=new URL(origin()).protocol==='https:';const secure=https?'; Secure':'';const sameSite=https?'None':'Lax';return `${cookieName}=${encodeURIComponent(value)}; HttpOnly; SameSite=${sameSite}; Path=/; Max-Age=${age}${secure}`;}
 export function requireAuthOrigin(request,trustedOrigin){
   if(['GET','HEAD','OPTIONS'].includes(request.method))return;
   const source=request.headers.get('origin');
@@ -25,7 +26,7 @@ function assertPublicHost(request){
 }
 async function input(request){if(Number(request.headers.get('content-length')||0)>16_384)throw Object.assign(new Error('Request body too large'),{status:413,code:'payload_too_large'});if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')throw Object.assign(new Error('Expected a JSON body'),{status:415,code:'invalid_content_type'});try{const value=await request.json();if(!value||typeof value!=='object'||Array.isArray(value))throw new Error();return value;}catch{throw Object.assign(new Error('Expected a JSON body'),{status:400,code:'invalid_json'});}}
 function mailConfig(){if(!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM)throw Object.assign(new Error('Resend email delivery is not configured'),{status:503,code:'email_unavailable'});}
-export async function sendMail(to,subject,text,html){mailConfig();const supportEmail=process.env.SUPPORT_EMAIL||'support@rebur.co';const automatedText=`\n\nThis is an automated email. This mailbox is not monitored and is not our support address. For help, contact ${supportEmail}.`;const automatedHtml=`<hr><p style="font-size:13px;color:#777">This is an automated email. This mailbox is not monitored and is not our support address. For help, contact <a href="mailto:${escapeHtml(supportEmail)}">${escapeHtml(supportEmail)}</a>.</p>`;const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:`Bearer ${process.env.RESEND_API_KEY}`,'content-type':'application/json'},body:JSON.stringify({from:process.env.EMAIL_FROM,to:[to],subject,text:text+automatedText,html:html+automatedHtml}),signal:AbortSignal.timeout(12_000)});if(!response.ok)throw Object.assign(new Error('Email delivery failed'),{status:503,code:'email_delivery_failed'});}
+export async function sendMail(to,subject,text,html){mailConfig();const notice=automatedEmailNotice();const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:`Bearer ${process.env.RESEND_API_KEY}`,'content-type':'application/json'},body:JSON.stringify({from:process.env.EMAIL_FROM,to:[to],subject,text:text+notice.text,html:html+notice.html}),signal:AbortSignal.timeout(12_000)});if(!response.ok)throw Object.assign(new Error('Email delivery failed'),{status:503,code:'email_delivery_failed'});}
 async function issueEmailToken(account,purpose){const token=randomBytes(32).toString('base64url');const expires=new Date(Date.now()+(purpose==='verify_email'?24:1)*60*60_000);await database()`insert into email_action_tokens(token_hash,account_id,purpose,expires_at) values (${tokenHash(token)},${account.id},${purpose},${expires.toISOString()})`;const route=purpose==='verify_email'?'verify':'reset';const link=`${origin()}/api/auth/${route}?token=${encodeURIComponent(token)}`;const action=purpose==='verify_email'?'Verify your Rebur email':'Reset your Rebur password';await sendMail(account.email,action,`Open this link to ${action.toLowerCase()}: ${link}\nThis link expires in ${purpose==='verify_email'?'24 hours':'1 hour'}. If you did not request it, ignore this message.`, `<p>Open the link below to ${escapeHtml(action.toLowerCase())}.</p><p><a href="${escapeHtml(link)}">${escapeHtml(action)}</a></p><p>This link expires in ${purpose==='verify_email'?'24 hours':'1 hour'}. If you did not request it, ignore this message.</p>`);}
 async function hashPassword(password){const salt=randomBytes(16);const derived=await scrypt(password,salt,64,{N:65536,r:8,p:1,maxmem:128*1024*1024});return `scrypt$65536$8$1$${salt.toString('hex')}$${Buffer.from(derived).toString('hex')}`;}
 function loginCodeHash(challengeId,code){const secret=process.env.EMAIL_CODE_SECRET||process.env.RESEND_API_KEY||'';if(Buffer.byteLength(secret)<32)throw Object.assign(new Error('Email sign-in code secret is not configured'),{status:503,code:'auth_unavailable'});return createHmac('sha256',secret).update(`${challengeId}:${code}`).digest();}
@@ -96,7 +97,17 @@ function publicLoginResponse(account,token){
   return response;
 }
 export function rateLimitScope(request){const route=new URL(request.url).pathname.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/gi,':id');return `${request.method}:${route}`;}
-export async function rateLimit(request,key,limit=8,{accountWide=false}={}){const client=accountWide?'account':(request.headers.get('x-forwarded-for')||'unknown').split(',')[0].trim();const digest=tokenHash(`${client}|${key}|${rateLimitScope(request)}`);const rows=await database()`insert into auth_rate_limits(key_hash,window_started_at,attempts) values (${digest},now(),1) on conflict(key_hash) do update set attempts=case when auth_rate_limits.window_started_at<now()-interval '15 minutes' then 1 else auth_rate_limits.attempts+1 end,window_started_at=case when auth_rate_limits.window_started_at<now()-interval '15 minutes' then now() else auth_rate_limits.window_started_at end,updated_at=now() returning attempts`;if(Number(rows[0]?.attempts)>limit)throw Object.assign(new Error('Too many attempts. Try again later.'),{status:429,code:'rate_limited'});}
+export async function rateLimit(request,key,limit=8,{accountWide=false,windowSeconds=900}={}){
+  const client=accountWide?'account':(request.headers.get('x-forwarded-for')||'unknown').split(',')[0].trim();
+  // Keep the existing authentication buckets; short activity windows are separate.
+  const scope=rateLimitScope(request)+(windowSeconds===900?'':`|window:${windowSeconds}`);
+  const digest=tokenHash(`${client}|${key}|${scope}`);
+  const rows=await database()`insert into auth_rate_limits(key_hash,window_started_at,attempts) values (${digest},now(),1) on conflict(key_hash) do update set attempts=case when auth_rate_limits.window_started_at<now()-make_interval(secs=>${windowSeconds}) then 1 else auth_rate_limits.attempts+1 end,window_started_at=case when auth_rate_limits.window_started_at<now()-make_interval(secs=>${windowSeconds}) then now() else auth_rate_limits.window_started_at end,updated_at=now() returning attempts,window_started_at`;
+  if(Number(rows[0]?.attempts)>limit){
+    const retryAfter=Math.max(1,Math.ceil((new Date(rows[0].window_started_at).getTime()+windowSeconds*1000-Date.now())/1000));
+    throw Object.assign(new Error('Too many attempts. Try again shortly.'),{status:429,code:'rate_limited',retryAfter});
+  }
+}
 
 export async function publicSession(request,{allowUnacceptedTerms=false}={}){assertPublicHost(request);const token=cookies(request)[cookieName];if(!token||token.length>128)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});const rows=await database()`select a.id,a.email,a.username,a.display_name,a.status,a.two_step_enabled,a.terms_accepted_at,a.terms_version,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id,(select avatar_review from public_profile_photos where account_id=a.id) avatar_review from public_sessions s join user_accounts a on a.id=s.account_id left join public_profiles p on p.account_id=a.id where s.token_hash=${tokenHash(token)} and s.revoked_at is null and s.expires_at>now() and a.email_verified_at is not null and a.status in ('active','warned') limit 1`;if(!rows.length)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});if(!allowUnacceptedTerms&&(!rows[0].terms_accepted_at||rows[0].terms_version!==termsVersion))throw Object.assign(new Error('Accept the updated Terms, Privacy Policy, and Community Guidelines to continue.'),{status:428,code:'terms_required'});await database()`update public_sessions set last_seen_at=now() where token_hash=${tokenHash(token)}`;return rows[0];}
 export function publicSessionHash(request){const token=cookies(request)[cookieName];if(!token||token.length>128)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});return tokenHash(token);}
@@ -115,19 +126,22 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
     return json({message:'If those account details are available, a verification email is on its way. Confirm the link to sign in automatically.'},202);
   }
   if(pathname==='/api/auth/verification/resend'&&request.method==='POST'){
-    const data=await input(request);const email=emailKey(data.email);await rateLimit(request,email||'resend',4);mailConfig();const rows=await database()`select id,email from user_accounts where lower(email)=${email} and email_verified_at is null limit 1`;if(rows.length)try{await issueEmailToken(rows[0],'verify_email');}catch{}return json({message:'If verification is needed, a new message is on its way.'},202);
+    const data=await input(request);const identifier=emailKey(data.identifier??data.email).replace(/^@/,'');await rateLimit(request,identifier.slice(0,254)||'resend',4);mailConfig();const rows=await database()`select id,email from user_accounts where (lower(email)=${identifier} or lower(username)=${identifier}) and email_verified_at is null limit 1`;if(rows.length){await rateLimit(request,`verification:${rows[0].id}`,4,{accountWide:true});try{await issueEmailToken(rows[0],'verify_email');}catch{}}return json({message:'If verification is needed, a new message is on its way.'},202);
   }
   if(pathname==='/api/auth/login'&&request.method==='POST'){
     const data=await input(request);
-    const email=emailKey(data.email),password=typeof data.password==='string'?data.password:'';
-    await rateLimit(request,email||'login',10);
+    const supplied=emailKey(data.identifier??data.email),identifier=supplied.startsWith('@')?supplied.slice(1):supplied,password=typeof data.password==='string'?data.password:'';
+    await rateLimit(request,identifier.slice(0,254)||'login',10);
+    if(!identifier||identifier.length>254||!password||password.length>128)return json({error:'Username, email, or password is incorrect.'},401);
     const sql=database();
-    const [account]=await sql`select id,email,username,display_name,password_hash,email_verified_at,status,two_step_enabled from user_accounts where lower(email)=${email} limit 1`;
-    if(!account||!password||password.length>128||!await verifyPassword(password,account.password_hash))return json({error:'Email or password is incorrect.'},401);
+    const [account]=await sql`select id,email,username,display_name,password_hash,email_verified_at,status,two_step_enabled from user_accounts where lower(email)=${identifier} or lower(username)=${identifier} limit 1`;
+    if(account)await rateLimit(request,`password-login:${account.id}`,10,{accountWide:true});
+    const valid=await verifyPassword(password,account?.password_hash||`scrypt$65536$8$1$${'0'.repeat(32)}$${'0'.repeat(128)}`);
+    if(!account||!valid)return json({error:'Username, email, or password is incorrect.'},401);
     if(!account.email_verified_at)return json({error:'Verify your email first. Use the link we sent, then sign in.',code:'email_not_verified'},403);
     if(!['active','warned'].includes(account.status))return json({error:'This account is not currently allowed to sign in.'},403);
     if(account.two_step_enabled){
-      try{return json({twoStepRequired:true,...await issueLoginCode(account,'public')},202);}
+      try{const [name,domain]=account.email.split('@');return json({twoStepRequired:true,emailHint:`${name.slice(0,1)}***@${domain}`,...await issueLoginCode(account,'public')},202);}
       catch(error){return loginCodeError(error);}
     }
     const userAgent=(request.headers.get('user-agent')||'').slice(0,1000);
@@ -309,6 +323,6 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
     }
     return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Account updated · Rebur</title><main style="font:16px system-ui;max-width:440px;margin:15vh auto;padding:30px;background:#f5f7f5;border-radius:14px"><h1>Password updated</h1><p>Your password was changed. Sign in with the new password.</p><a href="/">Continue to Rebur</a></main></html>`,{status:200,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"}});
   }
-  if(pathname==='/api/auth/password/forgot'&&request.method==='POST'){const data=await input(request);const email=emailKey(data.email);await rateLimit(request,email||'password-reset',4);mailConfig();const rows=await database()`select id,email from user_accounts where lower(email)=${email} and email_verified_at is not null limit 1`;if(rows.length)try{await issueEmailToken(rows[0],'reset_password');}catch{}return json({message:'If an account exists for that email, a reset link is on its way.'},202);}
+  if(pathname==='/api/auth/password/forgot'&&request.method==='POST'){const data=await input(request);const identifier=emailKey(data.identifier??data.email).replace(/^@/,'');await rateLimit(request,identifier.slice(0,254)||'password-reset',4);mailConfig();const rows=await database()`select id,email from user_accounts where (lower(email)=${identifier} or lower(username)=${identifier}) and email_verified_at is not null limit 1`;if(rows.length){await rateLimit(request,`password-reset:${rows[0].id}`,4,{accountWide:true});try{await issueEmailToken(rows[0],'reset_password');}catch{}}return json({message:'If an account matches, a reset link is on its way to its verified email.'},202);}
   return json({error:'Not found'},404);
 }

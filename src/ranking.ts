@@ -1,5 +1,5 @@
 import {getSettings} from './settings';
-import {postGroups,type Data,type Post} from './model';
+import {postGroups,isSearchOnly,type Data,type Post} from './model';
 
 export type Engagement = {post:string;viewer:string;context:string;kind:'impression'|'click'|'read'|'share'|'dwell';at:number;position?:number;durationMs?:number};
 export const normalizedWords=(text:string):string[]=>text.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
@@ -124,7 +124,7 @@ export function personalizedFeed(data:Data,now=Date.now()):Post[]{
   const preferences=getSettings(data);
   const user=data.current,viewer=user?`person:${user}`:undefined;
   const blocked=new Set(user?data.blocks[user]||[]:[]),followed=new Set((user?data.follows[user]||[]:[]).filter(id=>!blocked.has(id)));
-  const posts=data.posts.filter(p=>!blocked.has(p.author));
+  const posts=data.posts.filter(p=>!isSearchOnly(data,p)&&!blocked.has(p.author));
   const interests=new Map<string,number>();
   const textOf=(p:Post)=>p.text+' '+(data.posts.find(q=>q.id===p.quotedPost&&!blocked.has(q.author))?.text||'')+' '+((data.replies.find(r=>r.id===p.quotedReply&&!blocked.has(r.author))||p.quotedReplyData)?.text||'');
   const tokenSets=new Map(posts.map(p=>[p.id,new Set(topicWords(textOf(p)))]));

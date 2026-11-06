@@ -1,12 +1,13 @@
 import {validBoosts,type Boost} from './boosts';
 import {appendEllipsis} from './text-preview';
+import {validLocalSupportTickets,type SupportTicket} from './support-model';
 import {getSettings,validSettings,type UserSettings} from './settings';
 import type {Attachment} from './media';
 import {validEngagement, type Engagement} from './ranking';
 export type Person = { id: string; name: string; username: string; bio: string; color: string; avatarId?:string|null; avatarReview?:'pending'|'unavailable'|null; sample?: boolean; followers?:number; followingCount?:number; postCount?:number };
 export type PostBlock = { type: 'text'; text: string } | { type: 'media'; attachment: Attachment };
 export type PostGroup = { type: 'text'; text: string } | { type: 'media'; attachments: Attachment[] };
-export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; serverBacked?: boolean; serverLikeCount?:number; serverRankingLikeCount?:number; serverFollowedEndorsed?:boolean; serverLiked?:boolean; serverRepostCount?:number; serverRepostedByViewer?:boolean; serverRepostId?:string; quotedPost?: string; quotedReply?:string; quotedReplyData?:Reply; audience?:'everyone'|'followers'; views?: number; viewDays?: Record<string,string>; attachment?: Attachment; attachments?: Attachment[]; blocks?: PostBlock[] };
+export type Post = { id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; serverBacked?: boolean; searchOnly?: boolean; serverLikeCount?:number; serverRankingLikeCount?:number; serverFollowedEndorsed?:boolean; serverLiked?:boolean; serverRepostCount?:number; serverRepostedByViewer?:boolean; serverRepostId?:string; quotedPost?: string; quotedReply?:string; quotedReplyData?:Reply; audience?:'everyone'|'followers'; views?: number; viewDays?: Record<string,string>; attachment?: Attachment; attachments?: Attachment[]; blocks?: PostBlock[] };
 export const attachmentsOf=(post:Pick<Post,'attachment'|'attachments'>):Attachment[]=>post.attachments?.length?post.attachments:post.attachment?[post.attachment]:[];
 export type DraftBlock={id:string;type:'text';text:string;keep?:boolean}|{id:string;type:'media';file:File;uploadId?:string};
 export const PREVIEW_LINES=6;
@@ -55,10 +56,10 @@ export function blocksSummary(blocks: PostBlock[]): { text: string; attachments:
 export type Reply = { views?:number; id: string; post: string; author: string; text: string; created: number; parent?: string; edited?: boolean; serverBacked?:boolean; serverLikeCount?:number; serverLiked?:boolean; serverRepostCount?:number; serverRepostedByViewer?:boolean; serverRepostId?:string };
 export type FollowRequest={requester:string;recipient:string;created:number};
 export type Notice = { id: string; user: string; actor: string; post: string; text: string; read: boolean; created: number;kind?:'reply'|'post'|'like'|'mention'|'repost'|'follow'|'followRequest' };
-export type Report = { id: string; user: string; target: string; reason: string; created: number };
+export type Report = { id: string; user: string; target: string; targetKind?:'post'|'reply'|'profile'; reason: string; created: number };
 export type HomeTab = 'for-you' | 'home' | 'following';
 export type Repost = { id?: string; user: string; post: string; created: number; comment?: string };
-export type Data = { version: 1; people: Person[]; posts: Post[]; replies: Reply[]; likes: Record<string,string[]>; saves: Record<string,string[]>; follows: Record<string,string[]>; blocks: Record<string,string[]>; notices: Notice[]; reports: Report[]; current: string | null; dislikes?: Record<string,string[]>; engagement?: Engagement[]; boosts?:Boost[]; settings?:Record<string,Partial<UserSettings>>; preferences?: Record<string,HomeTab>; reposts?: Repost[];followRequests?:FollowRequest[] };
+export type Data = { supportTickets?:SupportTicket[]; version: 1; people: Person[]; posts: Post[]; replies: Reply[]; likes: Record<string,string[]>; saves: Record<string,string[]>; follows: Record<string,string[]>; blocks: Record<string,string[]>; notices: Notice[]; reports: Report[]; current: string | null; dislikes?: Record<string,string[]>; engagement?: Engagement[]; boosts?:Boost[]; settings?:Record<string,Partial<UserSettings>>; preferences?: Record<string,HomeTab>; reposts?: Repost[];followRequests?:FollowRequest[] };
 export const STORAGE_KEY = 'rebur.local.v1';
 export const uid = () => crypto.randomUUID();
 let sessionGuestId: string | undefined;
@@ -244,10 +245,15 @@ export function toggleFollow(data:Data,requester:string,recipient:string,created
   return requestFollow(data,requester,recipient,created);
 }
 
+export function isSearchOnly(data:Data,post:Post):boolean{
+  if(post.searchOnly)return true;
+  const source=post.quotedPost?data.posts.find(item=>item.id===post.quotedPost):post.quotedReply?data.posts.find(item=>item.id===(data.replies.find(reply=>reply.id===post.quotedReply)||post.quotedReplyData)?.post):undefined;
+  return !!source?.searchOnly;
+}
 export function feedEntries(data: Data, following = false) {
   const blocked = data.current ? data.blocks[data.current]||[] : [];
   const followed = data.current ? data.follows[data.current]||[] : [];
-  return data.posts.filter(post=>!blocked.includes(post.author)&&(!following||followed.includes(post.author)))
+  return data.posts.filter(post=>!isSearchOnly(data,post)&&!blocked.includes(post.author)&&(!following||followed.includes(post.author)))
     .map(post=>({post,created:post.created}))
     .sort((a,b)=>b.created-a.created||a.post.id.localeCompare(b.post.id));
 }
@@ -261,6 +267,7 @@ export function loadData(storageKey = STORAGE_KEY): {data: Data; warning?: strin
     const validPreferences=(v:unknown)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.values(v).every(tab=>tab==='for-you'||tab==='home'||tab==='following');
     if(d.reposts!==undefined&&(!Array.isArray(d.reposts)||!d.reposts.every(r=>r&&(r.id===undefined||typeof r.id==='string')&&typeof r.user==='string'&&typeof r.post==='string'&&Number.isFinite(r.created)&&(r.comment===undefined||typeof r.comment==='string'))))throw new Error('Invalid reposts');
     if(d.version!==1||!Array.isArray(d.people)||!d.people.every(p=>typeof p.id==='string'&&typeof p.name==='string'&&typeof p.username==='string'&&typeof p.bio==='string'&&(p.avatarId==null||typeof p.avatarId==='string'))||!Array.isArray(d.posts)||!d.posts.every(p=>typeof p.id==='string'&&typeof p.author==='string'&&typeof p.text==='string'&&typeof p.topic==='string'&&Number.isFinite(p.created)&&(p.quotedPost===undefined||typeof p.quotedPost==='string')&&(p.quotedReply===undefined||typeof p.quotedReply==='string')&&!(p.quotedPost&&p.quotedReply)&&(p.audience===undefined||p.audience==='everyone'||p.audience==='followers')&&(p.attachment===undefined||validAttachment(p.attachment))&&(p.attachments===undefined||validAttachments(p.attachments))&&(p.views===undefined||(Number.isSafeInteger(p.views)&&p.views>=0))&&(p.viewDays===undefined||(p.viewDays!==null&&typeof p.viewDays==='object'&&!Array.isArray(p.viewDays)&&Object.values(p.viewDays).every(day=>typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)))))||!Array.isArray(d.replies)||!d.replies.every(r=>typeof r.id==='string'&&typeof r.post==='string'&&typeof r.author==='string'&&typeof r.text==='string'&&Number.isFinite(r.created)&&(r.views===undefined||(Number.isSafeInteger(r.views)&&r.views>=0))&&(r.parent===undefined||typeof r.parent==='string'))||![d.likes,d.saves,d.follows,d.blocks].every(map)||!Array.isArray(d.notices)||!d.notices.every(n=>typeof n.id==='string'&&typeof n.user==='string'&&typeof n.text==='string'&&typeof n.post==='string'&&(n.kind===undefined||['reply','post','like','mention','repost','follow','followRequest'].includes(n.kind)))||!Array.isArray(d.reports)||(d.followRequests!==undefined&&(!Array.isArray(d.followRequests)||!d.followRequests.every(request=>typeof request.requester==='string'&&typeof request.recipient==='string'&&Number.isFinite(request.created))))||(d.preferences!==undefined&&!validPreferences(d.preferences))) throw new Error('Invalid data');
+    if(d.supportTickets!==undefined&&!validLocalSupportTickets(d.supportTickets))throw new Error('Invalid local support requests');
     if(d.boosts!==undefined&&!validBoosts(d.boosts))throw new Error('Invalid boost previews');
     if(d.settings!==undefined&&!validSettings(d.settings))throw new Error('Invalid settings');
     if(d.dislikes!==undefined&&!map(d.dislikes))throw new Error('Invalid dislikes');

@@ -6,7 +6,7 @@ const invalid=(message)=>Object.assign(new Error(message),{status:400,code:'inva
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function handlePublicNotifications(request,url){
-  const account=await publicSession(request);await rateLimit(request,account.id,60);
+  const account=await publicSession(request);await rateLimit(request,account.id,120,{windowSeconds:60});
   if(url.pathname==='/api/notifications'&&request.method==='GET'){
     const limit=Math.min(100,Math.max(1,Number(url.searchParams.get('limit')||50)));
     const rows=await database()`select n.id,n.actor_id,n.target_kind,n.target_id,n.kind,n.body,n.read_at,n.created_at,a.username,a.display_name,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id from public_notifications n join user_accounts a on a.id=n.actor_id where n.recipient_id=${account.id} order by n.created_at desc,n.id desc limit ${limit}`;

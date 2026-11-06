@@ -48,7 +48,7 @@ test('account security flows require reauthentication, separate codes, and inval
   const passwordHash=`scrypt$65536$8$1$${salt.toString('hex')}$${hash.toString('hex')}`;
   const token='test-session';
   await db.query(`insert into user_accounts(id,username,email,password_hash,email_verified_at,terms_accepted_at,terms_version,two_step_enabled)
-    values ($1,'tester','tester@rebur.test',$2,now(),now(),'2026-10-16',true)`,[account,passwordHash]);
+    values ($1,'tester','tester@rebur.test',$2,now(),now(),'2026-11-06',true)`,[account,passwordHash]);
   await db.query("insert into public_sessions(token_hash,account_id,expires_at) values ($1,$2,now()+interval '1 day')",[createHash('sha256').update(token).digest(),account]);
   await db.query("insert into login_email_challenges(id,account_id,audience,code_hash,expires_at,resend_after) values ('pending',$1,'public',$2,now()+interval '5 minutes',now())",[account,Buffer.alloc(32)]);
 
@@ -128,7 +128,7 @@ test('account security flows require reauthentication, separate codes, and inval
   assert.deepEqual((await adminSession(new Request(adminOrigin,{headers:{cookie:adminCookie}}))).roles,['admin']);
 
   const target=randomUUID(),targetToken='target-session';
-  await db.query("insert into user_accounts(id,username,email,email_verified_at,terms_accepted_at,terms_version) values ($1,'target','target@rebur.test',now(),now(),'2026-10-16')",[target]);
+  await db.query("insert into user_accounts(id,username,email,email_verified_at,terms_accepted_at,terms_version) values ($1,'target','target@rebur.test',now(),now(),'2026-11-06')",[target]);
   await db.query("insert into public_sessions(token_hash,account_id,expires_at) values ($1,$2,now()+interval '1 day')",[createHash('sha256').update(targetToken).digest(),target]);
   const enforce=action=>{
     const url=new URL(`/api/admin/users/${target}/${action}`,adminOrigin);

@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import handler from 'serve-handler';
+import {postIndexingDirective} from './server/indexing.mjs';
 import { beginLogin, endSession, resendAdminLoginCode, verifyAdminLoginCode } from './server/admin-auth.mjs';
 import { handleAdminApi } from './server/admin-api.mjs';
 import { handlePublicAuth } from './server/public-auth.mjs';
@@ -21,6 +22,7 @@ import { getPublicPostAnalytics } from './server/public-analytics.mjs';
 import { handlePublicAccount } from './server/public-account.mjs';
 import {publicUploadPause} from './server/media-policy.mjs';
 import {localTestingEnabled,rejectLocalTesting} from './server/local-testing.mjs';
+import {handlePublicSupport} from './server/support.mjs';
 
 
 // Apply versioned schema changes before accepting requests. This also supports
@@ -56,7 +58,7 @@ const sendError = (response, error, request) => {
     const code=error?.code||'internal_error';
     console.error('Request failed:', JSON.stringify({method:request?.method,path:request?.url?.split('?')[0],code,message:['42601','42P18'].includes(code)?error?.message:undefined,position:['42601','42P18'].includes(code)?error?.position:undefined}));
   }
-  response.writeHead(status, { 'content-type':'application/json; charset=utf-8', 'cache-control':'no-store', 'x-content-type-options':'nosniff' });
+  response.writeHead(status, { 'content-type':'application/json; charset=utf-8', 'cache-control':'no-store', 'x-content-type-options':'nosniff',...(status===429&&Number.isFinite(error.retryAfter)?{'retry-after':String(error.retryAfter)}:{}) });
   response.end(JSON.stringify({ error: status >= 500 ? 'Service is temporarily unavailable' : error.message, code: error?.code || 'internal_error' }));
 };
 function requestBody(request,maxBytes=256_000){
@@ -83,6 +85,7 @@ const server = createServer(async (request, response) => {
       else if (isPublic&&requestUrl.pathname.startsWith('/api/account/')) result=await handlePublicAccount(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&['/api/notifications','/api/notifications/read'].includes(requestUrl.pathname)) result=await handlePublicNotifications(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/reports'&&request.method==='POST') result=await submitReport(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}));
+      else if (isPublic&&(requestUrl.pathname==='/api/support'||requestUrl.pathname.startsWith('/api/support/'))) result=await handlePublicSupport(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&(requestUrl.pathname==='/api/replies'||/^\/api\/(?:posts\/[0-9a-f-]+\/likes|replies\/[0-9a-f-]+(?:\/likes)?)$/i.test(requestUrl.pathname))) result=await handlePublicContent(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&['/api/profiles','/api/profile','/api/social'].includes(requestUrl.pathname)||isPublic&&/^\/api\/(profiles|follows|follow-requests|blocks)\//.test(requestUrl.pathname)) result=await handlePublicSocial(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/posts'&&request.method==='GET') result=await listPublicPosts(new Request(requestUrl,{headers:request.headers}));
@@ -112,6 +115,7 @@ const server = createServer(async (request, response) => {
   if (!isAdmin && (requestUrl.pathname === '/admin'||requestUrl.pathname.startsWith('/admin/'))) {
     response.writeHead(302,{location:'https://admin.rebur.co/','cache-control':'no-store'});response.end();return;
   }
+  if(isPublic){const directive=await postIndexingDirective(requestUrl.pathname);if(directive)response.setHeader('x-robots-tag',directive);}
   handler(request,response,{ public:publicDirectory, cleanUrls:false, directoryListing:false, rewrites:[{source:'**',destination:'/index.html'}] }).catch(error=>{
     console.error('Static request failed:',error?.message || error);
     if(!response.headersSent)response.writeHead(500);

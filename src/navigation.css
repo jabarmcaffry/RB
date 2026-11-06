@@ -512,13 +512,17 @@ html[data-theme="dark"] .auth-form .form-error{border-color:#5a3434;background:#
 
 /* Profile identity and actions */
 .profile-page>.profile-top{
+  --profile-avatar-size:72px;
+  --profile-gap:16px;
+  position:relative;
   display:grid;
-  grid-template-columns:auto minmax(0,1fr) auto;
+  grid-template-columns:var(--profile-avatar-size) minmax(0,1fr) auto;
   align-items:start;
-  gap:16px;
+  gap:var(--profile-gap);
 }
-.profile-page>.profile-top>.avatar{align-self:center;width:72px;height:72px;font-size:23px}
-.profile-page .profile-identity{min-width:0}
+.profile-page .profile-name-line{position:relative}
+.profile-page .profile-name-line>.avatar{position:absolute;inset-inline-end:calc(100% + var(--profile-gap));top:0;width:var(--profile-avatar-size);height:var(--profile-avatar-size);font-size:23px}
+.profile-page .profile-identity{grid-column:2;min-width:0}
 .profile-page .profile-name-line h1{
   margin:0;
   font-size:25px;
@@ -527,7 +531,7 @@ html[data-theme="dark"] .auth-form .form-error{border-color:#5a3434;background:#
   overflow-wrap:anywhere;
 }
 .profile-page .profile-username{display:block;margin-top:4px;font-size:13px;overflow-wrap:anywhere}
-.profile-page .profile-bio{
+.profile-page>.profile-bio{
   margin:8px 0 0;
   font-size:13px;
   line-height:1.55;
@@ -539,20 +543,21 @@ html[data-theme="dark"] .auth-form .form-error{border-color:#5a3434;background:#
   flex-wrap:wrap;
   gap:4px 16px;
   min-height:24px;
-  margin:0 0 8px;
+  margin:8px 0 0;
   font-size:12px;
 }
 .profile-page .profile-counts span{white-space:nowrap}
 .profile-page .profile-counts strong{margin:0 0 0 2px;color:var(--ink);font-weight:600}
 .profile-page .profile-buttons{
-  display:grid;
-  grid-template-rows:24px 1fr 24px;
-  align-self:stretch;
-  align-items:center;
-  justify-items:end;
+  grid-column:3;
+  display:flex;
+  align-self:start;
+  align-items:flex-start;
+  justify-content:flex-end;
   margin:0;
 }
 .profile-page .profile-options-trigger{height:24px;width:32px;min-width:32px}
+.profile-page .profile-options,.profile-page .profile-buttons>.profile-options-trigger{position:absolute;inset-inline-end:-6px;top:-24px}
 .profile-options .dropdown{top:calc(100% + 4px)}
 .profile-page>.profile-tabs{gap:28px;margin-top:20px}
 .profile-page .profile-tabs button{padding:14px 0;font-size:13px}
@@ -564,8 +569,8 @@ html[data-theme="dark"] .auth-form .form-error{border-color:#5a3434;background:#
 .search-actions{margin-top:16px}
 .search-actions .button{border-radius:999px}
 @media(max-width:600px){
-  .profile-page>.profile-top{gap:12px}
-  .profile-page>.profile-top>.avatar{width:56px;height:56px;font-size:18px}
+  .profile-page>.profile-top{--profile-avatar-size:56px;--profile-gap:12px}
+  .profile-page .profile-name-line>.avatar{font-size:18px}
   .profile-page .profile-name-line h1{font-size:21px}
   .profile-page .profile-counts{column-gap:8px;font-size:11px}
   .profile-page>.profile-tabs{gap:22px;margin-top:16px}

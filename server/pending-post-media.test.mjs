@@ -9,7 +9,7 @@ import {stagePostMedia,finishProcessedPostMedia} from './pending-post-media.mjs'
 import {readPublicMedia,readPublicMediaThumbnail} from './public-media-read.mjs';
 import {createPublicPost,listPublicPosts} from './public-posts.mjs';
 
-test('processed media is visible while queued and moderators can approve, hold, or remove it',async t=>{
+test('cleared images can publish while queued, videos and flagged or unchecked content require whole-post review',async t=>{
   const db=await PGlite.create();
   t.after(()=>db.close());
   const migrations=new URL('./migrations/',import.meta.url);
@@ -79,30 +79,35 @@ test('processed media is visible while queued and moderators can approve, hold, 
   const mediaRequest=new Request('https://rebur.test/api/media');
   const read=media=>readPublicMedia(mediaRequest,media.id,{sql,session:async()=>null,sign});
   const thumbnail=media=>readPublicMediaThumbnail(mediaRequest,media.id,{sql,session:async()=>null,sign});
-  const create=async(media,text='')=>createPublicPost(new Request('https://rebur.test/api/posts',{
+  const create=async(media,text='',textCheck=approved)=>createPublicPost(new Request('https://rebur.test/api/posts',{
     method:'POST',body:JSON.stringify({text,attachments:media.map(({id,kind},position)=>({id,kind,position,name:`Attachment ${position+1}`}))}),
-  }),{sql,session:async()=>({id:author,display_name:'Author'}),rateLimit:async()=>{},notify:async()=>{},moderate:async()=>approved});
+  }),{sql,session:async()=>({id:author,display_name:'Author'}),rateLimit:async()=>{},notify:async()=>{},moderate:async()=>{if(textCheck instanceof Error)throw textCheck;return textCheck;}});
   const admin=async(path,body)=>{
     const url=new URL('/api/admin/'+path,adminOrigin);
     return handleAdminApi(new Request(url,{
       headers:{cookie:`rebur_admin_session=${token}`,origin:adminOrigin},
       ...(body?{method:'POST',body:JSON.stringify(body)}:{}),
-    }),url,{removeMediaCopies:async(...keys)=>{for(const key of keys)await remove(key);}});
+    }),url,{readQuarantinedObject:async()=>({Body:{transformToByteArray:async()=>Buffer.from('reviewed media')}}),storeApprovedObject:async(key,bytes,contentType)=>objects.set(key,{bytes,contentType}),removeMediaCopies:async(...keys)=>{for(const key of keys)await remove(key);}});
   };
   const photo=await complete('image/png'),video=await complete('video/webm');
+  assert.equal((await (await admin('cases')).json()).cases.length,0,'unposted uploads are not separate review items');
   assert.equal((await read(photo)).status,404,'an unattached serving copy stays private');
   assert.equal(moderationCalls.length,1);
-  assert.equal(objects.get(video.key).contentType,'video/mp4');
+  assert.equal(video.key,null,'videos cannot be served before human review');
   const response=await create([photo,video],'A post with ordered media');
-  assert.equal(response.status,201);
+  assert.equal(response.status,202);
   const post=(await response.json()).post;
   const publicResult=await listPublicPosts(new Request(`https://rebur.test/api/posts?post=${post.id}`),{sql,session:async()=>null});
-  assert.equal((await publicResult.json()).posts[0].attachments.length,2);
-  assert.equal((await read(photo)).status,302);
-  assert.equal((await thumbnail(video)).status,302);
+  assert.equal((await publicResult.json()).posts.length,0);
+  assert.equal((await read(photo)).status,404);
+  assert.equal((await thumbnail(video)).status,404);
   const queue=(await (await admin('cases')).json()).cases.filter(item=>item.post_id===post.id);
-  assert.equal(queue.length,2);
-  assert.ok(queue.every(item=>item.status==='pending'&&item.post_publication_state==='published'));
+  assert.equal(queue.length,1,'text and every attachment are one review item');
+  assert.equal(queue[0].linked_cases.length,3);
+  assert.ok(queue.every(item=>item.status==='pending'&&item.post_publication_state==='held'));
+  const overview=(await (await admin('overview')).json()).metrics;
+  assert.equal(overview.pending_cases,1,'the overview counts the whole post once');
+  assert.equal(overview.flagged_media,1,'mixed media belongs to one post');
 
   assert.equal((await admin(`posts/${post.id}/review`,{action:'escalate',reason:'Check later'})).status,200);
   assert.equal((await read(photo)).status,404);
@@ -110,11 +115,11 @@ test('processed media is visible while queued and moderators can approve, hold, 
   assert.equal(approval.status,200,await approval.clone().text());
   assert.equal((await read(photo)).status,302);
   assert.equal((await thumbnail(video)).status,302);
-  assert.ok(objects.has(photo.key)&&objects.has(video.key));
+  assert.ok(objects.has(photo.key)&&objects.has(`approved/${video.id}`));
 
   const unreviewed=await complete('video/mp4');
   const unreviewedPost=(await (await create([unreviewed])).json()).post;
-  assert.equal(unreviewedPost.status,'published');
+  assert.equal(unreviewedPost.status,'held');
   const rejection=await admin(`posts/${unreviewedPost.id}/review`,{action:'reject',reason:'Remove from the feed'});
   assert.equal(rejection.status,200,await rejection.clone().text());
   assert.equal((await read(unreviewed)).status,404);
@@ -126,7 +131,9 @@ test('processed media is visible while queued and moderators can approve, hold, 
   const individualPost=(await (await create([individual])).json()).post;
   assert.equal(individualPost.status,'published');
   const rejectAttachment=await admin(`cases/${individual.caseId}/reject`,{reason:'Remove this attachment'});
-  assert.equal(rejectAttachment.status,200,await rejectAttachment.clone().text());
+  assert.equal(rejectAttachment.status,409,'an individual post attachment cannot be reviewed separately');
+  assert.equal((await read(individual)).status,302,'rejecting a separate attachment action changes nothing');
+  assert.equal((await admin(`posts/${individualPost.id}/review`,{action:'reject',reason:'Remove this post'})).status,200);
   assert.equal((await read(individual)).status,404);
   assert.equal(objects.has(individual.key),false);
   assert.equal((await sql`select publication_state from public_posts where id=${individualPost.id}`)[0].publication_state,'removed');
@@ -138,7 +145,17 @@ test('processed media is visible while queued and moderators can approve, hold, 
   assert.equal((await sql`select count(*)::int total from moderation_cases where media_id=${blocked.id} and restricted`)[0].total,1);
 
   const unavailable=await complete('image/png',{result:new Error('moderation unavailable')});
-  assert.equal((await (await create([unavailable])).json()).post.status,'held');
+  const unavailablePost=(await (await create([unavailable],'A complete post',new Error('text check unavailable'))).json()).post;
+  assert.equal(unavailablePost.status,'held','a provider outage holds content until human review');
+  assert.equal((await read(unavailable)).status,404);
+  assert.equal((await admin(`posts/${unavailablePost.id}/review`,{action:'approve',noNudityConfirmed:true})).status,200,'a moderator can approve the complete post after reviewing it');
+  const textOnly=(await (await create([],'Text without media')).json()).post;
+  const textQueue=(await (await admin('cases')).json()).cases.filter(item=>item.post_id===textOnly.id);
+  assert.equal(textOnly.status,'published');
+  assert.equal(textQueue.length,1,'text posts also remain in the whole-post review queue');
+  assert.equal((await admin(`posts/${textOnly.id}/review`,{action:'start',reason:'Reviewing the complete post'})).status,200);
+  assert.equal((await sql`select publication_state from public_posts where id=${textOnly.id}`)[0].publication_state,'published','starting review keeps the post public');
+  assert.equal((await admin(`posts/${textOnly.id}/review`,{action:'approve'})).status,200);
   const priorCalls=moderationCalls.length;
   await complete('image/png',{purpose:'profile_photo'});
   const preRestricted=await complete('image/png',{preRestricted:true});

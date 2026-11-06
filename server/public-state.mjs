@@ -21,7 +21,7 @@ function normalize(value){
   return {settings:value.settings||{},homepage:value.homepage||'home',saves:ids('saves',10000),dislikes:ids('dislikes',10000),engagement,notices,reposts};
 }
 export async function handlePublicState(request){
-  const viewer=await publicSession(request);await rateLimit(request,viewer.id,60);
+  const viewer=await publicSession(request);await rateLimit(request,viewer.id,120,{windowSeconds:60});
   if(request.method==='GET'){
     const rows=await database()`select state from public_account_state where account_id=${viewer.id}`;
     return json({state:rows[0]?.state||{}});

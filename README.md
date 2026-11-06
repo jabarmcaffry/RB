@@ -27,13 +27,13 @@ Use the repository `Dockerfile` for the Render web service and background worker
 - Email/password account signup and login with verified email, Resend verification/reset messages, expiring single-use action tokens, secure cookies, and Neon sessions.
 - Company-email admin sign-in with an emailed one-time code, role-checked APIs, moderation queue, reports, enforcement, appeals, restricted case metadata, audit logs, and health reporting.
 - Authenticated report intake and private R2 upload reservations with held moderation cases.
-- Shared public text feed, profiles, follow requests, blocks, replies, likes, reposts, reports, notifications, and creator analytics backed by Neon; OpenAI text checks run before publication.
+- Shared public text feed, profiles, follow requests, blocks, replies, likes, reposts, reports, notifications, and creator analytics backed by Neon; post text and media are reviewed together.
 - Neon-backed job outbox and a Render worker for quarantined uploads and FFmpeg Fast Start video processing with `ffprobe` verification.
-- OpenAI Moderation on server submitted text posts, with held cases for flags or service failures; restricted child-safety material is rejected before provider calls.
+- OpenAI Moderation signals on submitted posts, with open whole-post reviews; restricted child-safety material is rejected before provider calls.
 
 ## Boundaries
 
-Public accounts and social content are stored in Neon and are not restored from browser storage. Text posts, reply text, and repost comments remain unpublished until OpenAI Moderation returns a clear result. Post images that clear automated checks and processed videos can appear before manual review. Both stay in the moderation queue. Flagged and restricted media remain private. Paid promotion stays unavailable until a billing provider and campaign delivery are configured. Personalized ranking remains a client-side calculation over server-supplied content and the signed-in viewer's saved preferences and activity.
+Public accounts and social content are stored in Neon and are not restored from browser storage. Posts and repost commentary can be public while awaiting one whole-post review covering the text and every image/video together. Images and videos must finish upload processing; restricted and known sexual media stay private. Automated checks inform the review but provider outages do not block ordinary post publication. Admin decisions approve, hold, or remove the entire post. Reply text retains its automated moderation flow. Paid promotion stays unavailable until a billing provider and campaign delivery are configured. Personalized ranking remains a client-side calculation over server-supplied content and the signed-in viewer's saved preferences and activity.
 
 ## Repository layout
 

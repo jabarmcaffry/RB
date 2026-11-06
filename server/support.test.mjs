@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash,randomUUID} from 'node:crypto';
+import {readFile,readdir} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {neonConfig} from '@neondatabase/serverless';
+import {handlePublicSupport} from './support.mjs';
+import {handleAdminApi} from './admin-api.mjs';
+import {handlePublicAccount} from './public-account.mjs';
+
+test('in-app support keeps account and guest conversations private and accepts administrator replies',async t=>{
+  const db=await PGlite.create();t.after(()=>db.close());
+  const directory=new URL('./migrations/',import.meta.url);
+  for(const name of (await readdir(directory)).filter(name=>name.endsWith('.sql')).sort())await db.exec(await readFile(new URL(name,directory),'utf8'));
+  const sql=async(strings,...values)=>(await db.query(strings.reduce((query,part,index)=>query+(index?'$'+index:'')+part,''),values)).rows;
+  const vars={PUBLIC_APP_ORIGIN:'https://rebur.test',ADMIN_ORIGIN:'https://admin.rebur.test',DATABASE_URL:'postgres://test:test@support.test/rebur'};
+  const before=Object.fromEntries(Object.keys(vars).map(key=>[key,process.env[key]])),previousFetch=neonConfig.fetchFunction;
+  Object.assign(process.env,vars);t.after(()=>{neonConfig.fetchFunction=previousFetch;for(const [key,value] of Object.entries(before)){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
+  neonConfig.fetchFunction=async(_url,{body})=>{const {query,params}=JSON.parse(body),{rows,fields}=await db.query(query,params,{rowMode:'array',serializers:{16:String,17:String,114:String,3802:String},parsers:{17:String,1009:String,1184:String,114:String,3802:String}});return Response.json({fields,rows:rows.map(row=>row.map(value=>value===null?null:String(value)))});};
+  const alice=randomUUID(),bob=randomUUID();
+  for(const [id,name] of [[alice,'alice'],[bob,'bob']])await sql`insert into user_accounts(id,username,email,email_verified_at,terms_accepted_at,terms_version) values (${id},${name},${name+'@rebur.test'},now(),now(),'2026-11-06')`;
+  for(const [subject,role] of [['support-admin','admin'],['moderator','moderator']]){
+    await sql`insert into admin_principals(subject,email) values (${subject},${subject+'@rebur.test'})`;
+    await sql`insert into admin_role_grants(subject,role,granted_by) values (${subject},${role},'test')`;
+    await sql`insert into admin_sessions(token_hash,subject,expires_at) values (${createHash('sha256').update(subject).digest()},${subject},now()+interval '1 hour')`;
+  }
+  const publicCall=(account,path='',body,cookie='',source='https://rebur.test')=>{
+    const url=new URL('/api/support'+path,'https://rebur.test');
+    const req=new Request(url,{method:body?'POST':'GET',headers:{origin:source,cookie,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+    return handlePublicSupport(req,url,{sql,rateLimit:async()=>{},session:async()=>{if(!account)throw Object.assign(Error('Sign in required'),{status:401});return {id:account};}});
+  };
+  const adminCall=(actor,path='',body)=>{const url=new URL('/api/admin/support'+path,'https://admin.rebur.test');return handleAdminApi(new Request(url,{method:body?'POST':'GET',headers:{origin:url.origin,cookie:'rebur_admin_session='+actor,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),url);};
+  const content={subject:'Privacy request',category:'privacy',message:'Please help with a privacy request.'};
+  const submitted=await publicCall(alice,'',content);assert.equal(submitted.status,201);
+  const aliceId=(await submitted.json()).ticketId;
+  assert.equal((await (await publicCall(alice)).json()).tickets.length,1);
+  assert.equal((await (await publicCall(bob)).json()).tickets.length,0);
+  assert.equal((await (await publicCall(null)).json()).tickets.length,0);
+  await assert.rejects(publicCall(bob,'/'+aliceId,{message:'Not my request'}),error=>error.status===404);
+  await assert.rejects(publicCall(null,'/'+aliceId,{message:'Not signed in'}),error=>error.status===404);
+  await assert.rejects(publicCall(alice,'',content,'','https://evil.test'),error=>error.status===403);
+  await assert.rejects(publicCall(alice,'',{...content,message:'x'.repeat(4001)}),error=>error.status===400);
+  await assert.rejects(adminCall('moderator'),error=>error.status===403);
+  const inbox=(await (await adminCall('support-admin')).json()).tickets;
+  assert.equal(inbox[0].username,'alice');assert.equal(inbox[0].messages[0].body,content.message);
+  assert.equal((await adminCall('support-admin','/'+aliceId,{message:'We received your request.'})).status,200);
+  const answer=(await (await publicCall(alice)).json()).tickets[0];
+  assert.equal(answer.status,'waiting');assert.equal(answer.messages.at(-1).sender,'admin');
+  assert.equal(answer.messages.at(-1).body,'We received your request.');
+  assert.equal((await adminCall('support-admin','/'+aliceId,{status:'closed'})).status,200);
+  await publicCall(alice,'/'+aliceId,{message:'One follow-up question.'});
+  assert.equal((await (await publicCall(alice)).json()).tickets[0].status,'open');
+
+  const guest=await publicCall(null,'',{subject:'Cannot sign in',category:'account',message:'I need account access help.'});
+  const cookie=guest.headers.get('set-cookie');assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Lax/);assert.match(cookie,/Secure/);assert.match(cookie,/Path=\/api\/support/);
+  const guestId=(await guest.json()).ticketId;
+  const authCookie=cookie.split(';')[0];
+  assert.equal((await (await publicCall(null,'',undefined,authCookie)).json()).tickets[0].id,guestId);
+  assert.equal((await (await publicCall(null,'',undefined,'rebur_support_guest='+'x'.repeat(43))).json()).tickets.length,0);
+  await assert.rejects(publicCall(null,'/'+guestId,{message:'Stolen ID without cookie'}),error=>error.status===404);
+  assert.equal((await (await publicCall(bob,'',undefined,authCookie)).json()).tickets.length,0,'guest cookies cannot cross signed-in account scopes');
+  await adminCall('support-admin','/'+guestId,{message:'You can reply here without signing in.'});
+  const guestReply=(await (await publicCall(null,'',undefined,authCookie)).json()).tickets[0];
+  assert.equal(guestReply.messages.at(-1).sender,'admin');
+  const stored=await sql`select guest_key_hash from support_tickets where id=${guestId}`;
+  assert.notEqual(Buffer.from(stored[0].guest_key_hash).toString(),authCookie.split('=')[1]);
+  await sql`insert into public_sessions(token_hash,account_id,expires_at) values (${createHash('sha256').update('alice-session').digest()},${alice},now()+interval '1 hour')`;
+  const exportUrl=new URL('https://rebur.test/api/account/export');
+  const exported=await (await handlePublicAccount(new Request(exportUrl,{headers:{cookie:'rebur_public_session=alice-session'}}),exportUrl)).json();
+  assert.deepEqual(exported.supportRequests.map(item=>item.id),[aliceId]);
+  assert.ok(!JSON.stringify(exported.supportRequests).includes('guest_key_hash'));
+  const audit=await sql`select reason,new_value from audit_events where entity_type='support_ticket'`;
+  assert.ok(audit.length>=6);assert.ok(!JSON.stringify(audit).includes(content.message),'audit metadata does not copy private messages');
+});

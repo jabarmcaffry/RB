@@ -55,8 +55,8 @@ export function PreviewText({text,query,maxLines=3,className=''}:{text:string;qu
         if(!fits(best)){
           const content=best.map(part=>part.text).join('');
           const shortened=fitPreviewText(content,candidate=>fits([{text:candidate,match:false}]));
-          const prefix=shortened.replace(/\.{3}$/u,'');
-          best=[...slicePreviewParts(best,0,prefix.length),{text:'...',match:false}];
+          const prefix=shortened.replace(/…$/u,'');
+          best=[...slicePreviewParts(best,0,prefix.length),{text:'…',match:false}];
         }
         setParts(best);
       }finally{probe.remove();}
