@@ -802,6 +802,4 @@ html[data-theme="dark"] .button.primary,html[data-theme="dark"] .primary,html[da
   .post-thread-header .avatar[data-avatar-size="medium"]{font-size:9px}
 }
 
-.discussion-shell{position:relative}
-.discussion-shell>.discussion>.discussion-meta>.discussion-controls{padding-right:40px}
-.discussion-shell>.discussion>.discussion-meta>.discussion-controls>.more-menu{position:absolute;top:0;right:0}
+.page-bar-actions>.more-menu>summary{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;color:var(--muted)}
