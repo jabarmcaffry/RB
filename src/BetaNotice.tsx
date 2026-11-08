@@ -2,11 +2,10 @@ import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
 import {ArrowRight,Check,ChevronDown,Copy,KeyRound,Mail,Users} from 'lucide-react';
 import {appFetch as fetch} from './app-mode';
 
-export function BetaNotice({onSignIn}:{onSignIn:()=>void}){
+export function BetaNotice(){
   return <aside className="beta-notice" aria-label="Rebur beta">
     <span className="beta-badge">Beta</span>
     <p>Browse as a guest or join the waitlist for early access.</p>
-    <button type="button" className="link" onClick={onSignIn}>Sign in</button>
   </aside>;
 }
 

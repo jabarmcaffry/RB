@@ -795,5 +795,4 @@ html[data-theme="dark"] .button.primary,html[data-theme="dark"] .primary,html[da
 .wordmark .brand-beta{margin-left:2px;letter-spacing:.07em}
 .beta-notice{display:flex;align-items:center;gap:12px;max-width:1040px;margin:18px auto 0;padding:0 24px;color:var(--text-secondary);font-size:12px;line-height:1.5}
 .beta-notice p{flex:1;margin:0}
-.beta-notice>.link{flex-shrink:0;font-size:12px;white-space:nowrap}
 @media(max-width:600px){.beta-notice{gap:9px;padding:0 18px}}
