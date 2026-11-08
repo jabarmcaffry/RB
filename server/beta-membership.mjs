@@ -33,11 +33,13 @@ export async function registerBetaAccount(sql,request,{username,name,firstName=n
 }
 export async function issueWaitlistSession(sql,request,account){
   const context=enrollmentContext(request),token=randomBytes(32).toString('base64url');
-  await sql`insert into beta_waitlist_sessions(token_hash,account_id,expires_at) values (${digest(token)},${account.id},now()+interval '7 days')`;
+  const sessionSeconds=30*86400;
+  await sql`insert into beta_waitlist_sessions(token_hash,account_id,expires_at)
+    values (${digest(token)},${account.id},now()+${sessionSeconds}::int*interval '1 second')`;
   await recordBetaDevice(sql,account.id,context);
   await sql`update user_accounts set beta_referral_token=${randomBytes(18).toString('base64url')} where id=${account.id} and beta_referral_token is null`;
   await sql`delete from beta_waitlist_sessions where expires_at<now()`;
-  return [betaCookie('rebur_waitlist_session',token),context.cookie];
+  return [betaCookie('rebur_waitlist_session',token,sessionSeconds),context.cookie];
 }
 export async function betaMember(sql,request){
   const w=readCookie(request,'rebur_waitlist_session'),p=readCookie(request,'rebur_public_session');

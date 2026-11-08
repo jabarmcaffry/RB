@@ -19,6 +19,8 @@ type WaitlistProps={
   error:string;
   message:string;
   onGuest:()=>void;
+  onWaitlistSessionChange:(active:boolean)=>void;
+  onSignOut:()=>void;
   onSignIn:()=>void;
   onResend:()=>void;
 };
@@ -56,7 +58,7 @@ function ReferralLink({member}:{member:Membership}){
   </div>;
 }
 
-export function WaitlistStatus({verified,username,email,signedIn,busy,error,message,onGuest,onSignIn,onResend}:WaitlistProps){
+export function WaitlistStatus({verified,username,email,signedIn,busy,error,message,onGuest,onWaitlistSessionChange,onSignOut,onSignIn,onResend}:WaitlistProps){
   const [member,setMember]=useState<Membership|null>(null);
   const [loading,setLoading]=useState(verified);
   const [loadError,setLoadError]=useState('');
@@ -71,8 +73,10 @@ export function WaitlistStatus({verified,username,email,signedIn,busy,error,mess
       try{
         const response=await fetch('/api/beta/status',{credentials:'same-origin',signal:controller.signal});
         const value=await response.json();
+        if(controller.signal.aborted)return;
+        if(!signedIn&&(response.ok||response.status===401))onWaitlistSessionChange(response.ok);
         if(!response.ok)throw Error(value.error||'Could not load your beta access.');
-        if(!controller.signal.aborted)setMember(value);
+        setMember(value);
       }catch(error){
         if(!controller.signal.aborted)setLoadError(error instanceof Error?error.message:'Could not load your beta access.');
       }finally{
@@ -80,7 +84,7 @@ export function WaitlistStatus({verified,username,email,signedIn,busy,error,mess
       }
     })();
     return()=>controller.abort();
-  },[verified]);
+  },[verified,signedIn,onWaitlistSessionChange]);
 
   const redeem=async(event:FormEvent)=>{
     event.preventDefault();
@@ -161,7 +165,8 @@ export function WaitlistStatus({verified,username,email,signedIn,busy,error,mess
       </details>
     </div>}
     {(!approved||canSignIn)&&<div className="account-footer">
-      {canSignIn?<button type="button" className="link" onClick={onGuest}>Continue as guest</button>:<>
+      {canSignIn&&<button type="button" className="link" onClick={onGuest}>Continue browsing</button>}
+      {member&&!signedIn?<button type="button" className="link" onClick={onSignOut}>Sign out</button>:<>
         {!verified&&<button type="button" className="link" disabled={busy} onClick={onResend}>{busy?'Sending…':'Resend email'}</button>}
         <button type="button" className="link" disabled={busy} onClick={onSignIn}>Back to sign in</button>
       </>}

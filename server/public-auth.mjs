@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import { database } from './db.mjs';
 import {profileNameParts} from './profile-names.mjs';
 import {automatedEmailNotice} from './support-contact.mjs';
-import {registerBetaAccount,issueWaitlistSession,betaCookie,readCookie,digest,qualifyReferral} from './beta-membership.mjs';
+import {registerBetaAccount,issueWaitlistSession,betaCookie,readCookie,digest,qualifyReferral,betaMember} from './beta-membership.mjs';
 const scrypt=promisify(scryptCallback);
 const cookieName='rebur_public_session';
 const termsVersion='2026-11-06';
@@ -100,7 +100,56 @@ async function verifyPassword(password,encoded){const parts=String(encoded||'').
 export async function verifyAccountPassword(password,encoded){return verifyPassword(password,encoded);}
 export {issueLoginCode,loginCodeHash};
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
-const invalidActionLink=()=>new Response('This link is invalid, expired, or already used.',{status:400,headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}});
+const actionTokenPattern=/^[A-Za-z0-9_-]{40,60}$/;
+function accountActionPage({title,description,action,token,buttonLabel='Back to Rebur',status=200}){
+  const verify=action==='verify';
+  const form=action?`<form method="post" action="/api/auth/${action}">
+    <input type="hidden" name="token" value="${escapeHtml(token)}">
+    ${verify?'':'<label>New password<input type="password" name="password" minlength="12" maxlength="128" required autocomplete="new-password"></label>'}
+    <button class="action-primary" type="submit">${buttonLabel}</button>
+  </form><a class="action-back" href="/">Back to Rebur</a>`:`<a class="action-primary" href="/">${buttonLabel}</a>`;
+  return new Response(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>${title} · Rebur</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/account-action.css">
+</head>
+<body>
+  <main class="action-card">
+    <header class="action-brand"><img src="/logo.svg" width="22" height="24" alt="">Rebur${verify?'<span class="action-badge">Beta</span>':''}</header>
+    <div class="action-content">
+      ${verify?`<span class="action-icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>
+        </svg>
+      </span>`:''}
+      <h1>${title}</h1>
+      <p>${description}</p>
+      ${form}
+    </div>
+  </main>
+</body>
+</html>`,{status,headers:{
+    'content-type':'text/html; charset=utf-8',
+    'cache-control':'no-store',
+    'referrer-policy':'strict-origin',
+    'x-robots-tag':'noindex, nofollow',
+    'x-content-type-options':'nosniff',
+    'content-security-policy':"default-src 'none'; img-src 'self'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  }});
+}
+function invalidActionLink(browser=false){
+  if(browser)return accountActionPage({
+    title:'This link is unavailable',
+    description:'It may have expired or already been used. Go back to Rebur to request a new link.',
+    status:400,
+  });
+  return new Response('This link is invalid, expired, or already used.',{status:400,headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}});
+}
 function publicLoginResponse(account,token){
   const response=json({user:{id:account.id,email:account.email,username:account.username,name:account.display_name,firstName:account.first_name,lastName:account.last_name,postAudience:account.post_audience||'everyone',twoStepEnabled:account.two_step_enabled}});
   response.headers.append('set-cookie',cookie(token,30*24*60*60));
@@ -263,21 +312,44 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
     return json({enabled:account.two_step_enabled});
   }
   if(pathname==='/api/auth/terms/accept'&&request.method==='POST'){const user=await publicSession(request,{allowUnacceptedTerms:true});const data=await input(request);if(data.acceptTerms!==true)return json({error:'Accept the Terms of Service, Privacy Policy, and Community Guidelines to continue.'},400);await database()`update user_accounts set terms_accepted_at=now(),terms_version=${termsVersion},updated_at=now() where id=${user.id}`;return json({accepted:true,termsVersion});}
-  if(pathname==='/api/auth/session'&&request.method==='GET'){const user=await publicSession(request,{allowUnacceptedTerms:true});return json({user:{id:user.id,email:user.email,username:user.username,name:user.display_name,firstName:user.first_name,lastName:user.last_name,bio:user.bio||'',avatarId:user.avatar_id??null,avatarReview:user.avatar_review??null,privateAccount:!!user.private_account,allowCrawling:!!user.allow_crawling,allowReplies:user.allow_replies||'everyone',allowMentions:user.allow_mentions||'everyone',postAudience:user.post_audience||'everyone',twoStepEnabled:!!user.two_step_enabled,termsAccepted:!!user.terms_accepted_at&&user.terms_version===termsVersion}});}
+  if(pathname==='/api/auth/session'&&request.method==='GET'){
+    let user;
+    try{user=await publicSession(request,{allowUnacceptedTerms:true});}
+    catch(error){
+      if(error.status!==401||!readCookie(request,'rebur_waitlist_session'))throw error;
+      await betaMember(database(),request);
+      return json({user:null,waitlisted:true});
+    }
+    return json({user:{id:user.id,email:user.email,username:user.username,name:user.display_name,firstName:user.first_name,lastName:user.last_name,bio:user.bio||'',avatarId:user.avatar_id??null,avatarReview:user.avatar_review??null,privateAccount:!!user.private_account,allowCrawling:!!user.allow_crawling,allowReplies:user.allow_replies||'everyone',allowMentions:user.allow_mentions||'everyone',postAudience:user.post_audience||'everyone',twoStepEnabled:!!user.two_step_enabled,termsAccepted:!!user.terms_accepted_at&&user.terms_version===termsVersion}});
+  }
   if(pathname==='/api/auth/logout'&&request.method==='POST'){
     const token=cookies(request)[cookieName],waiting=readCookie(request,'rebur_waitlist_session');
     if(token&&token.length<=128)await database()`update public_sessions set revoked_at=now() where token_hash=${tokenHash(token)} and revoked_at is null`;
     if(waiting&&waiting.length<=128)await database()`delete from beta_waitlist_sessions where token_hash=${digest(waiting)}`;
     const response=new Response(null,{status:204,headers:{'cache-control':'no-store'}});response.headers.append('set-cookie',cookie('',0));response.headers.append('set-cookie',betaCookie('rebur_waitlist_session','',0));return response;
   }
-  const tokenRoute=pathname==='/api/auth/verify'?'verify_email':pathname==='/api/auth/reset'?'reset_password':null;
-  if(tokenRoute&&request.method==='GET'){
-    const token=url.searchParams.get('token')||'';if(!/^[A-Za-z0-9_-]{40,60}$/.test(token))return new Response('Invalid or expired link.',{status:400,headers:{'content-type':'text/plain; charset=utf-8'}});
-    const reset=tokenRoute==='reset_password';const fields=reset?'<label>New password <input type="password" name="password" minlength="12" maxlength="128" required autocomplete="new-password"></label>':'<p>Confirm your email and Rebur will sign you in automatically.</p>';const title=reset?'Reset your password':'Verify your email';
-    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title} · Rebur</title><style>body{font:16px system-ui;background:#f4f7f4;color:#18271f;min-height:100vh;display:grid;place-items:center;margin:0}main{max-width:430px;margin:24px;background:white;padding:32px;border-radius:14px;box-shadow:0 8px 40px #162a1b12}h1{font-size:25px}p{color:#637168}label{display:grid;gap:8px}input{padding:12px;border:1px solid #dce5de;border-radius:7px}button{margin-top:18px;background:#28764d;color:white;border:0;border-radius:7px;padding:12px 16px;font-weight:700;cursor:pointer}</style><main><img src="/logo.svg" width="36" alt=""><h1>${title}</h1><p>Rebur account security</p><form method="post" action="/api/auth/${reset?'reset':'verify'}"><input type="hidden" name="token" value="${escapeHtml(token)}">${fields}<button>Confirm</button></form></main></html>`,{status:200,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'strict-origin','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+  const action=pathname==='/api/auth/verify'?'verify':pathname==='/api/auth/reset'?'reset':null;
+  if(action&&request.method==='GET'){
+    const token=url.searchParams.get('token')||'';
+    if(!actionTokenPattern.test(token))return invalidActionLink(true);
+    return action==='verify'?accountActionPage({
+      title:'Verify your email',
+      description:'Confirm your email to reserve your username and continue to Rebur.',
+      action,token,buttonLabel:'Verify email',
+    }):accountActionPage({
+      title:'Reset your password',
+      description:'Choose a new password of at least 12 characters.',
+      action,token,buttonLabel:'Reset password',
+    });
   }
-  if((pathname==='/api/auth/verify'||pathname==='/api/auth/reset')&&request.method==='POST'){
-    const contentType=request.headers.get('content-type')||'';let data;if(contentType.includes('application/x-www-form-urlencoded'))data=Object.fromEntries(new URLSearchParams(await request.text()));else data=await input(request);const token=String(data.token||'');if(!/^[A-Za-z0-9_-]{40,60}$/.test(token))return json({error:'Invalid or expired link.'},400);const kind=pathname.endsWith('/verify')?'verify_email':'reset_password';const hash=tokenHash(token);let rows;
+  if(action&&request.method==='POST'){
+    const browser=(request.headers.get('content-type')||'').includes('application/x-www-form-urlencoded');
+    const data=browser?Object.fromEntries(new URLSearchParams(await request.text())):await input(request);
+    const token=String(data.token||'');
+    if(!actionTokenPattern.test(token))return browser?invalidActionLink(true):json({error:'Invalid or expired link.'},400);
+    const kind=action==='verify'?'verify_email':'reset_password';
+    const hash=tokenHash(token);
+    let rows;
     const verifySessionToken=randomBytes(32).toString('base64url');
     if(kind==='verify_email'){
       rows=await database()`
@@ -311,7 +383,7 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
       await rateLimit(request,'password-reset-confirm',10);
       const sql=database();
       const tokenExists=await sql`select 1 from email_action_tokens where token_hash=${hash} and purpose=${kind} and used_at is null and expires_at>now()`;
-      if(!tokenExists.length)return invalidActionLink();
+      if(!tokenExists.length)return invalidActionLink(browser);
       const digest=await hashPassword(password);
       rows=await sql`
         with eligible as (
@@ -343,7 +415,7 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
         select id from updated
       `;
     }
-    if(!rows.length)return invalidActionLink();
+    if(!rows.length)return invalidActionLink(browser);
     if(kind==='verify_email'){
       try{await qualifyReferral(database(),rows[0].id);}catch{console.error('Referral assessment is waiting to retry.');}
       if(rows[0].beta_access!=='approved'){
@@ -355,7 +427,11 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
       if(rows[0].signed_in){headers.append('set-cookie',cookie(verifySessionToken,30*24*60*60));headers.append('set-cookie',betaCookie('rebur_waitlist_session','',0));}
       return new Response(null,{status:303,headers});
     }
-    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Account updated · Rebur</title><main style="font:16px system-ui;max-width:440px;margin:15vh auto;padding:30px;background:#f5f7f5;border-radius:14px"><h1>Password updated</h1><p>Your password was changed. Sign in with the new password.</p><a href="/">Continue to Rebur</a></main></html>`,{status:200,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"}});
+    return accountActionPage({
+      title:'Password updated',
+      description:'Your password was changed. Sign in with the new password.',
+      buttonLabel:'Continue to Rebur',
+    });
   }
   if(pathname==='/api/auth/password/forgot'&&request.method==='POST'){const data=await input(request);const identifier=emailKey(data.identifier??data.email).replace(/^@/,'');await rateLimit(request,identifier.slice(0,254)||'password-reset',4);mailConfig();const rows=await database()`select id,email from user_accounts where (lower(email)=${identifier} or lower(username)=${identifier}) and email_verified_at is not null limit 1`;if(rows.length){await rateLimit(request,`password-reset:${rows[0].id}`,4,{accountWide:true});try{await issueEmailToken(rows[0],'reset_password');}catch{}}return json({message:'If an account matches, a reset link is on its way to its verified email.'},202);}
   return json({error:'Not found'},404);

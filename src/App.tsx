@@ -58,7 +58,8 @@ function SearchGreeting({name}:{name?:string}){
     return()=>{window.clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
   },[]);
   const greeting=hour>=5&&hour<12?'Good morning':hour>=12&&hour<18?'Good afternoon':'Good evening';
-  return <h1 className="search-greeting">{greeting}{name?.trim()?`, ${name.trim()}`:''}</h1>;
+  const displayName=name?.trim();
+  return <h1 className={displayName?'search-greeting search-greeting--named':'search-greeting'}>{greeting}{displayName?`, ${displayName}`:''}</h1>;
 }
 function Dialog({title,label,close,children,wide=false,account=false}:{title?:string;label?:string;close:()=>void;children:ReactNode;wide?:boolean;account?:boolean}) {
   const ref=useRef<HTMLDialogElement>(null);
@@ -350,6 +351,7 @@ function PublicApp({local}:{local:boolean}) {
   const [query,setQuery]=useState(route.page==='search'?route.value:'');
   const [feedSearchOpen,setFeedSearchOpen]=useState(false);
   const [modal,setModal]=useState<Modal>(null);
+  const [waitlistSession,setWaitlistSession]=useState(false);
   useEffect(()=>{
     if(local)return;
     const params=new URLSearchParams(window.location.search);
@@ -473,7 +475,7 @@ function PublicApp({local}:{local:boolean}) {
     void setTwoStep(true).catch(error=>setToast(error.message||'Could not update sign-in security.'));
   };
   useEffect(()=>{if(!isPublicServer())return;let cancelled=false;fetch('/api/posts?limit=100',{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(payload=>{if(!cancelled)setData(current=>mergePublicContent(current,payload));}).catch(()=>undefined);return()=>{cancelled=true;};},[]);
-  useEffect(()=>{if(local)return;let cancelled=false;fetch('/api/auth/session',{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(async payload=>{const user=payload?.user;if(cancelled||!user)return;setTwoStepEnabled(user.twoStepEnabled===true);setTermsAcceptanceRequired(user.termsAccepted!==true);setTermsConsentChecked(false);setData(current=>{const existing=current.people.find(person=>person.id===user.id);const account:Person=existing?{...existing,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:user.bio||'',avatarId:user.avatarId,avatarReview:user.avatarReview}:{id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:user.bio||'',avatarId:user.avatarId,avatarReview:user.avatarReview,color:'sage'};return {...current,people:existing?current.people.map(person=>person.id===account.id?account:person):[...current.people,account],current:account.id,settings:{...current.settings,[user.id]:{...current.settings?.[user.id],privateAccount:user.privateAccount,allowCrawling:user.allowCrawling,allowReplies:user.allowReplies,allowMentions:user.allowMentions,postAudience:user.postAudience}}};});try{const response=await fetch('/api/posts?limit=100',{credentials:'same-origin'});if(response.ok){const content=await response.json();if(!cancelled)setData(current=>mergePublicContent(current,content));}}catch{}}).catch(()=>undefined);return()=>{cancelled=true;};},[]);
+  useEffect(()=>{if(local)return;let cancelled=false;fetch('/api/auth/session',{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(async payload=>{if(cancelled||signingOut.current)return;const user=payload?.user;setWaitlistSession(payload?.waitlisted===true);if(!user)return;setTwoStepEnabled(user.twoStepEnabled===true);setTermsAcceptanceRequired(user.termsAccepted!==true);setTermsConsentChecked(false);setData(current=>{const existing=current.people.find(person=>person.id===user.id);const account:Person=existing?{...existing,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:user.bio||'',avatarId:user.avatarId,avatarReview:user.avatarReview}:{id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:user.bio||'',avatarId:user.avatarId,avatarReview:user.avatarReview,color:'sage'};return {...current,people:existing?current.people.map(person=>person.id===account.id?account:person):[...current.people,account],current:account.id,settings:{...current.settings,[user.id]:{...current.settings?.[user.id],privateAccount:user.privateAccount,allowCrawling:user.allowCrawling,allowReplies:user.allowReplies,allowMentions:user.allowMentions,postAudience:user.postAudience}}};});try{const response=await fetch('/api/posts?limit=100',{credentials:'same-origin'});if(response.ok){const content=await response.json();if(!cancelled)setData(current=>mergePublicContent(current,content));}}catch{}}).catch(()=>undefined);return()=>{cancelled=true;};},[]);
   useEffect(()=>{
     if(!data.current||!isPublicServer())return;
     const controller=new AbortController();
@@ -650,15 +652,12 @@ function PublicApp({local}:{local:boolean}) {
     setMenu(null);setNotificationsOpen(false);setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);
     resetReplyNav();setFeedSearchOpen(false);window.scrollTo(0,0);
   };
+  const backState=routerLocation.state as {reburCanGoBack?:boolean;settingsParent?:string}|null;
+  const canGoBack=!!backState?.reburCanGoBack&&window.history.state?.idx>0;
+  const settingsSection=route.page==='settings'&&!!route.value;
   const back=()=>{
-    const state=routerLocation.state as {reburCanGoBack?:boolean;settingsParent?:string}|null;
-    if(route.page==='settings'&&route.value){
-      const root=routeHref({page:'settings',value:''});
-      if(state?.settingsParent===root&&window.history.state?.idx>0)void navigate(-1);
-      else void navigate(root,{replace:true,state:{...state,settingsParent:undefined}});
-      return;
-    }
-    if(state?.reburCanGoBack&&window.history.state?.idx>0)void navigate(-1);
+    if(canGoBack)void navigate(-1);
+    else if(settingsSection)void navigate(routeHref({page:'settings',value:''}),{replace:true,state:{...backState,settingsParent:undefined}});
     else void navigate(routeHref({page:defaultTab(data),value:''}),{replace:true});
   };
   const openSettingsSection=(value:string)=>{
@@ -732,6 +731,7 @@ function PublicApp({local}:{local:boolean}) {
   const setHomepage=(value:string)=>{if(!me||(value!=='home'&&value!=='for-you'))return;setData(d=>({...d,preferences:{...d.preferences,[me.id]:value}}));};
   const finishSignIn=async(account:Person,twoStep?:boolean,postAudience?:PostAudience)=>{
     if(guestSearchHref(latestData.current,routerLocation))await preserveGuestSearch();
+    setWaitlistSession(false);
     setTwoStepEnabled(!!twoStep);
     setData(current=>({
       ...current,
@@ -761,7 +761,7 @@ function PublicApp({local}:{local:boolean}) {
       setTimeout(()=>URL.revokeObjectURL(url),1000);setToast(local?'Your local test data export is ready.':'Your account export is ready.');
     }catch(error){setToast(error instanceof Error?error.message:'Could not export your data.');}
   };
-  const needAccount=()=>{if(me)return true;setModal({kind:'account'});return false;};
+  const needAccount=()=>{if(me)return true;setModal({kind:'account',id:waitlistSession?'waitlist':undefined});return false;};
   const mentionsAllowed=(text:string)=>{
     const mentioned=new Set(mentionsInText(data,text));
     const disallowed=data.people.find(candidate=>mentioned.has(candidate.id)&&!canMentionUser(data,me?.id||'',candidate.id));
@@ -907,6 +907,8 @@ function PublicApp({local}:{local:boolean}) {
         if(!response.ok)throw new Error('Sign-out failed.');
       }
       setData(current=>local?{...current,current:null}:emptyData());
+      setWaitlistSession(false);
+      setModal(null);
       setTwoStepEnabled(false);
       setTermsAcceptanceRequired(false);
       setMenu(null);
@@ -1364,19 +1366,19 @@ function PublicApp({local}:{local:boolean}) {
     {browsePage&&<><header className="header"><a className="wordmark" href={routeHref({page:defaultTab(data),value:''})} aria-label="Rebur home" onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(defaultTab(data));}}}><img className="brand-logo" src="/logo.svg" alt="" width={32} height={32}/><span className="brand-name">Rebur</span><span className="beta-badge brand-beta">Beta</span></a>{route.page!=='home'&&route.page!=='for-you'&&route.page!=='following'&&route.page!=='settings'&&<div className="header-search">{searchBox()}</div>}<div className="header-actions" ref={menuRef}>
       {(route.page==='for-you'||route.page==='following')&&<button className={`icon-button ${feedSearchOpen?'selected':''}`} aria-label={feedSearchOpen?'Close search':'Search'} aria-expanded={feedSearchOpen} aria-controls="feed-search" onClick={()=>setFeedSearchOpen(open=>!open)}>{feedSearchOpen?<X size={20}/>:<Search size={20} strokeWidth={1.6}/>}</button>}
       {me&&<div className="menu-anchor"><button className="icon-button header-create-button" aria-label="Create post" title="Create post" onClick={startPost}><Plus size={19}/></button></div>}
-      <div className="menu-anchor">{me?<button className="account-button" aria-label="Account menu" aria-expanded={menu==='account'} onClick={()=>{setMenu(menu==='account'?null:'account');setNotificationsOpen(false);}}><Avatar person={me} size="small"/><ChevronDown size={13}/></button>:<button className="button join-button" onClick={()=>setModal({kind:'account',id:'signup'})}>Join waitlist<ArrowRight size={15}/></button>}{menu==='account'&&me&&<div className="dropdown account-panel"><div className="account-info"><PersonName person={me}/></div><button onClick={()=>go('profile',me.username)}><UserRound size={17}/>Your profile</button><section className="account-notifications" aria-label="Notifications"><button className="account-notifications-trigger" aria-expanded={notificationsOpen} onClick={()=>setNotificationsOpen(open=>!open)}><span><Bell size={17}/>Notifications{unread>0&&<strong className="unread-notice-count">{unread} new</strong>}</span><ChevronDown size={15}/></button>{notificationsOpen&&<div className="account-notification-panel"><div className="panel-title"><strong>Notifications</strong>{unread>0&&<button className="link" onClick={()=>void markNotificationsRead()}>Mark all read</button>}</div>{notices.length?notices.slice().reverse().map(n=><div className="notice-item" key={n.id}><button className={`notice ${n.read?'':'unread'}`} onClick={()=>{void markNotificationsRead([n.id]);if(n.post.startsWith('profile:')){const target=person(n.post.slice(8));if(target)go('profile',target.username);}else go('post',n.post);}}><Avatar person={person(n.actor)} size="small"/><span className="notice-content"><PersonName person={person(n.actor)}/><span>{n.text}</span><small>{relative(n.created)}</small></span></button>{n.kind==='followRequest'&&me&&hasFollowRequest(n.actor,me.id)&&<div className="notice-request-actions"><button className="button primary small-button" onClick={()=>resolveRequest(n.actor,true)}>Approve</button><button className="button secondary small-button" onClick={()=>resolveRequest(n.actor,false)}>Decline</button></div>}</div>):<div className="panel-empty"><Bell size={25}/><strong>No notifications yet</strong><p>Updates about replies and followed accounts will appear here.</p></div>}</div>}</section><button onClick={()=>{setMenu(null);go('settings');}}><Settings size={17}/>Settings</button>{!local&&<button onClick={()=>{setMenu(null);setModal({kind:'account',id:'waitlist'});}}><Users size={17}/>Beta invitations</button>}<div className="menu-divider"/><button onClick={()=>{setMenu(null);setModal({kind:'account'});}}><Users size={17}/>Switch account</button><button onClick={()=>void signOut()}><LogOut size={17}/>Sign out</button></div>}</div>
+      <div className="menu-anchor">{me?<button className="account-button" aria-label="Account menu" aria-expanded={menu==='account'} onClick={()=>{setMenu(menu==='account'?null:'account');setNotificationsOpen(false);}}><Avatar person={me} size="small"/><ChevronDown size={13}/></button>:<button className="button join-button" onClick={()=>setModal({kind:'account',id:waitlistSession?'waitlist':'signup'})}>{waitlistSession?'Your waitlist':'Join waitlist'}<ArrowRight size={15}/></button>}{menu==='account'&&me&&<div className="dropdown account-panel"><div className="account-info"><PersonName person={me}/></div><button onClick={()=>go('profile',me.username)}><UserRound size={17}/>Your profile</button><section className="account-notifications" aria-label="Notifications"><button className="account-notifications-trigger" aria-expanded={notificationsOpen} onClick={()=>setNotificationsOpen(open=>!open)}><span><Bell size={17}/>Notifications{unread>0&&<strong className="unread-notice-count">{unread} new</strong>}</span><ChevronDown size={15}/></button>{notificationsOpen&&<div className="account-notification-panel"><div className="panel-title"><strong>Notifications</strong>{unread>0&&<button className="link" onClick={()=>void markNotificationsRead()}>Mark all read</button>}</div>{notices.length?notices.slice().reverse().map(n=><div className="notice-item" key={n.id}><button className={`notice ${n.read?'':'unread'}`} onClick={()=>{void markNotificationsRead([n.id]);if(n.post.startsWith('profile:')){const target=person(n.post.slice(8));if(target)go('profile',target.username);}else go('post',n.post);}}><Avatar person={person(n.actor)} size="small"/><span className="notice-content"><PersonName person={person(n.actor)}/><span>{n.text}</span><small>{relative(n.created)}</small></span></button>{n.kind==='followRequest'&&me&&hasFollowRequest(n.actor,me.id)&&<div className="notice-request-actions"><button className="button primary small-button" onClick={()=>resolveRequest(n.actor,true)}>Approve</button><button className="button secondary small-button" onClick={()=>resolveRequest(n.actor,false)}>Decline</button></div>}</div>):<div className="panel-empty"><Bell size={25}/><strong>No notifications yet</strong><p>Updates about replies and followed accounts will appear here.</p></div>}</div>}</section><button onClick={()=>{setMenu(null);go('settings');}}><Settings size={17}/>Settings</button>{!local&&<button onClick={()=>{setMenu(null);setModal({kind:'account',id:'waitlist'});}}><Users size={17}/>Beta invitations</button>}<div className="menu-divider"/><button onClick={()=>{setMenu(null);setModal({kind:'account'});}}><Users size={17}/>Switch account</button><button onClick={()=>void signOut()}><LogOut size={17}/>Sign out</button></div>}</div>
     </div>{(route.page==='for-you'||route.page==='following')&&feedSearchOpen&&<div id="feed-search" className="feed-search-form" onKeyDown={e=>{if(e.key==='Escape'){setFeedSearchOpen(false);document.querySelector<HTMLButtonElement>('[aria-controls="feed-search"]')?.focus();}}}>{searchBox(false,true)}</div>}</header>
     {me&&<nav className="primary-tabs" aria-label="Main navigation"><div className="primary-tabs-inner"><button className={route.page==='for-you'||route.page==='following'?'active':''} aria-current={route.page==='for-you'||route.page==='following'?'page':undefined} onClick={()=>go(preferences.followingFeed?'following':'for-you')}>For You</button><button className={route.page==='home'||route.page==='search'?'active':''} aria-current={route.page==='home'||route.page==='search'?'page':undefined} onClick={()=>go('home')}>Search</button></div></nav>}</>}
     {!browsePage&&<PageBar
       title={pageTitle} onBack={back}
-      backLabel={route.page==='settings'&&route.value?'Back to Settings':'Go back'}
+      backLabel={settingsSection&&(!canGoBack||backState?.settingsParent)?'Back to Settings':'Go back'}
       actions={route.page==='post'?
         <button type="button" onClick={surprise} aria-label="Surprise me" title="Surprise me"><Shuffle size={18}/><span className="page-action-label">Surprise me</span></button>
         :undefined}
     />}
     {storageError&&route.page!=='settings'&&<div className="storage-warning" role="alert">{storageError}</div>}
     {robots&&<meta name="robots" content={robots}/>}
-    {!me&&browsePage&&!local&&<BetaNotice/>}
+    {!me&&!waitlistSession&&browsePage&&!local&&<BetaNotice/>}
     <main id="main-content" className={route.page==='settings'?'settings-main':''}>
       {route.page==='home'&&<section className="home-content"><div className="home-search"><SearchGreeting name={me?.name}/>{searchBox(true)}<div className="search-actions"><button className="button primary" onClick={()=>search()} disabled={!query.trim()}>Search<ArrowRight size={17}/></button><button className="button secondary" onClick={surprise}><Shuffle size={17}/>Surprise me</button></div></div></section>}
       {(route.page==='for-you'||route.page==='following')&&<div className="content-shell results-layout feed-layout"><section className="results-main"><div className="feed-view-controls" role="group" aria-label="Feed view"><button aria-pressed={route.page==='for-you'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:false}));go('for-you');}}>Recommended</button><button aria-pressed={route.page==='following'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:true}));go('following');}}>Following</button></div>{rankedPosts.length?(route.page==='following'?followingPosts.map(feedCard):renderRanked(rankedPosts,'feed')):!discovery.loading&&!discovery.error&&empty(route.page==='following'?'Your Following feed starts with a follow':'No posts yet',route.page==='following'?'Follow people from their profiles to see their latest posts here.':'New posts will show up here.')}{discoveryControls}</section></div>}
@@ -1437,7 +1439,7 @@ function PublicApp({local}:{local:boolean}) {
       <ProfileConnections key={profile.id+connectionList} data={data} profile={profile} list={connectionList} onOpen={username=>{setConnectionList(null);go('profile',username);}} onFollow={follow}/>
     </Dialog>}
     {analyticsOpenId&&<Dialog title="Post analytics" close={()=>setAnalyticsOpenId(null)}><AnalyticsPage data={data} id={analyticsOpenId} local={local} onBack={()=>setAnalyticsOpenId(null)} onBoost={id=>{setAnalyticsOpenId(null);startBoost(id);}} onToggle={id=>setData(d=>toggleBoost(d,id))}/></Dialog>}
-    {browsePage&&<footer className="footer"><span>© {new Date().getFullYear()} Rebur Beta</span><nav aria-label="Footer"><button onClick={()=>go('settings','support')}>Contact support</button><button onClick={()=>setModal({kind:'about'})}>About</button><button onClick={()=>setModal({kind:'terms'})}>Terms</button><button onClick={()=>setModal({kind:'privacy'})}>Privacy</button><button onClick={()=>setModal({kind:'guidelines'})}>Guidelines</button></nav></footer>}
+    {browsePage&&<footer className="footer"><span>© {new Date().getFullYear()} Rebur Beta</span><nav aria-label="Footer"><button onClick={()=>go('settings','support')}>Contact support</button><button onClick={()=>setModal({kind:'terms'})}>Terms</button><button onClick={()=>setModal({kind:'privacy'})}>Privacy</button><button onClick={()=>setModal({kind:'guidelines'})}>Guidelines</button></nav></footer>}
     {actionErrors.length>0&&<div className="action-errors" aria-label="Unsaved actions">{actionErrors.filter(error=>route.page!=='post'||error.target!==post?.id).map(error=><div key={error.id} className="action-error" role="alert"><span>{error.message}</span>{error.retry&&<button type="button" className="text-action" onClick={()=>{setActionErrors(items=>items.filter(item=>item.id!==error.id));error.retry?.();}}>Try again</button>}<button type="button" className="icon-button" aria-label="Dismiss error" onClick={()=>setActionErrors(items=>items.filter(item=>item.id!==error.id))}><X size={16}/></button></div>)}</div>}
     {toast&&<div className="toast" role="status"><Check size={16}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={15}/></button></div>}
     {composing&&<Dialog close={()=>setComposing(false)}>{composer}</Dialog>}
@@ -1447,7 +1449,7 @@ function PublicApp({local}:{local:boolean}) {
         await setTwoStep(false,password);
         setModal(current=>current?.kind==='disableTwoStep'?null:current);
       }}/>}
-      {modal.kind==='account'&&<AccountForm data={data} initialMode={modal.id==='signup'?'signup':modal.id==='waitlist'?'waitlist':'login'} onWaitlisted={()=>{setData(d=>({...d,current:null}));setTwoStepEnabled(false);}} onGuest={()=>{if(!local&&new URLSearchParams(routerLocation.search).has('waitlist')){const params=new URLSearchParams(routerLocation.search);params.delete('waitlist');navigate({pathname:routerLocation.pathname,search:params.toString()},{replace:true});}setModal(null);setComposeAfterAccount(false);}} onCreate={finishSignIn} onSelect={id=>{setData(d=>({...d,current:id}));setModal(null);if(composeAfterAccount){setComposing(true);setComposeAfterAccount(false);}setToast('Signed in to Rebur.');}}/>}
+      {modal.kind==='account'&&<AccountForm data={data} initialMode={modal.id==='signup'?'signup':modal.id==='waitlist'?'waitlist':'login'} onWaitlisted={()=>{setWaitlistSession(true);setData(d=>({...d,current:null}));setTwoStepEnabled(false);}} onWaitlistSessionChange={setWaitlistSession} onWaitlistSignOut={signOut} onGuest={()=>{if(!local&&new URLSearchParams(routerLocation.search).has('waitlist')){const params=new URLSearchParams(routerLocation.search);params.delete('waitlist');navigate({pathname:routerLocation.pathname,search:params.toString()},{replace:true});}setModal(null);setComposeAfterAccount(false);}} onCreate={finishSignIn} onSelect={id=>{setData(d=>({...d,current:id}));setModal(null);if(composeAfterAccount){setComposing(true);setComposeAfterAccount(false);}setToast('Signed in to Rebur.');}}/>}
       {modal.kind==='editProfile'&&me&&<ProfileForm me={me} onSave={saveProfile}/>}
       {editPost&&<EditPostForm key={editPost.id} post={editPost} author={me} dataSaver={preferences.dataSaver}
         onSave={edit=>saveEditedPost(editPost,edit)}/>}
@@ -1512,11 +1514,11 @@ function DisableTwoStepForm({local,onCancel,onConfirm}:{local:boolean;onCancel:(
   </>;
 }
 
-type AccountFormProps={data:Data;onCreate:(p:Person,twoStepEnabled?:boolean,postAudience?:PostAudience)=>void|Promise<void>;onSelect:(id:string)=>void;initialMode?:'signup'|'login'|'waitlist';onWaitlisted:()=>void;onGuest:()=>void};
+type AccountFormProps={data:Data;onCreate:(p:Person,twoStepEnabled?:boolean,postAudience?:PostAudience)=>void|Promise<void>;onSelect:(id:string)=>void;initialMode?:'signup'|'login'|'waitlist';onWaitlisted:()=>void;onWaitlistSessionChange:(active:boolean)=>void;onWaitlistSignOut:()=>Promise<void>;onGuest:()=>void};
 function AccountForm(props:AccountFormProps) {
   return isLocalMode()?<LocalAccountForm data={props.data} onCreate={props.onCreate} onSelect={props.onSelect}/>:<ServerAccountForm {...props}/>;
 }
-function ServerAccountForm({data,onCreate,initialMode='login',onGuest,onWaitlisted}:AccountFormProps) {
+function ServerAccountForm({data,onCreate,initialMode='login',onGuest,onWaitlisted,onWaitlistSessionChange,onWaitlistSignOut}:AccountFormProps) {
   const [mode,setMode]=useState<'signup'|'login'>(initialMode==='signup'?'signup':'login');
   const [waitlist,setWaitlist]=useState<{verified:boolean;username?:string}|null>(initialMode==='waitlist'?{verified:true}:null);
   const [firstName,setFirstName]=useState('');
@@ -1571,7 +1573,7 @@ function ServerAccountForm({data,onCreate,initialMode='login',onGuest,onWaitlist
   };
   if(waitlist)return <WaitlistStatus
     signedIn={!!data.current} verified={waitlist.verified} username={waitlist.username} email={email}
-    onGuest={onGuest} onResend={()=>void resend()} busy={busy} error={error} message={message}
+    onGuest={onGuest} onWaitlistSessionChange={onWaitlistSessionChange} onSignOut={()=>void onWaitlistSignOut()} onResend={()=>void resend()} busy={busy} error={error} message={message}
     onSignIn={()=>{setWaitlist(null);setMode('login');setPassword('');setMessage('');setError('');}}
   />;
 

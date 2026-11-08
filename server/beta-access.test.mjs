@@ -44,8 +44,31 @@ test('beta signup reserves identity without account access; only admins can rele
   assert.equal((await call('signup',{...registration,email:'different@example.test'})).status,409,'the reserved username cannot be claimed twice');
   assert.equal((await admin('/'+account.id+'/approve',{reason:'Invite tester.'})).status,409,'unverified registrations cannot be released');
   const verification=mails[0].text.match(/token=([A-Za-z0-9_-]{43})/)[1];
-  const confirmed=await call('verify',{token:verification});assert.equal(confirmed.status,303);assert.equal(confirmed.headers.get('location'),'https://rebur.test/?waitlist=1');assert.match(confirmed.headers.get('set-cookie'),/rebur_waitlist_session=/);
+  const verifyUrl=new URL('/api/auth/verify',env.PUBLIC_APP_ORIGIN);
+  const landingUrl=new URL(verifyUrl);
+  landingUrl.searchParams.set('token',verification);
+  const landing=await handlePublicAuth(new Request(landingUrl),landingUrl);
+  assert.equal(landing.status,200);
+  assert.equal(landing.headers.get('cache-control'),'no-store');
+  assert.equal(landing.headers.get('referrer-policy'),'strict-origin');
+  assert.match(await landing.text(),/<link rel="stylesheet" href="\/account-action\.css">/);
+  assert.equal((await sql`select email_verified_at from user_accounts where id=${account.id}`)[0].email_verified_at,null);
+  const confirm=()=>handlePublicAuth(new Request(verifyUrl,{
+    method:'POST',headers:{origin:verifyUrl.origin,'sec-fetch-site':'same-origin'},
+    body:new URLSearchParams({token:verification}),
+  }),verifyUrl);
+  const confirmed=await confirm();
+  assert.equal(confirmed.status,303);
+  assert.equal(confirmed.headers.get('location'),'https://rebur.test/?waitlist=1');
+  const waitlistCookie=confirmed.headers.getSetCookie().find(value=>value.startsWith('rebur_waitlist_session='));
+  assert.match(waitlistCookie,/HttpOnly; SameSite=Lax; Max-Age=2592000; Secure/);
+  const waitingCookie=waitlistCookie.split(';')[0];
+  assert.deepEqual(await (await call('session',undefined,waitingCookie)).json(),{user:null,waitlisted:true});
+  await assert.rejects(publicSession(new Request(env.PUBLIC_APP_ORIGIN,{headers:{cookie:waitingCookie}})),error=>error.status===401);
   assert.equal((await sql`select count(*)::int n from public_sessions where account_id=${account.id}`)[0].n,0);
+  const usedLink=await confirm();
+  assert.equal(usedLink.status,400);
+  assert.match(await usedLink.text(),/<h1>This link is unavailable<\/h1>/);
   const credentials={identifier:'new_member',password:registration.password};
   const waiting=await call('login',credentials);assert.equal(waiting.status,202);assert.equal((await waiting.json()).waitlisted,true);assert.match(waiting.headers.get('set-cookie'),/rebur_waitlist_session=/);
   assert.equal((await call('login',{...credentials,password:'incorrect'})).status,401);
@@ -61,6 +84,7 @@ test('beta signup reserves identity without account access; only admins can rele
   assert.deepEqual((await guestList.json()).posts.map(post=>post.id),[guestPost]);
   const before=mails.length;
   assert.equal((await admin('/'+account.id+'/approve',{reason:'Invited for beta testing.'})).status,200);
+  assert.deepEqual(await (await call('session',undefined,waitingCookie)).json(),{user:null,waitlisted:true});
   assert.equal(mails.length,before+1);assert.match(mails.at(-1).subject,/beta access/);
   assert.equal((await admin('/'+account.id+'/approve',{reason:'Duplicate click.'})).status,200);assert.equal(mails.length,before+1,'repeat approval cannot send duplicate invitations');
   const approved=await call('login',credentials);assert.equal(approved.status,200);const signedInCookie=approved.headers.get('set-cookie').split(';')[0];
