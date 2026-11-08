@@ -1,13 +1,16 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {appFetch,isPublicServer} from './app-mode';
+import type {PostAudience} from './settings';
 
 type PageState={key:string;ids:string[];nextCursor:string|null;loading:boolean;error:string};
 
-export function useDiscovery({page,query,viewer,authorId,onContent}:{page:string;query:string;authorId?:string;viewer:string|null;onContent:(payload:unknown)=>void}) {
-  const enabled=isPublicServer()&&(page==='for-you'||page==='following'||page==='search'&&!query.startsWith('@')||page==='profile'&&!!authorId||page==='saved'&&!!viewer);
-  const key=JSON.stringify([page,page==='search'?query:'',viewer,authorId]);
+export function useDiscovery({page,query,viewer,authorId,audience,onContent,readRevision}:{page:string;query:string;authorId?:string;audience?:PostAudience;viewer:string|null;onContent:(payload:unknown)=>void;readRevision?:()=>number}) {
+  const library=page==='saved'||page==='liked';
+  const enabled=isPublicServer()&&(page==='for-you'||page==='following'||page==='search'&&!query.startsWith('@')||page==='profile'&&!!authorId||library&&!!viewer);
+  const key=JSON.stringify([page,page==='search'?query:'',viewer,authorId,audience]);
   const [state,setState]=useState<PageState>({key:'',ids:[],nextCursor:null,loading:false,error:''});
   const onContentRef=useRef(onContent);onContentRef.current=onContent;
+  const revisionRef=useRef(readRevision);revisionRef.current=readRevision;
   const requestRef=useRef<{key:string;controller:AbortController;loading:boolean}|null>(null);
 
   const request=useCallback(async(cursor:string|null)=>{
@@ -21,20 +24,23 @@ export function useDiscovery({page,query,viewer,authorId,onContent}:{page:string
       const params=new URLSearchParams({limit:page==='search'?'30':'100'});
       if(page==='search')params.set('q',query);
       if(page==='following')params.set('feed','following');
-      if(page==='saved')params.set('saved','1');
+      if(library)params.set(page,'1');
       if(page==='profile'&&authorId)params.set('author',authorId);
+      if(page==='profile'&&audience)params.set('audience',audience);
       if(cursor)params.set('cursor',cursor);
+      const revision=revisionRef.current?.();
       const response=await appFetch(`/api/posts?${params}`,{credentials:'same-origin',signal:active.controller.signal});
       const payload=await response.json();
       if(!response.ok)throw new Error(payload.error||'Could not load posts.');
       if(requestRef.current!==active||active.controller.signal.aborted)return;
+      if(revision!==revisionRef.current?.()){active.loading=false;void request(cursor);return;}
       onContentRef.current(payload);
       setState(current=>({key,ids:[...new Set([...(cursor&&current.key===key?current.ids:[]),...(payload.posts||[]).map((post:{id:string})=>post.id)])],nextCursor:payload.nextCursor||null,loading:false,error:''}));
     }catch(error){
       if(active.controller.signal.aborted||requestRef.current!==active)return;
       setState(current=>({...current,key,loading:false,error:error instanceof Error?error.message:'Could not load posts.'}));
     }finally{active.loading=false;}
-  },[enabled,key,page,query,authorId]);
+  },[enabled,key,page,query,authorId,audience,library]);
 
   useEffect(()=>{
     if(!enabled){requestRef.current?.controller.abort();requestRef.current=null;return;}

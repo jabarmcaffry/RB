@@ -11,7 +11,7 @@ test('post and nested-reply reposts publish, retain attribution, moderate commen
   for(const name of (await readdir(directory)).filter(name=>name.endsWith('.sql')).sort())await db.exec(await readFile(new URL(name,directory),'utf8'));
   const sql=async(strings,...values)=>(await db.query(strings.reduce((query,part,index)=>query+(index?'$'+index:'')+part,''),values)).rows;
   const viewer=randomUUID(),author=randomUUID(),helper=randomUUID(),parent=randomUUID(),root=randomUUID(),reply=randomUUID();
-  for(const [id,name] of [[viewer,'reader'],[author,'author'],[helper,'helper']])await sql`insert into user_accounts(id,username,display_name,email,email_verified_at,status) values (${id},${name},${name},${name+'@example.test'},now(),'active')`;
+  for(const [id,name] of [[viewer,'reader'],[author,'author'],[helper,'helper']])await sql`insert into user_accounts(beta_access,id,username,display_name,email,email_verified_at,status) values ('approved',${id},${name},${name},${name+'@example.test'},now(),'active')`;
   await sql`insert into public_posts(id,account_id,body,publication_state,published_at) values (${parent},${author},'A useful question','published',now())`;
   await sql`insert into public_replies(id,post_id,account_id,body,publication_state,published_at) values (${root},${parent},${author},'First reply','published',now())`;
   await sql`insert into public_replies(id,post_id,parent_id,account_id,body,publication_state,published_at) values (${reply},${parent},${root},${helper},'Orchid drainage advice','published',now())`;

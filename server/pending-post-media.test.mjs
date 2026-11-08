@@ -42,7 +42,7 @@ test('cleared images can publish while queued, videos and flagged or unchecked c
   await sql`insert into admin_role_grants(subject,role,granted_by) values ('reviewer','admin','test')`;
   await sql`insert into admin_sessions(token_hash,subject,expires_at) values (${createHash('sha256').update(token).digest()},'reviewer',now()+interval '1 hour')`;
   const author=randomUUID();
-  await sql`insert into user_accounts(id,username,email,email_verified_at) values (${author},'author','author@rebur.test',now())`;
+  await sql`insert into user_accounts(beta_access,id,username,email,email_verified_at) values ('approved',${author},'author','author@rebur.test',now())`;
 
   const objects=new Map(),moderationCalls=[];
   const approved={provider:'openai',model:'test',flagged:false,scores:{},categories:{}};

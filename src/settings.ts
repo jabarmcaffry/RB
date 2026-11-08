@@ -1,10 +1,11 @@
 import type {Data} from './model';
+export type PostAudience='everyone'|'followers'|'private';
 export type UserSettings={
   theme:'system'|'light'|'dark';readingSize:'normal'|'large';
   reducedMotion:boolean;personalizeInterests:boolean;followingFeed:boolean;notifyReplies:boolean;
   notifyFollowedPosts:boolean;notifyLikes:boolean;notifyMentions:boolean;notifyReposts:boolean;notifyFollows:boolean;notifyEmail:boolean;notifyPush:boolean;loginAlerts:boolean;
   dataSaver:boolean;autoplayVideos:boolean;mutedWords:string;allowCrawling:boolean;
-  postAudience:'everyone'|'followers';allowReplies:'everyone'|'following'|'mentioned';allowMentions:'everyone'|'following'|'none';privateAccount:boolean;
+  postAudience:PostAudience;allowReplies:'everyone'|'following'|'mentioned';allowMentions:'everyone'|'following'|'none';privateAccount:boolean;
 };
 export const defaultSettings:UserSettings={
   theme:'system',readingSize:'normal',reducedMotion:false,
@@ -17,7 +18,14 @@ export const getSettings=(data:Data,user=data.current):UserSettings=>{
   const stored=data.settings?.[settingsKey(data,user)]||{};
   return Object.fromEntries(Object.entries({...defaultSettings,...stored}).filter(([key])=>Object.hasOwn(defaultSettings,key))) as UserSettings;
 };
-export const indexingDirective=(data:Data,owner?:string,post?:Data['posts'][number])=>post?.searchOnly?'noindex, nofollow, noimageindex':owner&&(!getSettings(data,owner).allowCrawling||getSettings(data,owner).privateAccount||post?.audience==='followers')?'noindex, follow':undefined;
+export const indexingDirective=(data:Data,owner?:string,post?:Data['posts'][number])=>post?.searchOnly||post?.audience==='private'?'noindex, nofollow, noimageindex':owner&&(!getSettings(data,owner).allowCrawling||getSettings(data,owner).privateAccount||post?.audience==='followers')?'noindex, follow':undefined;
+export function canViewPostAudience(data:Data,post:Data['posts'][number],viewer=data.current){
+  if(post.author===viewer)return true;
+  if(post.audience==='private')return false;
+  if(post.audience!=='followers'&&!getSettings(data,post.author).privateAccount)return true;
+  return !!viewer&&(data.follows[viewer]||[]).includes(post.author)&&
+    (post.audience!=='followers'||(data.follows[post.author]||[]).includes(viewer));
+}
 function compileMutedWords(mutedWords:string):RegExp[]{
   return mutedWords.split(/\r?\n/u).map(word=>word.trim().normalize('NFKC').toLowerCase()).filter(Boolean)
     .map(word=>new RegExp(`(^|[^\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/gu,'\\$&')}([^\\p{L}\\p{N}]|$)`,'u'));
@@ -38,8 +46,7 @@ export function filterMutedContent(data:Data,mutedWords:string):Data{
     let current:Data['posts'][number]|undefined=post;
     while(current&&!visited.has(current.id)){
       if(matchesMutedWords(current.text,matchers)||(viewer&&((data.blocks[viewer]||[]).includes(current.author)||(data.blocks[current.author]||[]).includes(viewer))))return false;
-      const restricted=current.audience==='followers'||getSettings(data,current.author).privateAccount;
-      if(restricted&&current.author!==viewer&&!(viewer&&(data.follows[viewer]||[]).includes(current.author)))return false;
+      if(!canViewPostAudience(data,current,viewer))return false;
       visited.add(current.id);
       if(current.quotedReply){
         const reply=current.quotedReplyData||data.replies.find(reply=>reply.id===current!.quotedReply);
@@ -66,6 +73,7 @@ export function canMentionUser(data:Data,actor:string,recipient:string):boolean{
   return setting==='everyone'||(setting==='following'&&(data.follows[recipient]||[]).includes(actor));
 }
 export function canReplyToPost(data:Data,post:Data['posts'][number],actor:string):boolean{
+  if(post.audience==='private')return actor===post.author;
   const setting=getSettings(data,post.author).allowReplies;
   if(setting==='everyone'||actor===post.author)return true;
   if(setting==='following')return (data.follows[post.author]||[]).includes(actor);
@@ -92,7 +100,7 @@ export function validSettings(value:unknown):boolean{
     if(key==='theme')return ['system','light','dark'].includes(value as string);
     if(key==='readingSize')return ['normal','large'].includes(value as string);
     if(key==='language')return ['en','es','fr'].includes(value as string);
-    if(key==='postAudience')return ['everyone','followers'].includes(value as string);
+    if(key==='postAudience')return ['everyone','followers','private'].includes(value as string);
     if(key==='allowReplies')return ['everyone','following','mentioned'].includes(value as string);
     if(key==='allowMentions')return ['everyone','following','none'].includes(value as string);
     if(key==='allowMessages'||key==='allowTags')return ['everyone','following','none'].includes(value as string);

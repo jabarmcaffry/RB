@@ -25,16 +25,26 @@ export function replyFeedback(data:Data,id:string,user:string,direction:'like'|'
   return {...data,likes:{...data.likes,[id]:[...likes]},dislikes:{...data.dislikes,[id]:[...dislikes]}};
 }
 
-type SavedContribution={kind:'post';post:Post}|{kind:'reply';post:Post;reply:Reply};
-export function savedContributions(data:Data,user:string):SavedContribution[]{
+type LibraryContribution={kind:'post';post:Post}|{kind:'reply';post:Post;reply:Reply};
+function libraryContributions(data:Data,user:string,ids:string[]):LibraryContribution[]{
   const blocked=new Set(data.blocks[user]||[]),posts=new Map(data.posts.filter(post=>!blocked.has(post.author)).map(post=>[post.id,post]));
   const replies=new Map(data.replies.filter(reply=>!blocked.has(reply.author)).map(reply=>[reply.id,reply]));
-  return [...new Set(data.saves[user]||[])].reverse().flatMap<SavedContribution>(id=>{
+  return [...new Set(ids)].flatMap<LibraryContribution>(id=>{
     const post=posts.get(id);
     if(post)return [{kind:'post' as const,post}];
     const reply=replies.get(id),parent=reply&&posts.get(reply.post);
     return reply&&parent?[{kind:'reply' as const,post:parent,reply}]:[];
   });
+}
+
+export function savedContributions(data:Data,user:string){
+  return libraryContributions(data,user,[...new Set(data.saves[user]||[])].reverse());
+}
+
+export function likedContributions(data:Data,user:string){
+  const ids=Object.keys(data.likes).filter(id=>data.likes[id].includes(user));
+  const created=(item:LibraryContribution)=>item.kind==='reply'?item.reply.created:item.post.created;
+  return libraryContributions(data,user,ids).sort((a,b)=>created(b)-created(a));
 }
 
 export function conversationAncestors(replies:Reply[],replyId:string):Reply[]{

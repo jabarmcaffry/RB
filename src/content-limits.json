@@ -1,4 +1,5 @@
 {
-  "publicPostCharacters": 2000,
-  "localPostCharacters": 2000
+  "publicPostCharacters": 2048,
+  "localPostCharacters": 2048,
+  "profileBioCharacters": 256
 }

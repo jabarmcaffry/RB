@@ -1,4 +1,5 @@
-import {useCallback,useEffect,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
+import {supportActionsFor,type AppActionStore} from './support-actions';
 import {ArrowLeft,ArrowRight,Plus,RefreshCw,Send} from 'lucide-react';
 import {appFetch,isLocalMode} from './app-mode';
 import {supportCategories,type SupportTicket,type RemovalNotice} from './support-model';
@@ -26,29 +27,49 @@ function Thread({ticket,admin=false,busy,onReply,onClose}:{ticket:SupportTicket;
   </section>;
 }
 
-export function ContactSupport({accountId,localTickets,onLocalTicket}:{accountId:string|null;localTickets:SupportTicket[];onLocalTicket:(ticket:SupportTicket)=>void}){
+export function ContactSupport({accountId,localTickets,onLocalTicket,actionStore,onActionError}:{accountId:string|null;localTickets:SupportTicket[];onLocalTicket:(ticket:SupportTicket)=>void;actionStore:AppActionStore;onActionError:(error:Error,retry?:()=>void)=>void}){
   const local=isLocalMode(),owner=accountId||'local-guest';
   const [removalNotice,setRemovalNotice]=useState<RemovalNotice>({...emptyNotice});
-  const [remote,setRemote]=useState<SupportTicket[]>([]),[selected,setSelected]=useState<string|null>(null),[composing,setComposing]=useState(false);
-  const [subject,setSubject]=useState(''),[category,setCategory]=useState('help'),[message,setMessage]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(!local);
+  const supportActions=supportActionsFor(actionStore,owner),setRemote=supportActions.update;
+  const remote=localTickets.filter(ticket=>ticket.localOwner===owner);
+  const aliases=useRef(new Map<string,string>());
+
+  const [selected,setSelected]=useState<string|null>(null),[composing,setComposing]=useState(false);
+  const ticketId=(id:string)=>aliases.current.get(id)||id;
+  const ticketKey=(id:string)=>[...aliases.current].find(([,value])=>value===id)?.[0]||id;
+  const failure=(reason:Error,retry:()=>void)=>onActionError(reason,retry);
+  const [subject,setSubject]=useState(''),[category,setCategory]=useState('help'),[message,setMessage]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy]=useState(false),[loading,setLoading]=useState(!local);
   const rows=local?localTickets.filter(ticket=>ticket.localOwner===owner):remote;
   const chosen=rows.find(ticket=>ticket.id===selected);
-  const load=useCallback(async(signal?:AbortSignal)=>{if(local)return;setLoading(true);try{const result=await request('/api/support',{signal});if(!signal?.aborted){setRemote(result.tickets||[]);setError('');}}catch(reason){if(!signal?.aborted)setError(reason instanceof Error?reason.message:'Could not load support requests.');}finally{if(!signal?.aborted)setLoading(false);}},[local,accountId]);
+  const load=useCallback(async(signal?:AbortSignal)=>{if(local)return;setLoading(true);const revision=supportActions.getRevision();try{const result=await request('/api/support',{signal});if(!signal?.aborted&&supportActions.getRevision()===revision){setRemote(result.tickets||[]);setError('');}}catch(reason){if(!signal?.aborted)setError(reason instanceof Error?reason.message:'Could not load support requests.');}finally{if(!signal?.aborted)setLoading(false);}},[local,accountId]);
   useEffect(()=>{const controller=new AbortController();void load(controller.signal);return()=>controller.abort();},[load]);
   const send=async(event:FormEvent)=>{
-    event.preventDefault();if(busy)return;setBusy(true);setError('');setNotice('');
-    try{
-      if(local){const now=new Date().toISOString(),ticket:SupportTicket={id:crypto.randomUUID(),localOwner:owner,subject:subject.trim(),category,...(category==='intimate_image'?{removalNotice,responseDueAt:new Date(Date.now()+48*60*60*1000).toISOString()}:{}),status:'open',createdAt:now,updatedAt:now,messages:[{id:crypto.randomUUID(),sender:'user',body:message.trim(),createdAt:now}]};onLocalTicket(ticket);setSelected(ticket.id);setNotice('Test request saved in this browser. It was not sent to Rebur.');}
-      else{const result=await request('/api/support',{method:'POST',body:JSON.stringify({subject,category,message,...(category==='intimate_image'?{removalNotice}:{})})});setRemote(result.tickets);setSelected(result.ticketId);setNotice('Your request was sent to Rebur. Replies will appear here.');}
-      setComposing(false);setSubject('');setMessage('');setRemovalNotice({...emptyNotice});
-    }catch(reason){setError(reason instanceof Error?reason.message:'Could not send your request.');}finally{setBusy(false);}
+    event.preventDefault();if(busy)return;setError('');setNotice('');
+    const now=new Date().toISOString(),ticket:SupportTicket={id:crypto.randomUUID(),localOwner:owner,subject:subject.trim(),category,...(category==='intimate_image'?{removalNotice,responseDueAt:new Date(Date.now()+48*60*60*1000).toISOString()}:{}),status:'open',createdAt:now,updatedAt:now,messages:[{id:crypto.randomUUID(),sender:'user',body:message.trim(),createdAt:now}]};
+    const payload={id:ticket.id,messageId:ticket.messages[0].id,subject:ticket.subject,category,message:message.trim(),...(category==='intimate_image'?{removalNotice}:{})};
+    if(local){onLocalTicket(ticket);setNotice('Test request saved in this browser. It was not sent to Rebur.');}
+    else{
+      const attempt=()=>{
+
+        void supportActions.run({key:accountId?'support:'+ticket.id:'support:guest',apply:current=>[ticket,...current.filter(item=>item.id!==ticket.id)],send:async signal=>{const result=await request('/api/support',{method:'POST',body:JSON.stringify(payload),signal});if(!result.tickets?.some((item:SupportTicket)=>item.id===result.ticketId))throw new Error('Could not confirm your request.');return result;},
+          commit:(current,result)=>{aliases.current.set(ticket.id,result.ticketId);const saved=(result.tickets as SupportTicket[]).find(item=>item.id===result.ticketId);return [saved!,...current.filter(item=>item.id!==ticket.id&&item.id!==result.ticketId)];},
+          success:result=>setSelected(current=>current===ticket.id?result.ticketId:current),failure:error=>failure(error,attempt)});
+      };attempt();
+    }
+    setSelected(ticket.id);setComposing(false);setSubject('');setMessage('');setRemovalNotice({...emptyNotice});
   };
   const reply=async(body:string)=>{
-    if(!chosen)return;setBusy(true);setError('');
-    try{
-      if(local){const now=new Date().toISOString();onLocalTicket({...chosen,status:'open',updatedAt:now,messages:[...chosen.messages,{id:crypto.randomUUID(),sender:'user',body,createdAt:now}]});}
-      else{const result=await request('/api/support/'+chosen.id,{method:'POST',body:JSON.stringify({message:body})});setRemote(result.tickets);}
-    }catch(reason){setError(reason instanceof Error?reason.message:'Could not send your message.');throw reason;}finally{setBusy(false);}
+    if(!chosen)return;setError('');
+    const now=new Date().toISOString(),id=crypto.randomUUID(),target=chosen.id;
+    const add=(ticket:SupportTicket):SupportTicket=>({...ticket,status:'open',updatedAt:now,messages:[...ticket.messages,{id,sender:'user',body,createdAt:now}]});
+    if(local){onLocalTicket(add(chosen));return;}
+    const attempt=()=>{
+
+      void supportActions.run({key:'support:'+ticketKey(target),after:accountId?[]:['support:guest'],apply:current=>current.map(ticket=>ticket.id===ticketId(target)?add(ticket):ticket),
+        send:signal=>request('/api/support/'+ticketId(target),{method:'POST',body:JSON.stringify({message:body,messageId:id}),signal}),
+        commit:(current,result)=>{const updated=(result.tickets as SupportTicket[]).find(ticket=>ticket.id===ticketId(target));return current.map(ticket=>ticket.id===ticketId(target)&&updated?updated:ticket);},
+        failure:error=>failure(error,attempt)});
+    };attempt();
   };
   return <div className="support-contact">
     <p className="settings-section-intro">Contact Rebur about your account, privacy, safety, or a question about our Terms. Send a request and read replies here in the app.</p>

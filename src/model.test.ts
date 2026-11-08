@@ -1,6 +1,6 @@
 import test from 'node:test';
 import { buildSearchIndex, chooseSurpriseCandidate, searchPreviewGroups, searchPreviewTarget, surpriseCandidates } from './search';
-import { routeHref, readRoute } from './navigation';
+import { routeHref, readRoute, guestSearchHref } from './navigation';
 import assert from 'node:assert/strict';
 import { normalizeDraft, postGroups, previewGroups, blocksSummary, attachmentsOf, migrateReposts, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, searchPosts, seed, STORAGE_KEY, toggle, requestFollow, resolveFollowRequest, toggleFollow } from './model';
 import {updateSettings,filterMutedContent,removeProfile} from './settings';
@@ -229,7 +229,12 @@ test('every default tab uses root while explicit tab URLs remain available',()=>
   const at=(pathname:string,search='')=>readRoute(d,{pathname,search,hash:''});
   assert.equal(routeHref(d,{page:'home',value:''}),'/');
   assert.equal(at('/').page,'home');
+  const guestSearch=guestSearchHref(d,{pathname:'/',search:'?waitlist=1',hash:''});
+  assert.equal(guestSearch,'/search');
   d.current='local';
+  assert.equal(at('/').page,'for-you');
+  assert.equal(at(guestSearch!).page,'home');
+  assert.equal(guestSearchHref(d,{pathname:'/',search:'',hash:''}),null);
   const paths={home:'/search','for-you':'/for-you'};
   for(const selected of ['home','for-you'] as const){
     d.preferences={local:selected};

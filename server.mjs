@@ -1,7 +1,9 @@
+import {handlePublicBeta} from './server/beta-invitations.mjs';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import handler from 'serve-handler';
@@ -61,6 +63,8 @@ const sendError = (response, error, request) => {
   response.writeHead(status, { 'content-type':'application/json; charset=utf-8', 'cache-control':'no-store', 'x-content-type-options':'nosniff',...(status===429&&Number.isFinite(error.retryAfter)?{'retry-after':String(error.retryAfter)}:{}) });
   response.end(JSON.stringify({ error: status >= 500 ? 'Service is temporarily unavailable' : error.message, code: error?.code || 'internal_error' }));
 };
+// Post JSON contains both the complete text and the ordered text and media blocks.
+const maxPostRequestBytes=48*1024;
 function requestBody(request,maxBytes=256_000){
   if(Number(request.headers['content-length']||0)>maxBytes)throw Object.assign(new Error('Request body too large'),{status:413,code:'payload_too_large'});
   let size=0;return Readable.toWeb(request).pipeThrough(new TransformStream({transform(chunk,controller){size+=chunk.byteLength;if(size>maxBytes)throw Object.assign(new Error('Request body too large'),{status:413,code:'payload_too_large'});controller.enqueue(chunk);}}));
@@ -80,6 +84,7 @@ const server = createServer(async (request, response) => {
       if (pausedUpload) result=pausedUpload;
       else if (requestUrl.pathname === '/api/health' && request.method === 'GET') result = Response.json({ ok:true });
       else if (isPublic&&requestUrl.pathname==='/api/email/inbound') result=await handleInboundEmail(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,1_000_000),duplex:'half'}));
+      else if(isPublic&&requestUrl.pathname.startsWith('/api/beta/')) result=await handlePublicBeta(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname.startsWith('/api/auth/')) result=await handlePublicAuth(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/account/state') result=await handlePublicState(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,1_000_000),duplex:'half'}));
       else if (isPublic&&requestUrl.pathname.startsWith('/api/account/')) result=await handlePublicAccount(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
@@ -90,8 +95,8 @@ const server = createServer(async (request, response) => {
       else if (isPublic&&['/api/profiles','/api/profile','/api/social'].includes(requestUrl.pathname)||isPublic&&/^\/api\/(profiles|follows|follow-requests|blocks)\//.test(requestUrl.pathname)) result=await handlePublicSocial(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/posts'&&request.method==='GET') result=await listPublicPosts(new Request(requestUrl,{headers:request.headers}));
       else if (isPublic&&requestUrl.pathname.match(/^\/api\/posts\/[0-9a-f-]+\/analytics$/i)&&request.method==='GET') result=await getPublicPostAnalytics(new Request(requestUrl,{headers:request.headers}),requestUrl.pathname.split('/')[3]);
-      else if (isPublic&&requestUrl.pathname==='/api/posts'&&request.method==='POST') result=await createPublicPost(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}));
-      else if (isPublic&&(requestUrl.pathname.match(/^\/api\/posts\/([0-9a-f-]+)$/i))&&['PATCH','DELETE'].includes(request.method)) { const id=requestUrl.pathname.match(/^\/api\/posts\/([0-9a-f-]+)$/i)[1]; result=request.method==='PATCH'?await updatePublicPost(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,16_384),duplex:'half'}),id):await deletePublicPost(new Request(requestUrl,{method:request.method,headers:request.headers}),id); }
+      else if (isPublic&&requestUrl.pathname==='/api/posts'&&request.method==='POST') result=await createPublicPost(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,maxPostRequestBytes),duplex:'half'}));
+      else if (isPublic&&(requestUrl.pathname.match(/^\/api\/posts\/([0-9a-f-]+)$/i))&&['PATCH','DELETE'].includes(request.method)) { const id=requestUrl.pathname.match(/^\/api\/posts\/([0-9a-f-]+)$/i)[1]; result=request.method==='PATCH'?await updatePublicPost(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,maxPostRequestBytes),duplex:'half'}),id):await deletePublicPost(new Request(requestUrl,{method:request.method,headers:request.headers}),id); }
       else if (isPublic&&requestUrl.pathname==='/api/media/uploads'&&request.method==='POST') result=await startPublicUpload(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,8192),duplex:'half'}));
       else if (isPublic&&/^\/api\/profile-photos\/[0-9a-f-]+$/i.test(requestUrl.pathname)&&request.method==='GET') result=await readProfilePhoto(new Request(requestUrl,{headers:request.headers}),requestUrl.pathname.split('/')[3]);
       else if (isPublic&&(requestUrl.pathname.match(/^\/api\/media\/uploads\/([0-9a-f-]+)\/resume$/i))&&request.method==='POST') result=await resumePublicUpload(new Request(requestUrl,{method:request.method,headers:request.headers}),requestUrl.pathname.split('/')[4]);
@@ -108,8 +113,10 @@ const server = createServer(async (request, response) => {
       response.statusCode = result.status;
       for (const [name,value] of result.headers) if(name.toLowerCase()!=='set-cookie')response.setHeader(name,value);
       if(typeof result.headers.getSetCookie==='function'&&result.headers.getSetCookie().length)response.setHeader('set-cookie',result.headers.getSetCookie());
-      response.end(Buffer.from(await result.arrayBuffer()));
-    } catch (error) { sendError(response,error,request); }
+      if(result.body&&request.method==='GET'&&/^\/api\/media\/[0-9a-f-]+(?:\/thumbnail)?$/i.test(requestUrl.pathname)&&(result.status===200||result.status===206)){
+        await pipeline(Readable.fromWeb(result.body),response);
+      }else response.end(Buffer.from(await result.arrayBuffer()));
+    } catch (error) { if(!response.destroyed){if(response.headersSent)response.destroy(error);else sendError(response,error,request);} }
     return;
   }
   if (!isAdmin && (requestUrl.pathname === '/admin'||requestUrl.pathname.startsWith('/admin/'))) {

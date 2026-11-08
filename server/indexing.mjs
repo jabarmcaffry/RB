@@ -14,7 +14,7 @@ export async function postIndexingDirective(pathname,sql){
       where p.id=${match[1]} and p.publication_state='published' and not p.search_only
         and not coalesce(qp.search_only,false) and not coalesce(qrp.search_only,false)
         and not profile.private_account and profile.allow_crawling and p.audience='everyone'
-        and a.status in ('active','warned') and a.email_verified_at is not null`;
+        and a.status in ('active','warned') and a.beta_access='approved' and a.email_verified_at is not null`;
     return post?null:'noindex, nofollow, noimageindex';
   }catch{return 'noindex, nofollow, noimageindex';}
 }

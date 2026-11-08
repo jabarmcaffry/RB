@@ -40,12 +40,15 @@ export async function handlePublicSupport(request,url,dependencies={}){
   if(request.method!=='POST')return json({error:'Not found'},404);
   await limit(request,actor.accountId||'support-guest',id?30:8);
   const data=await input(request),body=text(data.message,4000,'Message');
+  const messageId=String(data.messageId||randomUUID());if(!uuid.test(messageId))throw invalid('Invalid message ID.');
   if(id){
     if(!uuid.test(id))throw invalid('Request not found.',404);
+    const prior=await sql`select m.body,m.sender,m.ticket_id,((t.account_id=${actor.accountId}::uuid and ${actor.accountId}::uuid is not null) or (t.account_id is null and t.guest_key_hash=${actor.guestHash} and ${actor.guestHash}::bytea is not null)) owned from support_messages m join support_tickets t on t.id=m.ticket_id where m.id=${messageId}`;
+    if(prior.length){if(!prior[0].owned||prior[0].ticket_id!==id||prior[0].sender!=='user'||prior[0].body!==body)throw invalid('This message could not be confirmed.',409);return json({tickets:await tickets(sql,actor.accountId,actor.guestHash)});}
     const rows=await sql`with target as (
       update support_tickets set status='open',updated_at=now() where id=${id} and
         ((account_id=${actor.accountId}::uuid and ${actor.accountId}::uuid is not null) or (account_id is null and guest_key_hash=${actor.guestHash} and ${actor.guestHash}::bytea is not null)) returning id
-    ), message as (insert into support_messages(ticket_id,sender,body) select id,'user',${body} from target returning ticket_id), logged as (
+    ), message as (insert into support_messages(id,ticket_id,sender,body) select ${messageId},id,'user',${body} from target on conflict(id) do nothing returning ticket_id), logged as (
       insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason)
       select ${actor.accountId},'support_follow_up','support_ticket',ticket_id::text,${randomUUID()},'In-app follow-up' from message returning id
     ) select target.id from target cross join logged`;
@@ -61,10 +64,12 @@ export async function handlePublicSupport(request,url,dependencies={}){
     removalNotice={location:text(notice.location,2000,'Content location'),contact:text(notice.contact,254,'Contact information'),signature:text(notice.signature,200,'Electronic signature'),goodFaith:true,authorized:true};
   }
   const token=actor.accountId?null:actor.token||randomBytes(32).toString('base64url'),guestHash=token?hash(token):null;
-  const ticketId=randomUUID();
+  const ticketId=String(data.id||randomUUID());if(!uuid.test(ticketId))throw invalid('Invalid request ID.');
+  const previous=await sql`select t.id,t.subject,t.category,t.removal_notice,((t.account_id=${actor.accountId}::uuid and ${actor.accountId}::uuid is not null) or (t.account_id is null and t.guest_key_hash=${actor.guestHash} and ${actor.guestHash}::bytea is not null)) owned,exists(select 1 from support_messages m where m.ticket_id=t.id and m.id=${messageId} and m.body=${body} and m.sender='user') same_message from support_tickets t where t.id=${ticketId}`;
+  if(previous.length){const row=previous[0];if(!row.owned||!row.same_message||row.subject!==subject||row.category!==category||!!row.removal_notice!==!!removalNotice||Object.entries(removalNotice||{}).some(([key,value])=>row.removal_notice?.[key]!==value))throw invalid('This request could not be confirmed.',409);return json({ticketId,tickets:await tickets(sql,actor.accountId,actor.guestHash)});}
   await sql`with ticket as (
     insert into support_tickets(id,account_id,guest_key_hash,subject,category,removal_notice,response_due_at) values (${ticketId},${actor.accountId},${guestHash},${subject},${category},${removalNotice?JSON.stringify(removalNotice):null}::jsonb,case when ${!!removalNotice} then now()+interval '48 hours' else null end) returning id
-  ), message as (insert into support_messages(ticket_id,sender,body) select id,'user',${body} from ticket returning ticket_id), logged as (
+  ), message as (insert into support_messages(id,ticket_id,sender,body) select ${messageId},id,'user',${body} from ticket returning ticket_id), logged as (
     insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value)
     select ${actor.accountId},'support_request_created','support_ticket',ticket_id::text,${randomUUID()},'In-app support request',jsonb_build_object('category',${category}::text) from message returning id
   ) select ticket.id from ticket cross join logged`;

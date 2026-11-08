@@ -53,7 +53,11 @@ h1,h2,h3{font-weight:600}
 .topic-suggestions button:hover{background:none;color:#000;text-decoration:underline;text-underline-offset:4px}
 .topic-suggestions button svg{display:none}
 
-.discussion-controls{display:flex;align-items:center;gap:8px}
+.discussion-controls{position:relative;display:flex;align-items:center;gap:8px}
+.discussion-controls:has(> .follow-result) > .more-menu{position:absolute;right:0;bottom:100%}
+.discussion-controls > .more-menu > summary{width:36px;height:32px}
+.discussion-controls:has(> .follow-result) > .more-menu > summary{height:24px}
+.discussion-controls > .more-menu > .dropdown{top:calc(100% + 4px)}
 .icon-button,.action-pill,.topic-label,.ai-label,.search-submit{border-radius:4px}
 .dropdown,.aside-card,.composer,.reply-composer,dialog{border-radius:6px;box-shadow:none;border-color:#ccc}
 dialog::backdrop{background:#0005;backdrop-filter:none}

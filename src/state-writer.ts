@@ -2,7 +2,7 @@ type Timer=ReturnType<typeof setTimeout>;
 type Clock={set:(fn:()=>void,delay:number)=>Timer;clear:(timer:Timer)=>void};
 
 // Coalesce browser activity and serialize writes so an older save cannot win.
-export function createStateWriter(write:(payload:string,signal:AbortSignal)=>Promise<Response>,report:(error:string)=>void,clock:Clock={set:setTimeout,clear:clearTimeout}){
+export function createStateWriter(write:(payload:string,signal:AbortSignal)=>Promise<Response>,report:(error:string)=>void,clock:Clock={set:(fn,delay)=>setTimeout(fn,delay),clear:timer=>clearTimeout(timer)}){
   let pending:string|undefined,saved:string|undefined,timer:Timer|undefined,running=false,disposed=false,retry=0;
   const controller=new AbortController();
   const schedule=(delay:number)=>{if(!disposed&&timer===undefined)timer=clock.set(()=>{timer=undefined;void flush();},delay);};

@@ -5,6 +5,7 @@ import {readFile,readdir} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {neonConfig} from '@neondatabase/serverless';
 import {handlePublicAuth} from './public-auth.mjs';
+import {handlePublicSocial} from './public-social.mjs';
 
 test('username and email share password checks and account limits, and codes still go to the verified email',async t=>{
   const db=await PGlite.create();t.after(()=>db.close());
@@ -15,7 +16,7 @@ test('username and email share password checks and account limits, and codes sti
   Object.assign(process.env,vars);t.after(()=>{neonConfig.fetchFunction=originalFetch;for(const [key,value] of Object.entries(before)){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
   neonConfig.fetchFunction=async(_url,{body})=>{const {query,params}=JSON.parse(body),{rows,fields}=await db.query(query,params,{rowMode:'array',serializers:{16:String,17:String},parsers:{17:String,1009:String,1184:String}});return Response.json({fields,rows:rows.map(row=>row.map(value=>value===null?null:String(value)))});};
   const id=randomUUID(),password='private test password',salt=Buffer.alloc(16),derived=scryptSync(password,salt,64,{N:65536,r:8,p:1,maxmem:128*1024*1024});
-  await db.query("insert into user_accounts(id,username,email,password_hash,email_verified_at,terms_accepted_at,terms_version) values ($1,'tester','private@rebur.test',$2,now(),now(),'2026-11-06')",[id,`scrypt$65536$8$1$${salt.toString('hex')}$${derived.toString('hex')}`]);
+  await db.query("insert into user_accounts(beta_access,id,username,email,password_hash,email_verified_at,terms_accepted_at,terms_version) values ('approved',$1,'tester','private@rebur.test',$2,now(),now(),'2026-11-06')",[id,`scrypt$65536$8$1$${salt.toString('hex')}$${derived.toString('hex')}`]);
   const sent=[];t.mock.method(globalThis,'fetch',async(_url,{body})=>{sent.push(JSON.parse(body));return Response.json({id:'test-email'});});
   const call=(path,data)=>{const url=new URL('/api/auth/'+path,'https://rebur.test');return handlePublicAuth(new Request(url,{method:'POST',headers:{origin:url.origin,'content-type':'application/json'},body:JSON.stringify(data)}),url);};
   for(const identifier of [' Tester ','@TESTER','PRIVATE@REBUR.TEST']){
@@ -30,4 +31,31 @@ test('username and email share password checks and account limits, and codes sti
   await db.query('delete from auth_rate_limits');
   for(let i=0;i<10;i++)assert.equal((await call('login',{identifier:i%2?'tester':'private@rebur.test',password:'wrong'})).status,401);
   await assert.rejects(call('login',{identifier:'@tester',password:'wrong'}),error=>error.status===429,'switching username and email cannot bypass the account-wide password limit');
+
+  await t.test('a signed-in profile rename persists and the new username works at sign-in',async()=>{
+    await db.query('delete from auth_rate_limits');
+    await db.query('update user_accounts set two_step_enabled=false where id=$1',[id]);
+    const beforeRename=await call('login',{identifier:'tester',password});
+    const cookie=beforeRename.headers.get('set-cookie').split(';')[0];
+    const profileUrl=new URL('/api/profile','https://rebur.test');
+    const saved=await handlePublicSocial(new Request(profileUrl,{
+      method:'PATCH',headers:{origin:profileUrl.origin,cookie,'content-type':'application/json'},
+      body:JSON.stringify({firstName:'Mary Jane',lastName:'De León',username:'New_Tester'}),
+    }),profileUrl);
+    assert.equal(saved.status,200);
+    assert.equal((await saved.json()).profile.username,'new_tester');
+    const sessionUrl=new URL('/api/auth/session','https://rebur.test');
+    const session=await handlePublicAuth(new Request(sessionUrl,{headers:{cookie}}),sessionUrl);
+    assert.equal((await session.json()).user.username,'new_tester');
+    for(const identifier of ['@NEW_TESTER','private@rebur.test']){
+      const login=await call('login',{identifier,password});
+      assert.equal(login.status,200);
+      const {user}=await login.json();
+      assert.equal(user.id,id);
+      assert.equal(user.name,'Mary Jane De León');
+      assert.equal(user.firstName,'Mary Jane');
+      assert.equal(user.lastName,'De León');
+    }
+    assert.equal((await call('login',{identifier:'tester',password})).status,401);
+  });
 });

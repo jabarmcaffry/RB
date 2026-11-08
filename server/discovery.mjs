@@ -10,14 +10,17 @@ export function discoveryOptions(url) {
   const terms=[...new Set(query.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[])].slice(0,32);
   const following=params.get('feed')==='following';
   const saved=params.get('saved')==='1';
+  const liked=params.get('liked')==='1';
   const postId=params.get('post')||null;
   if(postId&&!uuid.test(postId))throw invalid('Invalid post.');
   const authorId=params.get("author")||null;
   if(authorId&&!uuid.test(authorId))throw invalid("Invalid author.");
+  const audience=params.get('audience');
+  if(audience!==null&&(!authorId||!['everyone','followers','private'].includes(audience)))throw invalid('Invalid profile audience.');
   const requested=Number(params.get('limit')||50);
   if(!Number.isSafeInteger(requested)||requested<1)throw invalid('Invalid page size.');
   const limit=Math.min(100,requested);
-  const scope=createHash('sha256').update(JSON.stringify([query,following,postId,authorId,saved])).digest('hex').slice(0,16);
+  const scope=createHash('sha256').update(JSON.stringify([query,following,postId,authorId,saved,liked,audience])).digest('hex').slice(0,16);
   let cursor=null;
   if(params.has('cursor')){
     try{
@@ -26,7 +29,7 @@ export function discoveryOptions(url) {
       if(cursor.scope!==scope||!uuid.test(cursor.id)||typeof cursor.at!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(cursor.at)||!Number.isFinite(Date.parse(cursor.at))||!Number.isFinite(cursor.rank)||cursor.rank<0)throw 0;
     }catch{throw invalid('This page link is invalid. Start the search again.');}
   }
-  return {query,tsquery:terms.length?terms.join(' | '):null,following,saved,postId,authorId,limit,scope,cursor};
+  return {query,tsquery:terms.length?terms.join(' | '):null,following,saved,liked,postId,authorId,audience,limit,scope,cursor};
 }
 
 export function discoveryPage(rows,options) {

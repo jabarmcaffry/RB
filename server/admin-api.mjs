@@ -1,3 +1,5 @@
+import {handleAdminBetaInvitations} from './beta-invitations.mjs';
+import {handleBetaAccess} from './beta-access.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { adminSession } from './admin-auth.mjs';
 import { database } from './db.mjs';
@@ -62,6 +64,8 @@ async function preserveRestrictedMedia(sql,caseId){
 
 export async function handleAdminApi(request, url, dependencies={}) {
   const path = url.pathname;
+  if(path.startsWith('/api/admin/beta-codes')||path.startsWith('/api/admin/beta-referrals'))return handleAdminBetaInvitations(request,url,dependencies.betaInvitations||{});
+  if(path==='/api/admin/beta-waitlist'||path.startsWith('/api/admin/beta-waitlist/'))return handleBetaAccess(request,url,dependencies.betaAccess||{});
   if(path==='/api/admin/support'||path.startsWith('/api/admin/support/'))return handleAdminSupport(request,url,dependencies);
   if (path === '/api/admin/session' && request.method === 'GET') {
     const user = await adminSession(request);

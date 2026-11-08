@@ -11,11 +11,29 @@ async function vapidConfig(){
 }
 async function webPush(){const config=await vapidConfig();webpush.setVapidDetails(config.subject,config.publicKey,config.privateKey);return webpush;}
 export async function publicVapidKey(){return (await vapidConfig()).publicKey;}
-export async function deliverNotification(recipient,actor,targetKind,targetId,kind,text,setting){
+export async function deliverActivityNotification(...args){
+  try{await deliverNotification(...args);}catch{console.error('Activity notification delivery failed.');}
+}
+export async function deliverNotification(recipient,actor,targetKind,targetId,kind,text,setting,dependencies={}){
   if(recipient===actor)return;
-  const sql=database();
-  const settings=await sql`select state->'settings' settings from public_account_state where account_id=${recipient}`;
-  const preferences=settings[0]?.settings||{};
+  const sql=dependencies.sql||database();
+  const [allowed]=await sql`
+    select (select state->'settings' from public_account_state where account_id=${recipient}) settings
+    where not exists(
+      select 1 from public_posts p
+      where p.id=case
+        when ${targetKind}='post' then ${targetId}::uuid
+        when ${targetKind}='reply' then (select post_id from public_replies where id=${targetId}::uuid)
+      end
+      and p.account_id<>${recipient}
+      and (p.audience='private' or (p.audience='followers' and not exists(
+        select 1 from public_follows f
+        join public_follows mutual on mutual.requester_id=f.recipient_id and mutual.recipient_id=f.requester_id
+        where f.requester_id=${recipient} and f.recipient_id=p.account_id
+      )))
+    )`;
+  if(!allowed)return;
+  const preferences=allowed.settings||{};
   if(preferences[setting]!==false)await sql`insert into public_notifications(recipient_id,actor_id,target_kind,target_id,kind,body) values (${recipient},${actor},${targetKind},${targetId},${kind},${text})`;
   if(preferences.notifyEmail!==true&&preferences.notifyPush!==true)return;
   const [account,subscriptions]=await Promise.all([

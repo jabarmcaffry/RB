@@ -47,8 +47,8 @@ test('account security flows require reauthentication, separate codes, and inval
   const hash=scryptSync(password,salt,64,{N:65536,r:8,p:1,maxmem:128*1024*1024});
   const passwordHash=`scrypt$65536$8$1$${salt.toString('hex')}$${hash.toString('hex')}`;
   const token='test-session';
-  await db.query(`insert into user_accounts(id,username,email,password_hash,email_verified_at,terms_accepted_at,terms_version,two_step_enabled)
-    values ($1,'tester','tester@rebur.test',$2,now(),now(),'2026-11-06',true)`,[account,passwordHash]);
+  await db.query(`insert into user_accounts(beta_access,id,username,email,password_hash,email_verified_at,terms_accepted_at,terms_version,two_step_enabled)
+    values ('approved',$1,'tester','tester@rebur.test',$2,now(),now(),'2026-11-06',true)`,[account,passwordHash]);
   await db.query("insert into public_sessions(token_hash,account_id,expires_at) values ($1,$2,now()+interval '1 day')",[createHash('sha256').update(token).digest(),account]);
   await db.query("insert into login_email_challenges(id,account_id,audience,code_hash,expires_at,resend_after) values ('pending',$1,'public',$2,now()+interval '5 minutes',now())",[account,Buffer.alloc(32)]);
 
@@ -128,7 +128,7 @@ test('account security flows require reauthentication, separate codes, and inval
   assert.deepEqual((await adminSession(new Request(adminOrigin,{headers:{cookie:adminCookie}}))).roles,['admin']);
 
   const target=randomUUID(),targetToken='target-session';
-  await db.query("insert into user_accounts(id,username,email,email_verified_at,terms_accepted_at,terms_version) values ($1,'target','target@rebur.test',now(),now(),'2026-11-06')",[target]);
+  await db.query("insert into user_accounts(beta_access,id,username,email,email_verified_at,terms_accepted_at,terms_version) values ('approved',$1,'target','target@rebur.test',now(),now(),'2026-11-06')",[target]);
   await db.query("insert into public_sessions(token_hash,account_id,expires_at) values ($1,$2,now()+interval '1 day')",[createHash('sha256').update(targetToken).digest(),target]);
   const enforce=action=>{
     const url=new URL(`/api/admin/users/${target}/${action}`,adminOrigin);
@@ -187,9 +187,12 @@ test('account security flows require reauthentication, separate codes, and inval
   const firstLink=sent.at(-1).token;
   const confirm=await publicPost('verify',{token:firstLink});
   assert.equal(confirm.status,303);
-  assert.ok(confirm.headers.get('set-cookie')?.includes('HttpOnly'));
+  assert.equal(confirm.headers.get('location'),origin+'/?waitlist=1');
+  assert.doesNotMatch(confirm.headers.get('set-cookie')||'',/rebur_public_session=[^;]/,'email verification alone must not grant beta access');
   assert.equal((await publicPost('verify',{token:otherLink})).status,400);
-  const signupCookie=confirm.headers.get('set-cookie').split(';')[0];
+  await db.query("update user_accounts set beta_access='approved',beta_approved_at=now() where id=$1",[accountId]);
+  const approvedLogin=await publicPost('login',{email:signupEmail,password:'new tester password'});
+  const signupCookie=approvedLogin.headers.get('set-cookie').split(';')[0];
   const signupRequest=new Request(origin,{headers:{cookie:signupCookie}});
   assert.equal((await publicSession(signupRequest)).id,accountId);
   assert.equal((await publicPost('logout',{}, {cookie:signupCookie})).status,204);

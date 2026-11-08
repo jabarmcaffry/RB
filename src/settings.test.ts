@@ -37,15 +37,18 @@ test('muted words hide matching posts, their quoted reposts, and matching replie
  assert.equal(d.posts.length,3);assert.equal(d.replies.length,2);
  assert.equal(filterMutedContent(d,' \n '),d);
 });
-test('audience settings restrict posts and quoted reposts to followers',()=>{
+test('friends posts and legacy quotes require mutual follows',()=>{
  const d=fixture();
- d.posts=[{id:'followers',author:'maya',text:'Private to followers',topic:'',created:1,audience:'followers'},{id:'quote',author:'sam',text:'A quote',topic:'',created:2,quotedPost:'followers'},{id:'public',author:'eli',text:'Public',topic:'',created:3}];
+ d.posts=[{id:'followers',author:'maya',text:'Friends update',topic:'',created:1,audience:'followers'},{id:'quote',author:'sam',text:'A quote',topic:'',created:2,quotedPost:'followers'},{id:'public',author:'eli',text:'Public',topic:'',created:3}];
  d.follows.reader=['maya'];
+ assert.deepEqual(filterMutedContent(d,'').posts.map(post=>post.id),['public']);
+ d.follows.maya=['reader'];
  assert.deepEqual(filterMutedContent(d,'').posts.map(post=>post.id),['followers','quote','public']);
  assert.equal(indexingDirective(d,'maya',d.posts[0]),'noindex, follow');
  assert.deepEqual(filterMutedContent({...d,current:null},'').posts.map(post=>post.id),['public']);
  assert.deepEqual(filterMutedContent({...d,follows:{reader:[]}},'').posts.map(post=>post.id),['public']);
- const reposted=toggleRepost(updateSettings({...d,current:'reader'},{postAudience:'followers'}),d.posts[0].id,4,undefined,'repost');
+ assert.equal(toggleRepost(d,'followers',4,undefined,'repost'),d);
+ const reposted=toggleRepost(updateSettings(d,{postAudience:'followers'}),'public',4,undefined,'repost');
  assert.equal(reposted.posts.find(post=>post.id==='repost')?.audience,'followers');
 });
 test('private accounts restrict public post audiences and search indexing until switched off',()=>{

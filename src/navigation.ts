@@ -4,7 +4,22 @@ import {getSettings} from './settings';
 
 export type Route = { page: string; value: string; username?: string; replyId?:string };
 
-export const defaultTab = (data: Data) => {const tab=data.current?data.preferences?.[data.current]||'home':'home';return tab==='following'||tab==='for-you'&&getSettings(data).followingFeed?'following':tab;};
+export function homepagePreference(data: Data, account = data.current) {
+  return account ? data.preferences?.[account] || 'for-you' : 'home';
+}
+
+export function defaultTab(data: Data) {
+  const tab = homepagePreference(data);
+  return tab === 'following' || tab === 'for-you' && getSettings(data).followingFeed ? 'following' : tab;
+}
+
+// A guest Search entry needs a stable URL before its account-dependent root changes.
+export function guestSearchHref(data: Data, location: { pathname: string; search: string; hash: string }) {
+  if (data.current || location.pathname !== '/' || location.hash) return null;
+  const params = new URLSearchParams(location.search);
+  params.delete('waitlist');
+  return params.size ? '/search?' + params.toString() : '/search';
+}
 
 export function readRoute(data: Data, location: { pathname: string; search: string; hash: string }): Route {
   try {

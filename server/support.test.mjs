@@ -18,7 +18,7 @@ test('in-app support keeps account and guest conversations private and accepts a
   Object.assign(process.env,vars);t.after(()=>{neonConfig.fetchFunction=previousFetch;for(const [key,value] of Object.entries(before)){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
   neonConfig.fetchFunction=async(_url,{body})=>{const {query,params}=JSON.parse(body),{rows,fields}=await db.query(query,params,{rowMode:'array',serializers:{16:String,17:String,114:String,3802:String},parsers:{17:String,1009:String,1184:String,114:String,3802:String}});return Response.json({fields,rows:rows.map(row=>row.map(value=>value===null?null:String(value)))});};
   const alice=randomUUID(),bob=randomUUID();
-  for(const [id,name] of [[alice,'alice'],[bob,'bob']])await sql`insert into user_accounts(id,username,email,email_verified_at,terms_accepted_at,terms_version) values (${id},${name},${name+'@rebur.test'},now(),now(),'2026-11-06')`;
+  for(const [id,name] of [[alice,'alice'],[bob,'bob']])await sql`insert into user_accounts(beta_access,id,username,email,email_verified_at,terms_accepted_at,terms_version) values ('approved',${id},${name},${name+'@rebur.test'},now(),now(),'2026-11-06')`;
   for(const [subject,role] of [['support-admin','admin'],['moderator','moderator']]){
     await sql`insert into admin_principals(subject,email) values (${subject},${subject+'@rebur.test'})`;
     await sql`insert into admin_role_grants(subject,role,granted_by) values (${subject},${role},'test')`;
@@ -31,9 +31,13 @@ test('in-app support keeps account and guest conversations private and accepts a
   };
   const removedKeys=[];let removalFails=false;
   const adminCall=(actor,path='',body)=>{const url=new URL('/api/admin/support'+path,'https://admin.rebur.test');return handleAdminApi(new Request(url,{method:body?'POST':'GET',headers:{origin:url.origin,cookie:'rebur_admin_session='+actor,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),url,{removeMediaCopies:async(...keys)=>{if(removalFails)throw Error('Test storage outage');removedKeys.push(...keys.filter(Boolean));}});};
-  const content={subject:'Privacy request',category:'privacy',message:'Please help with a privacy request.'};
+  const content={id:randomUUID(),messageId:randomUUID(),subject:'Privacy request',category:'privacy',message:'Please help with a privacy request.'};
   const submitted=await publicCall(alice,'',content);assert.equal(submitted.status,201);
   const aliceId=(await submitted.json()).ticketId;
+  assert.equal((await publicCall(alice,'',content)).status,200,'a lost receipt can be retried without a second ticket');
+  await assert.rejects(publicCall(bob,'',content),error=>error.status===409);
+  await assert.rejects(publicCall(alice,'',{...content,message:'Changed message'}),error=>error.status===409);
+  assert.equal((await sql`select count(*)::int n from support_messages where ticket_id=${aliceId}`)[0].n,1);
   assert.equal((await (await publicCall(alice)).json()).tickets.length,1);
   assert.equal((await (await publicCall(bob)).json()).tickets.length,0);
   assert.equal((await (await publicCall(null)).json()).tickets.length,0);
@@ -49,7 +53,10 @@ test('in-app support keeps account and guest conversations private and accepts a
   assert.equal(answer.status,'waiting');assert.equal(answer.messages.at(-1).sender,'admin');
   assert.equal(answer.messages.at(-1).body,'We received your request.');
   assert.equal((await adminCall('support-admin','/'+aliceId,{status:'closed'})).status,200);
-  await publicCall(alice,'/'+aliceId,{message:'One follow-up question.'});
+  const followUp={messageId:randomUUID(),message:'One follow-up question.'};
+  await publicCall(alice,'/'+aliceId,followUp);await publicCall(alice,'/'+aliceId,followUp);
+  assert.equal((await sql`select count(*)::int n from support_messages where id=${followUp.messageId}`)[0].n,1);
+  await assert.rejects(publicCall(alice,'/'+aliceId,{...followUp,message:'Changed follow-up'}),error=>error.status===409);
   assert.equal((await (await publicCall(alice)).json()).tickets[0].status,'open');
 
   const guest=await publicCall(null,'',{subject:'Cannot sign in',category:'account',message:'I need account access help.'});

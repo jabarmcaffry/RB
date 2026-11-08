@@ -16,7 +16,7 @@ test('profile photos retain the approved image during review and follow visibili
 
   const owner=randomUUID(),visitor=randomUUID(),initial=randomUUID(),pending=randomUUID(),foreign=randomUUID();
   for(const [id,name] of [[owner,'owner'],[visitor,'visitor']])
-    await sql`insert into user_accounts(id,username,display_name,email,email_verified_at,status) values (${id},${name},${name},${name+'@example.test'},now(),'active')`;
+    await sql`insert into user_accounts(beta_access,id,username,display_name,email,email_verified_at,status) values ('approved',${id},${name},${name},${name+'@example.test'},now(),'active')`;
   for(const [id,account,state,key] of [[initial,owner,'published','initial.webp'],[pending,owner,'held',null],[foreign,visitor,'published','foreign.webp']])
     await sql`insert into media_assets(id,account_id,quarantine_key,content_type,byte_size,state,purpose,approved_key) values (${id},${account},${id},'image/webp',1000,${state},'profile_photo',${key})`;
 
@@ -63,4 +63,36 @@ test('profile photos retain the approved image during review and follow visibili
   profile=(await (await update({avatarId:null})).json()).profile;
   assert.equal(profile.avatarId,null);
   assert.equal((await read(pending,owner)).status,404);
+
+  await t.test('profile names and username save together and preserve existing profile settings',async()=>{
+    await assert.rejects(update({firstName:'New',username:'VISITOR'}),error=>error.status===409&&error.code==='username_unavailable');
+    await sql`insert into user_accounts(username,email,beta_access) values ('Reserved_Name','reserved@example.test','pending')`;
+    await assert.rejects(update({username:'reserved_name'}),error=>error.status===409&&error.code==='username_unavailable');
+    const [unchanged]=await sql`select display_name,username from user_accounts where id=${owner}`;
+    assert.deepEqual(unchanged,{display_name:'owner',username:'owner'});
+    await assert.rejects(update({username:'invalid handle'}),error=>error.status===400);
+    await assert.rejects(update({firstName:'  ',lastName:'Only'}),error=>error.status===400);
+    const renamed=(await (await update({firstName:'Mary Jane',lastName:'De León',username:'Mary_Jane'})).json()).profile;
+    assert.equal(renamed.username,'mary_jane');
+    assert.equal(renamed.name,'Mary Jane De León');
+    assert.equal(renamed.firstName,'Mary Jane');
+    assert.equal(renamed.lastName,'De León');
+    assert.equal(renamed.bio,'Updated bio');
+    assert.equal(renamed.privateAccount,true);
+    await update({allowCrawling:false});
+    const url=new URL('https://rebur.test/api/profiles/mary_jane');
+    const get=viewer=>handlePublicSocial(new Request(url),url,{sql,session:async()=>({id:viewer})}).then(response=>response.json());
+    assert.equal((await get(owner)).profile.firstName,'Mary Jane');
+    assert.equal((await get(owner)).profile.lastName,'De León');
+    assert.equal((await get(visitor)).profile.firstName,undefined);
+    const single=(await (await update({firstName:'Mary Jane',lastName:''})).json()).profile;
+    assert.equal(single.lastName,'');
+    assert.equal(single.name,'Mary Jane');
+    assert.equal(single.username,'mary_jane');
+
+    const bio='b'.repeat(256);
+    assert.equal((await (await update({bio})).json()).profile.bio,bio);
+    await assert.rejects(update({bio:bio+'b'}),error=>error.status===400);
+    assert.equal((await get(owner)).profile.bio,bio);
+  });
 });

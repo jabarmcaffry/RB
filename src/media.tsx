@@ -3,7 +3,7 @@ import {Maximize2,Minimize2,Pause,Play,Repeat,Volume2,VolumeX} from 'lucide-reac
 import {isLocalMode} from './app-mode';
 import {readLocalMedia,removeLocalMedia,saveLocalMedia} from './local-media';
 
-export type Attachment={id:string;name:string;kind:'image'|'video';posterUrl?:string|null};
+export type Attachment={id:string;name:string;kind:'image'|'video';previewFile?:File;uploadId?:string;posterUrl?:string|null};
 type MediaItem={attachment?:Attachment;file?:File};
 const VIDEO_FILE_EXTENSIONS=/\.(avi|m4v|mkv|mov|mp4|mpeg|mpg|ogv|webm|wmv)$/i;
 
@@ -109,7 +109,7 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
     const load=async()=>{
       try{
         const local=isLocalMode();
-        const source=file||blob||(local&&attachment?await readLocalMedia(attachment.id):undefined);
+        const source=file||blob||attachment?.previewFile||(local&&attachment?await readLocalMedia(attachment.id):undefined);
         if(!source&&attachment&&!local){if(!ready)return;setUrl(`/api/media/${encodeURIComponent(attachment.id)}`);return;}
         if(!source){setUnavailable(true);return;}
         if(cancelled)return;
@@ -118,7 +118,7 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
     };
     void load();
     return ()=>{cancelled=true;if(objectUrl)URL.revokeObjectURL(objectUrl);};
-  },[file,blob,ready,attachment?.id]);
+  },[file,blob,ready,attachment?.id,attachment?.previewFile]);
   const kind=attachment?.kind||(file&&isVideoFile(file)?'video':'image');
   const shouldAutoplay=autoplay&&!dataSaver;
   useEffect(()=>{
@@ -161,7 +161,7 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
     return()=>{stopped=true;video.removeEventListener('loadeddata',draw);video.removeEventListener('play',draw);video.removeEventListener('pause',draw);video.removeEventListener('seeked',draw);cancelAnimationFrame(animationFrame);if(videoFrame!==undefined)frameVideo.cancelVideoFrameCallback?.(videoFrame);};
   },[url,kind]);
   if(unavailable)return <span className="media-unavailable">Attachment unavailable in this browser.</span>;
-  const posterUrl=isLocalMode()?undefined:attachment?.posterUrl||(kind==='video'&&attachment?.id?`/api/media/${encodeURIComponent(attachment.id)}/thumbnail`:undefined);
+  const posterUrl=isLocalMode()||attachment?.previewFile?undefined:attachment?.posterUrl||(kind==='video'&&attachment?.id?`/api/media/${encodeURIComponent(attachment.id)}/thumbnail`:undefined);
   if(!url)return <span className={`post-media${kind==='video'?' has-video':''}`}>{kind==='video'&&posterUrl?<span className="video-poster-frame" aria-hidden="true"><img className="video-poster" src={posterUrl} alt="" decoding="async"/></span>:<span className="media-loading" aria-hidden="true"/>}</span>;
   const formatTime=(value:number)=>`${Math.floor(value/60)}:${Math.floor(value%60).toString().padStart(2,'0')}`;
   const togglePlayback=()=>{
