@@ -2,12 +2,15 @@ import { database } from './db.mjs';
 import { publicSession, publicSessionHash, rateLimit } from './public-auth.mjs';
 import { publicVapidKey } from './notification-delivery.mjs';
 import {accountSupportExport} from './support.mjs';
+import {clearAccountActivity} from './account-activity.mjs';
 
 const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
 const bad=(message,status=400)=>Object.assign(new Error(message),{status,code:'invalid_input'});
 
 export async function handlePublicAccount(request,url){
-  const user=await publicSession(request),sql=database(),path=url.pathname;
+  const path=url.pathname;
+  const dataRequest=path==='/api/account/export'&&request.method==='GET';
+  const user=await publicSession(request,{allowRestrictedRegion:dataRequest,allowUnacceptedTerms:dataRequest}),sql=database();
   if(path==='/api/account/sessions'&&request.method==='GET'){
     const current=publicSessionHash(request);
     const rows=await sql`select encode(token_hash,'hex') id,user_agent,created_at,expires_at,last_seen_at,token_hash=${current} current from public_sessions where account_id=${user.id} and revoked_at is null and expires_at>now() order by last_seen_at desc nulls last`;
@@ -28,7 +31,7 @@ export async function handlePublicAccount(request,url){
   if(path==='/api/account/export'&&request.method==='GET'){
     await rateLimit(request,`${user.id}:export`,4);
     const [account,profile,posts,replies,follows,blocks,postLikes,replyLikes,notifications,reports,state,media,supportRequests]=await Promise.all([
-      sql`select id,username,display_name,email,email_verified_at,created_at,terms_accepted_at,terms_version,two_step_enabled,status from user_accounts where id=${user.id}`,
+      sql`select id,username,display_name,email,email_verified_at,created_at,terms_accepted_at,terms_version,two_step_enabled,status,birth_date::text birth_date from user_accounts where id=${user.id}`,
       sql`select bio,private_account,allow_crawling,allow_replies,allow_mentions,post_audience,allow_messages,show_activity_status,show_profile_in_recommendations,avatar_media_id,updated_at from public_profiles where account_id=${user.id}`,
       sql`select id,body,audience,publication_state,created_at,published_at,quoted_post_id from public_posts where account_id=${user.id} order by created_at`,
       sql`select r.id,r.post_id,r.parent_id,r.body,r.publication_state,r.created_at,r.published_at from public_replies r where r.account_id=${user.id} order by r.created_at`,
@@ -47,8 +50,7 @@ export async function handlePublicAccount(request,url){
   }
   if(path==='/api/account/activity'&&request.method==='DELETE'){
     await rateLimit(request,`${user.id}:activity-reset`,10);
-    const result=await sql`with removed as (delete from public_post_engagement where account_id=${user.id} returning 1),saved as (update public_account_state set state=jsonb_set(state,'{engagement}','[]'::jsonb,true),updated_at=now() where account_id=${user.id} returning account_id) select (select count(*)::int from removed) removed,(select count(*)::int from saved) saved`;
-    return json({cleared:true,eventsRemoved:result[0]?.removed||0});
+    return json({cleared:true,eventsRemoved:await clearAccountActivity(sql,user.id)});
   }
   if(path==='/api/account/push-subscriptions'&&request.method==='POST'){
     let value;try{value=await request.json();}catch{throw bad('Expected a JSON object.');}

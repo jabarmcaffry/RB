@@ -15,7 +15,7 @@ async function input(request){if(request.headers.get('content-type')?.split(';')
 function guestToken(request){const value=(request.headers.get('cookie')||'').split(';').map(part=>part.trim()).find(part=>part.startsWith(cookieName+'='))?.slice(cookieName.length+1);return value&&/^[a-zA-Z0-9_-]{43}$/.test(value)?value:null;}
 async function owner(request,session){
   let account=null;
-  try{account=await session(request,{allowUnacceptedTerms:true});}catch(error){if(error.status!==401)throw error;}
+  try{account=await session(request,{allowUnacceptedTerms:true,allowRestrictedRegion:true});}catch(error){if(error.status!==401)throw error;}
   const token=account?null:guestToken(request);
   return {accountId:account?.id??null,guestHash:token?hash(token):null,token};
 }

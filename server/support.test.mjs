@@ -1,4 +1,5 @@
 import test from 'node:test';
+import legalVersion from '../src/legal-version.json' with {type:'json'};
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
@@ -18,7 +19,7 @@ test('in-app support keeps account and guest conversations private and accepts a
   Object.assign(process.env,vars);t.after(()=>{neonConfig.fetchFunction=previousFetch;for(const [key,value] of Object.entries(before)){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
   neonConfig.fetchFunction=async(_url,{body})=>{const {query,params}=JSON.parse(body),{rows,fields}=await db.query(query,params,{rowMode:'array',serializers:{16:String,17:String,114:String,3802:String},parsers:{17:String,1009:String,1184:String,114:String,3802:String}});return Response.json({fields,rows:rows.map(row=>row.map(value=>value===null?null:String(value)))});};
   const alice=randomUUID(),bob=randomUUID();
-  for(const [id,name] of [[alice,'alice'],[bob,'bob']])await sql`insert into user_accounts(beta_access,id,username,email,email_verified_at,terms_accepted_at,terms_version) values ('approved',${id},${name},${name+'@rebur.test'},now(),now(),'2026-11-06')`;
+  for(const [id,name] of [[alice,'alice'],[bob,'bob']])await sql`insert into user_accounts(beta_access,id,username,email,email_verified_at,terms_accepted_at,terms_version) values ('approved',${id},${name},${name+'@rebur.test'},now(),now(),${legalVersion.version})`;
   for(const [subject,role] of [['support-admin','admin'],['moderator','moderator']]){
     await sql`insert into admin_principals(subject,email) values (${subject},${subject+'@rebur.test'})`;
     await sql`insert into admin_role_grants(subject,role,granted_by) values (${subject},${role},'test')`;

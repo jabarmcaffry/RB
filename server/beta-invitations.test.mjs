@@ -47,6 +47,9 @@ test('beta invitation lifecycle, atomic capacity, private access, referrals, and
     const list=await (await admin('codes')).json();assert.equal(list.codes[0].label,'Launch group');assert.equal('code_hash' in list.codes[0],false);assert.equal('code' in list.codes[0],false);
     const [stored]=await sql`select code_hash from beta_access_codes where id=${created.entry.id}`;assert.deepEqual(Buffer.from(stored.code_hash),accessCodeHash(normalizeAccessCode(created.code)));
     const hostile=req('/api/beta/context','POST',{},'');hostile.headers.set('origin','https://evil.test');await assert.rejects(handlePublicBeta(hostile,new URL(hostile.url),{sql}),e=>e.status===403);
+    const guestContext=await beta('context','POST',{});
+    assert.equal(guestContext.status,404);
+    assert.equal(guestContext.headers.has('set-cookie'),false);
   }).catch(error=>{throw error;});
   await t.test('narrow waitlist session cannot authenticate public actions; capacity is atomic',async()=>{
     claimants=await Promise.all(['one','two','three','four'].map(n=>user('claim_'+n)));const cookie=await waitingCookie(claimants[0]);
@@ -100,7 +103,7 @@ test('beta invitation lifecycle, atomic capacity, private access, referrals, and
   });
   await t.test('referral attribution is first-touch, not mutable on existing accounts; waitlist logout revokes access',async()=>{
     const alt=await user('other_inviter'),altCookie=await waitingCookie(alt),altStatus=await (await beta('status','GET',undefined,altCookie)).json(),altToken=new URL(altStatus.referralUrl).searchParams.get('ref');
-    const context=await beta('context','POST',{referral:referralToken});assert.match(context.headers.get('set-cookie'),/rebur_beta_referral=/);
+    // Continue honoring first-touch cookies issued before guest cookie collection ended.
     const request=req('/','GET',undefined,'rebur_beta_referral='+referralToken,'192.0.2.20');const result=await registerBetaAccount(sql,request,{username:'first_touch',name:'First touch',email:'first@example.test',passwordHash:'unused',termsVersion:'test',referral:altToken});assert.equal((await sql`select referrer_account_id from beta_referrals where referred_account_id=${result.rows[0].id}`)[0].referrer_account_id,inviter.id);
     const oldRef=await sql`select count(*)::int n from beta_referrals`;await beta('context','POST',{referral:altToken},altCookie);assert.equal((await sql`select count(*)::int n from beta_referrals`)[0].n,oldRef[0].n);
     const logout=req('/api/auth/logout','POST',{},altCookie);assert.equal((await handlePublicAuth(logout,new URL(logout.url))).status,204);await assert.rejects(beta('status','GET',undefined,altCookie),e=>e.status===401);

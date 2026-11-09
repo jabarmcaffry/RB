@@ -25,6 +25,7 @@ import { handlePublicAccount } from './server/public-account.mjs';
 import {publicUploadPause} from './server/media-policy.mjs';
 import {localTestingEnabled,rejectLocalTesting} from './server/local-testing.mjs';
 import {handlePublicSupport} from './server/support.mjs';
+import {configureRegionPolicy} from './server/region-policy.mjs';
 
 
 // Apply versioned schema changes before accepting requests. This also supports
@@ -56,12 +57,12 @@ const r2ConnectOrigin = (()=>{try{const endpoint=new URL(process.env.R2_ENDPOINT
 const securityHeaders = { 'x-content-type-options':'nosniff', 'referrer-policy':'strict-origin-when-cross-origin', 'x-frame-options':'DENY', 'permissions-policy':'camera=(), microphone=(), geolocation=()', 'content-security-policy':`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src ${scriptPolicy}; connect-src 'self' ${r2ConnectOrigin}; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:` };
 const sendError = (response, error, request) => {
   const status = Number(error?.status) || 500;
-  if (status >= 500) {
+  if (status >= 500&&error?.code!=='region_check_unavailable') {
     const code=error?.code||'internal_error';
     console.error('Request failed:', JSON.stringify({method:request?.method,path:request?.url?.split('?')[0],code,message:['42601','42P18'].includes(code)?error?.message:undefined,position:['42601','42P18'].includes(code)?error?.position:undefined}));
   }
   response.writeHead(status, { 'content-type':'application/json; charset=utf-8', 'cache-control':'no-store', 'x-content-type-options':'nosniff',...(status===429&&Number.isFinite(error.retryAfter)?{'retry-after':String(error.retryAfter)}:{}) });
-  response.end(JSON.stringify({ error: status >= 500 ? 'Service is temporarily unavailable' : error.message, code: error?.code || 'internal_error' }));
+  response.end(JSON.stringify({ error: status >= 500&&error?.code!=='region_check_unavailable' ? 'Service is temporarily unavailable' : error.message, code: error?.code || 'internal_error' }));
 };
 // Post JSON contains both the complete text and the ordered text and media blocks.
 const maxPostRequestBytes=48*1024;
@@ -70,7 +71,10 @@ function requestBody(request,maxBytes=256_000){
   let size=0;return Readable.toWeb(request).pipeThrough(new TransformStream({transform(chunk,controller){size+=chunk.byteLength;if(size>maxBytes)throw Object.assign(new Error('Request body too large'),{status:413,code:'payload_too_large'});controller.enqueue(chunk);}}));
 }
 
-const server = createServer(async (request, response) => {
+const regionPolicy=configureRegionPolicy();
+const server=createServer((request,response)=>regionPolicy.run(request,()=>handleRequest(request,response)));
+
+async function handleRequest(request, response) {
   for (const [name,value] of Object.entries(securityHeaders)) response.setHeader(name,value);
   if(rejectLocalTesting(request,response,localTesting))return;
   const requestUrl = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);
@@ -128,5 +132,5 @@ const server = createServer(async (request, response) => {
     if(!response.headersSent)response.writeHead(500);
     response.end('Internal server error');
   });
-});
+}
 server.listen(port,'0.0.0.0',()=>console.log(`Rebur services listening on port ${port}`));

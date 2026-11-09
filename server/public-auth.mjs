@@ -1,12 +1,20 @@
-import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual, scrypt as scryptCallback } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual, scrypt as scryptCallback } from 'node:crypto';
 import { promisify } from 'node:util';
 import { database } from './db.mjs';
 import {profileNameParts} from './profile-names.mjs';
+import legalVersion from '../src/legal-version.json' with {type:'json'};
 import {automatedEmailNotice} from './support-contact.mjs';
 import {registerBetaAccount,issueWaitlistSession,betaCookie,readCookie,digest,qualifyReferral,betaMember} from './beta-membership.mjs';
+import {assertAccountRegion,assertRegionalAccountAge,regionalBirthDateCutoff} from './region-policy.mjs';
+import {checkBirthday,defaultMinimumAge} from './birthday.mjs';
+import {clearAccountActivity} from './account-activity.mjs';
 const scrypt=promisify(scryptCallback);
 const cookieName='rebur_public_session';
-const termsVersion='2026-11-06';
+const termsVersion=legalVersion.version;
+const accountEntryRoutes=new Set([
+  '/api/auth/signup/eligibility','/api/auth/signup','/api/auth/verification/resend',
+  '/api/auth/login','/api/auth/login/verify-code','/api/auth/login/resend',
+]);
 const tokenHash=value=>createHash('sha256').update(value).digest();
 const emailKey=value=>String(value||'').trim().toLowerCase();
 const origin=()=>{if(!process.env.PUBLIC_APP_ORIGIN)throw Object.assign(new Error('Public app origin is not configured'),{status:503,code:'auth_unavailable'});return new URL(process.env.PUBLIC_APP_ORIGIN).origin;};
@@ -100,6 +108,84 @@ async function verifyPassword(password,encoded){const parts=String(encoded||'').
 export async function verifyAccountPassword(password,encoded){return verifyPassword(password,encoded);}
 export {issueLoginCode,loginCodeHash};
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
+const invalidBirthday=()=>json({error:'Enter a valid birthday.',code:'invalid_birthday'},400);
+const birthdaySupport=()=>json({error:'Contact support to change your birthday again.',code:'birthday_support_required'},409);
+const birthdayDetails=row=>({
+  birthday:row.birth_date,canCorrect:!row.birth_date_corrected_at,
+  activityRestricted:row.activity_restricted,autoplayRestricted:row.autoplay_restricted,
+});
+function signupBirthdayError(request,birthday){
+  const minimumAge=assertAccountRegion();
+  const now=new Date();
+  const result=checkBirthday(birthday,now);
+  const baseCookie='rebur_signup_age_block';
+  const regionalCookie=`${baseCookie}_${minimumAge}`;
+  const regionalUnderage=minimumAge>defaultMinimumAge&&checkBirthday(birthday,now,minimumAge)==='underage';
+  const blocked=readCookie(request,baseCookie)==='1'||(minimumAge>defaultMinimumAge&&readCookie(request,regionalCookie)==='1');
+  if(result==='underage'||regionalUnderage||blocked){
+    const response=json({error:'You aren’t eligible to create a Rebur account.',code:'signup_age_ineligible'},403);
+    if(!blocked)response.headers.append('set-cookie',betaCookie(result==='underage'?baseCookie:regionalCookie,'1',86400));
+    return response;
+  }
+  if(result==='invalid')return invalidBirthday();
+}
+
+async function handleBirthday(request){
+  const sql=database(),account=await betaMember(sql,request);
+  const [current]=await sql`select birth_date::text birth_date,birth_date_corrected_at,password_hash,
+    coalesce(birth_date>(current_date-interval '18 years')::date,false) activity_restricted,
+    coalesce(birth_date>(current_date-interval '16 years')::date,false) autoplay_restricted
+    from user_accounts where id=${account.id}`;
+  if(!current)return json({error:'Sign in to manage your birthday.'},401);
+  if(request.method==='GET')return json(birthdayDetails(current));
+
+  const data=await input(request),birthday=data.birthday;
+  const eligibility=checkBirthday(birthday);
+  if(eligibility==='invalid')return invalidBirthday();
+  if(birthday===current.birth_date)return json(birthdayDetails(current));
+  if(current.birth_date_corrected_at)return birthdaySupport();
+  await rateLimit(request,`${account.id}:birthday`,5,{accountWide:true});
+  if(typeof data.password!=='string'||!data.password||data.password.length>128||!await verifyPassword(data.password,current.password_hash)){
+    return json({error:'Enter your current password to confirm this change.'},403);
+  }
+
+  if(eligibility==='underage'){
+    const [restricted]=await sql`with changed as (
+        update user_accounts set status='suspended',birth_date=null,birth_date_corrected_at=now(),updated_at=now()
+        where id=${account.id} and status in ('active','warned') and password_hash=${current.password_hash}
+          and birth_date_corrected_at is null and birth_date is not distinct from ${current.birth_date}::date returning id
+      ), revoked_public as (
+        update public_sessions s set revoked_at=now() from changed c where s.account_id=c.id and s.revoked_at is null
+      ), revoked_waitlist as (
+        delete from beta_waitlist_sessions s using changed c where s.account_id=c.id
+      ), revoked_admin as (
+        update admin_sessions s set revoked_at=now() from changed c
+        where s.subject='email_account:'||c.id::text and s.revoked_at is null
+      ), invalidated_codes as (
+        update login_email_challenges l set used_at=now() from changed c where l.account_id=c.id and l.used_at is null
+      ), logged as (
+        insert into audit_events(event_type,entity_type,entity_id,request_id,reason)
+        select 'account_age_restricted','user_account',id::text,${randomUUID()},'Age eligibility review required' from changed
+      ) select id from changed`;
+    if(!restricted)return json({error:'Your account changed. Reopen birthday settings and try again.'},409);
+    const response=json({error:'Your account is restricted because it does not meet Rebur’s minimum age. Contact support if this was a mistake.',code:'account_age_restricted'},403);
+    response.headers.append('set-cookie',cookie('',0));
+    response.headers.append('set-cookie',betaCookie('rebur_waitlist_session','',0));
+    return response;
+  }
+
+  const [updated]=await sql`update user_accounts set birth_date=${birthday}::date,
+    birth_date_corrected_at=case when birth_date is null then null else now() end,updated_at=now()
+    where id=${account.id} and status in ('active','warned') and password_hash=${current.password_hash}
+      and birth_date_corrected_at is null and birth_date is not distinct from ${current.birth_date}::date
+    returning birth_date::text birth_date,birth_date_corrected_at,
+      birth_date>(current_date-interval '18 years')::date activity_restricted,
+      birth_date>(current_date-interval '16 years')::date autoplay_restricted`;
+  if(!updated)return json({error:'Your account changed. Reopen birthday settings and try again.'},409);
+  if(updated.activity_restricted)await clearAccountActivity(sql,account.id);
+  return json(birthdayDetails(updated));
+}
+const termsChanged=()=>json({error:'Rebur’s terms have changed. Reload this page to review the current version.',code:'terms_version_changed'},409);
 const actionTokenPattern=/^[A-Za-z0-9_-]{40,60}$/;
 function accountActionPage({title,description,action,token,buttonLabel='Back to Rebur',status=200}){
   const verify=action==='verify';
@@ -169,20 +255,30 @@ export async function rateLimit(request,key,limit=8,{accountWide=false,windowSec
   }
 }
 
-export async function publicSession(request,{allowUnacceptedTerms=false}={}){assertPublicHost(request);const token=cookies(request)[cookieName];if(!token||token.length>128)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});const rows=await database()`select a.id,a.email,a.username,a.display_name,a.first_name,a.last_name,a.status,a.beta_access,a.two_step_enabled,a.terms_accepted_at,a.terms_version,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id,(select avatar_review from public_profile_photos where account_id=a.id) avatar_review from public_sessions s join user_accounts a on a.id=s.account_id left join public_profiles p on p.account_id=a.id where s.token_hash=${tokenHash(token)} and s.revoked_at is null and s.expires_at>now() and a.email_verified_at is not null and a.status in ('active','warned') and a.beta_access='approved' limit 1`;if(!rows.length)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});if(!allowUnacceptedTerms&&(!rows[0].terms_accepted_at||rows[0].terms_version!==termsVersion))throw Object.assign(new Error('Accept the updated Terms, Privacy Policy, and Community Guidelines to continue.'),{status:428,code:'terms_required'});await database()`update public_sessions set last_seen_at=now() where token_hash=${tokenHash(token)}`;return rows[0];}
+export async function publicSession(request,{allowUnacceptedTerms=false,allowRestrictedRegion=false,includeHomePreferences=false}={}){assertPublicHost(request);const token=cookies(request)[cookieName];if(!token||token.length>128)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});if(!allowRestrictedRegion)assertAccountRegion();const rows=await database()`select a.id,a.email,a.username,a.display_name,a.first_name,a.last_name,a.status,a.beta_access,a.two_step_enabled,a.birth_date::text birth_date,a.terms_accepted_at,a.terms_version,case when ${includeHomePreferences}::boolean then (select jsonb_build_object('homepage',state->>'homepage','followingFeed',state->'settings'->'followingFeed') from public_account_state where account_id=a.id) end home_preferences,coalesce(a.birth_date>(current_date-interval '18 years')::date,false) activity_restricted,coalesce(a.birth_date>(current_date-interval '16 years')::date,false) autoplay_restricted,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id,(select avatar_review from public_profile_photos where account_id=a.id) avatar_review from public_sessions s join user_accounts a on a.id=s.account_id left join public_profiles p on p.account_id=a.id where s.token_hash=${tokenHash(token)} and s.revoked_at is null and s.expires_at>now() and a.email_verified_at is not null and a.status in ('active','warned') and a.beta_access='approved' limit 1`;if(!rows.length)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});if(!allowRestrictedRegion)assertRegionalAccountAge(rows[0].birth_date);if(!allowUnacceptedTerms&&(!rows[0].terms_accepted_at||rows[0].terms_version!==termsVersion))throw Object.assign(new Error('Review the updated Rebur policies to continue.'),{status:428,code:'terms_required'});await database()`update public_sessions set last_seen_at=now() where token_hash=${tokenHash(token)}`;return rows[0];}
 export function publicSessionHash(request){const token=cookies(request)[cookieName];if(!token||token.length>128)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});return tokenHash(token);}
 async function notifyNewDevice(account,userAgent,token){if(!userAgent||!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM)return;try{const sql=database(),[preferences,seen]=await Promise.all([sql`select state->'settings'->>'loginAlerts' enabled from public_account_state where account_id=${account.id}`,sql`select 1 from public_sessions where account_id=${account.id} and user_agent=${userAgent} and token_hash<>${tokenHash(token)} and revoked_at is null limit 1`]);if(preferences[0]?.enabled!=='true'||seen.length)return;await sendMail(account.email,'New sign-in to your Rebur account',`A sign-in to your Rebur account used a device or browser that has not signed in before. If this was you, no action is needed. If it was not you, change your password and sign out of other sessions.`,`<p>A sign-in to your Rebur account used a device or browser that has not signed in before.</p><p>If this was you, no action is needed. If it was not you, change your password and sign out of other sessions.</p>`);}catch{console.error('Login alert delivery failed.');}}
 
 export async function handlePublicAuth(request,url){assertPublicHost(request);const {pathname}=url;
+  if(request.method==='POST'&&accountEntryRoutes.has(pathname))assertAccountRegion();
+  if(pathname==='/api/auth/signup/eligibility'&&request.method==='POST'){
+    const {birthday}=await input(request);
+    return signupBirthdayError(request,birthday)||json({eligible:true});
+  }
+  if(pathname==='/api/auth/birthday'&&['GET','POST'].includes(request.method))return handleBirthday(request);
   if(pathname==='/api/auth/signup'&&request.method==='POST'){
-    const data=await input(request);const email=emailKey(data.email);const username=String(data.username||'').trim().toLowerCase();const parts=profileNameParts(data);const name=parts?.name??String(data.name||'').trim();const password=String(data.password||'');await rateLimit(request,email||'signup',5);
-    if(data.acceptTerms!==true)return json({error:'Accept the Terms of Service, Privacy Policy, and Community Guidelines to create an account.'},400);
+    const data=await input(request);
+    const birthdayError=signupBirthdayError(request,data.birthday);
+    if(birthdayError)return birthdayError;
+    const email=emailKey(data.email);const username=String(data.username||'').trim().toLowerCase();const parts=profileNameParts(data);const name=parts?.name??String(data.name||'').trim();const password=String(data.password||'');await rateLimit(request,email||'signup',5);
+    if(data.acceptTerms!==true)return json({error:'Agree to the Terms and Community Guidelines and acknowledge the Privacy Policy to create an account.'},400);
+    if(data.termsVersion!==termsVersion)return termsChanged();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)return json({error:'Enter a valid email address.'},400);
     if(!/^[a-z0-9_]{3,20}$/.test(username))return json({error:'Use 3–20 letters, numbers, or underscores for your username.'},400);
     if(!name||name.length>50)return json({error:'Enter a name up to 50 characters.'},400);
     if(password.length<12||password.length>128)return json({error:'Password must be 12–128 characters.'},400);
     mailConfig();const passwordHash=await hashPassword(password);
-    const {rows,context}=await registerBetaAccount(database(),request,{...parts,username,name,email,passwordHash,termsVersion,referral:data.referral});
+    const {rows,context}=await registerBetaAccount(database(),request,{...parts,username,name,email,passwordHash,termsVersion,referral:data.referral,birthday:data.birthday});
     const reply=(body,status)=>{const response=json(body,status);response.headers.append('set-cookie',context.cookie);return response;};
     if(!rows.length){const taken=await database()`select 1 from user_accounts where lower(username)=${username}`;if(taken.length)return reply({error:'That username is already reserved. Choose another username, or sign in if it is yours.',code:'username_unavailable'},409);}
     if(rows.length){try{await issueEmailToken(rows[0],'verify_email');}catch(error){console.error('Verification email failed:',error.code||'email_error');return reply({error:'Your waitlist registration was saved, but we could not send the verification email. Try resending it.',code:'verification_delivery_failed'},503);}}
@@ -197,10 +293,11 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
     await rateLimit(request,identifier.slice(0,254)||'login',10);
     if(!identifier||identifier.length>254||!password||password.length>128)return json({error:'Username, email, or password is incorrect.'},401);
     const sql=database();
-    const [account]=await sql`select id,email,username,display_name,first_name,last_name,password_hash,email_verified_at,status,beta_access,two_step_enabled,(select post_audience from public_profiles where account_id=user_accounts.id) post_audience from user_accounts where lower(email)=${identifier} or lower(username)=${identifier} limit 1`;
+    const [account]=await sql`select id,email,username,display_name,first_name,last_name,password_hash,email_verified_at,status,beta_access,two_step_enabled,birth_date::text birth_date,(select post_audience from public_profiles where account_id=user_accounts.id) post_audience from user_accounts where lower(email)=${identifier} or lower(username)=${identifier} limit 1`;
     if(account)await rateLimit(request,`password-login:${account.id}`,10,{accountWide:true});
     const valid=await verifyPassword(password,account?.password_hash||`scrypt$65536$8$1$${'0'.repeat(32)}$${'0'.repeat(128)}`);
     if(!account||!valid)return json({error:'Username, email, or password is incorrect.'},401);
+    assertRegionalAccountAge(account.birth_date);
     if(!account.email_verified_at)return json({error:'Verify your email first. Use the link we sent, then sign in.',code:'email_not_verified'},403);
     if(!['active','warned'].includes(account.status))return json({error:'This account is not currently allowed to sign in.'},403);
     if(account.beta_access!=='approved'){
@@ -243,12 +340,14 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
     if(!challenge)return json({error:'That sign-in code expired or has too many attempts. Sign in again for a new code.'},401);
     const expected=loginCodeHash(challengeId,code);
     if(expected.length!==challenge.code_hash.length||!timingSafeEqual(expected,challenge.code_hash))return json({error:'That code is incorrect. Check your email and try again.'},401);
+    const birthDateCutoff=regionalBirthDateCutoff();
     const userAgent=(request.headers.get('user-agent')||'').slice(0,1000);
     const token=randomBytes(32).toString('base64url');
     const [account]=await sql`
       with eligible as (
         select id,email,username,display_name,first_name,last_name,two_step_enabled,(select post_audience from public_profiles where account_id=user_accounts.id) post_audience from user_accounts
         where id=${challenge.account_id} and status in ('active','warned') and beta_access='approved' and email_verified_at is not null and two_step_enabled
+          and (${birthDateCutoff}::date is null or birth_date<=${birthDateCutoff}::date)
         for update
       ), consumed as (
         update login_email_challenges c set used_at=now() from eligible a
@@ -311,16 +410,22 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
     if(!account)return json({error:'Sign-in security changed. Please try again.'},409);
     return json({enabled:account.two_step_enabled});
   }
-  if(pathname==='/api/auth/terms/accept'&&request.method==='POST'){const user=await publicSession(request,{allowUnacceptedTerms:true});const data=await input(request);if(data.acceptTerms!==true)return json({error:'Accept the Terms of Service, Privacy Policy, and Community Guidelines to continue.'},400);await database()`update user_accounts set terms_accepted_at=now(),terms_version=${termsVersion},updated_at=now() where id=${user.id}`;return json({accepted:true,termsVersion});}
+  if(pathname==='/api/auth/terms/accept'&&request.method==='POST'){
+    const user=await publicSession(request,{allowUnacceptedTerms:true}),data=await input(request);
+    if(data.acceptTerms!==true)return json({error:'Agree to the Terms and Community Guidelines and acknowledge the Privacy Policy to continue.'},400);
+    if(data.termsVersion!==termsVersion)return termsChanged();
+    await database()`update user_accounts set terms_accepted_at=now(),terms_version=${termsVersion},updated_at=now() where id=${user.id}`;
+    return json({accepted:true,termsVersion});
+  }
   if(pathname==='/api/auth/session'&&request.method==='GET'){
     let user;
-    try{user=await publicSession(request,{allowUnacceptedTerms:true});}
+    try{user=await publicSession(request,{allowUnacceptedTerms:true,includeHomePreferences:true});}
     catch(error){
       if(error.status!==401||!readCookie(request,'rebur_waitlist_session'))throw error;
       await betaMember(database(),request);
       return json({user:null,waitlisted:true});
     }
-    return json({user:{id:user.id,email:user.email,username:user.username,name:user.display_name,firstName:user.first_name,lastName:user.last_name,bio:user.bio||'',avatarId:user.avatar_id??null,avatarReview:user.avatar_review??null,privateAccount:!!user.private_account,allowCrawling:!!user.allow_crawling,allowReplies:user.allow_replies||'everyone',allowMentions:user.allow_mentions||'everyone',postAudience:user.post_audience||'everyone',twoStepEnabled:!!user.two_step_enabled,termsAccepted:!!user.terms_accepted_at&&user.terms_version===termsVersion}});
+    return json({homePreferences:user.home_preferences,user:{id:user.id,email:user.email,username:user.username,name:user.display_name,firstName:user.first_name,lastName:user.last_name,bio:user.bio||'',avatarId:user.avatar_id??null,avatarReview:user.avatar_review??null,privateAccount:!!user.private_account,allowCrawling:!!user.allow_crawling,allowReplies:user.allow_replies||'everyone',allowMentions:user.allow_mentions||'everyone',postAudience:user.post_audience||'everyone',twoStepEnabled:!!user.two_step_enabled,termsAccepted:!!user.terms_accepted_at&&user.terms_version===termsVersion}});
   }
   if(pathname==='/api/auth/logout'&&request.method==='POST'){
     const token=cookies(request)[cookieName],waiting=readCookie(request,'rebur_waitlist_session');
@@ -329,6 +434,15 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
     const response=new Response(null,{status:204,headers:{'cache-control':'no-store'}});response.headers.append('set-cookie',cookie('',0));response.headers.append('set-cookie',betaCookie('rebur_waitlist_session','',0));return response;
   }
   const action=pathname==='/api/auth/verify'?'verify':pathname==='/api/auth/reset'?'reset':null;
+  if(action==='verify'&&['GET','POST'].includes(request.method)){
+    try{assertAccountRegion();}
+    catch(error){
+      if(request.method==='GET'||(request.headers.get('content-type')||'').includes('application/x-www-form-urlencoded')){
+        return accountActionPage({title:'Account access unavailable',description:error.message,status:error.status});
+      }
+      throw error;
+    }
+  }
   if(action&&request.method==='GET'){
     const token=url.searchParams.get('token')||'';
     if(!actionTokenPattern.test(token))return invalidActionLink(true);
@@ -352,11 +466,13 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
     let rows;
     const verifySessionToken=randomBytes(32).toString('base64url');
     if(kind==='verify_email'){
-      rows=await database()`
+      const birthDateCutoff=regionalBirthDateCutoff();
+      const sql=database();
+      rows=await sql`
         with eligible as (
           select a.id from user_accounts a join email_action_tokens t on t.account_id=a.id
           where t.token_hash=${hash} and t.purpose=${kind} and t.used_at is null and t.expires_at>now()
-            and a.email_verified_at is null
+            and a.email_verified_at is null and (${birthDateCutoff}::date is null or a.birth_date<=${birthDateCutoff}::date)
           for update of a
         ), consumed as (
           update email_action_tokens t set used_at=now() from eligible a
@@ -377,6 +493,17 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
         )
         select id,beta_access,username,exists(select 1 from session) as signed_in from verified
       `;
+      if(!rows.length&&birthDateCutoff){
+        const [pending]=await sql`select a.birth_date::text birth_date from user_accounts a join email_action_tokens t on t.account_id=a.id
+          where t.token_hash=${hash} and t.purpose=${kind} and t.used_at is null and t.expires_at>now() and a.email_verified_at is null`;
+        if(pending){
+          try{assertRegionalAccountAge(pending.birth_date);}
+          catch(error){
+            if(browser)return accountActionPage({title:'Account access unavailable',description:error.message,status:error.status});
+            throw error;
+          }
+        }
+      }
     }else{
       const password=typeof data.password==='string'?data.password:'';
       if(password.length<12||password.length>128)return json({error:'Password length is invalid.'},400);

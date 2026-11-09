@@ -1,14 +1,19 @@
 import test from 'node:test';
+import legalVersion from '../src/legal-version.json' with {type:'json'};
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {neonConfig} from '@neondatabase/serverless';
 import {handlePublicAuth,publicSession} from './public-auth.mjs';
+import {handlePublicState} from './public-state.mjs';
 import {handleBetaAccess} from './beta-access.mjs';
 import {handlePublicSocial} from './public-social.mjs';
 import {createPublicPost,listPublicPosts} from './public-posts.mjs';
 import {beginLogin} from './admin-auth.mjs';
+import {createRegionPolicy} from './region-policy.mjs';
+import {handlePublicBeta} from './beta-invitations.mjs';
+import {handlePublicSupport} from './support.mjs';
 
 test('beta signup reserves identity without account access; only admins can release verified members',async t=>{
   const db=await PGlite.create();t.after(()=>db.close());const directory=new URL('./migrations/',import.meta.url),legacy=randomUUID(),unverifiedLegacy=randomUUID();
@@ -37,8 +42,30 @@ test('beta signup reserves identity without account access; only admins can rele
   }
   const admin=(path='',body,subject='reviewer',sendMail)=>{const url=new URL('/api/admin/beta-waitlist'+path,env.ADMIN_ORIGIN);return handleBetaAccess(new Request(url,{method:body?'POST':'GET',headers:{origin:url.origin,cookie:'rebur_admin_session='+subject,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),url,{sql,...(sendMail?{sendMail}:{})});};
   await assert.rejects(admin('',undefined,'moderator'),error=>error.status===403);
-  const registration={name:'New Member',username:'new_member',email:'member@example.test',password:'private test passphrase',acceptTerms:true,beta_access:'approved',status:'active'};
-  const signup=await call('signup',registration);assert.equal(signup.status,202);assert.doesNotMatch(signup.headers.get('set-cookie')||'',/rebur_public_session=[^;]/);
+  const registration={name:'New Member',username:'new_member',email:'member@example.test',password:'private test passphrase',birthday:'2000-06-26',acceptTerms:true,termsVersion:legalVersion.version,beta_access:'approved',status:'active'};
+  const regionPolicy=createRegionPolicy({regions:'US-TN,AU',lookup:ip=>ip==='192.0.2.3'
+    ? {country:{iso_code:'AU'}}
+    : {country:{iso_code:'US'},subdivisions:[{iso_code:ip==='192.0.2.1'?'TN':'CA'}]}});
+  const fromRegion=(address,fn)=>regionPolicy.run({headers:{},socket:{remoteAddress:address}},fn);
+  const fromRestrictedRegion=fn=>fromRegion('192.0.2.2',fn);
+  const regionError={status:403,code:'region_unavailable'};
+  await assert.rejects(fromRestrictedRegion(()=>call('signup/eligibility',{birthday:registration.birthday})),regionError);
+  await assert.rejects(fromRestrictedRegion(()=>call('signup',registration)),regionError);
+  const underageBirthday=new Date().toISOString().slice(0,10);
+  assert.equal((await call('signup',{...registration,birthday:null})).status,400);
+  const tooYoung=await call('signup/eligibility',{birthday:underageBirthday});
+  assert.equal(tooYoung.status,403);
+  const ageBlock=tooYoung.headers.get('set-cookie').split(';')[0];
+  assert.equal((await call('signup',{...registration,birthday:underageBirthday})).status,403);
+  assert.equal((await call('signup',registration,ageBlock)).status,403,'a new date cannot immediately bypass the screen in the same browser');
+  assert.equal((await sql`select count(*)::int n from user_accounts where email=${registration.email}`)[0].n,0);
+  assert.equal(mails.length,0);
+  assert.equal((await call('signup/eligibility',{birthday:registration.birthday})).status,200);
+  assert.equal((await fromRegion('192.0.2.1',()=>call('signup/eligibility',{birthday:underageBirthday}))).status,403);
+  const staleSignup=await call('signup',{...registration,termsVersion:'2026-11-06'});
+  assert.equal(staleSignup.status,409);
+  assert.equal((await staleSignup.json()).code,'terms_version_changed');
+  const signup=await fromRegion('192.0.2.1',()=>call('signup',registration));assert.equal(signup.status,202);assert.doesNotMatch(signup.headers.get('set-cookie')||'',/rebur_public_session=[^;]/);
   const [account]=await sql`select id,beta_access,password_hash from user_accounts where username='new_member'`;
   assert.equal(account.beta_access,'pending');assert.notEqual(account.password_hash,registration.password);
   assert.equal((await call('signup',{...registration,email:'different@example.test'})).status,409,'the reserved username cannot be claimed twice');
@@ -57,6 +84,7 @@ test('beta signup reserves identity without account access; only admins can rele
     method:'POST',headers:{origin:verifyUrl.origin,'sec-fetch-site':'same-origin'},
     body:new URLSearchParams({token:verification}),
   }),verifyUrl);
+  assert.equal((await fromRestrictedRegion(confirm)).status,403,'the verification link cannot issue a session in a restricted region');
   const confirmed=await confirm();
   assert.equal(confirmed.status,303);
   assert.equal(confirmed.headers.get('location'),'https://rebur.test/?waitlist=1');
@@ -64,12 +92,26 @@ test('beta signup reserves identity without account access; only admins can rele
   assert.match(waitlistCookie,/HttpOnly; SameSite=Lax; Max-Age=2592000; Secure/);
   const waitingCookie=waitlistCookie.split(';')[0];
   assert.deepEqual(await (await call('session',undefined,waitingCookie)).json(),{user:null,waitlisted:true});
+  await assert.rejects(fromRestrictedRegion(()=>call('session',undefined,waitingCookie)),regionError);
+  const redeemUrl=new URL('/api/beta/redeem',env.PUBLIC_APP_ORIGIN);
+  await assert.rejects(fromRestrictedRegion(()=>handlePublicBeta(new Request(redeemUrl,{method:'POST',headers:{cookie:waitingCookie,'content-type':'application/json'},body:'{"code":"ABC123"}'}),redeemUrl,{sql})),regionError);
+  await assert.rejects(call('birthday'),error=>error.status===401);
+  assert.deepEqual(await (await call('birthday',undefined,waitingCookie)).json(),{birthday:registration.birthday,canCorrect:true,activityRestricted:false,autoplayRestricted:false});
+  const correction={birthday:'2000-06-25',password:registration.password};
+  assert.equal((await call('birthday',{...correction,password:'wrong password'},waitingCookie)).status,403);
+  assert.deepEqual(await (await call('birthday',{birthday:registration.birthday},waitingCookie)).json(),{birthday:registration.birthday,canCorrect:true,activityRestricted:false,autoplayRestricted:false});
+  const concurrent=await Promise.all([call('birthday',correction,waitingCookie),call('birthday',{...correction,birthday:'2000-06-24'},waitingCookie)]);
+  assert.deepEqual(concurrent.map(response=>response.status).sort(),[200,409]);
+  const corrected=await concurrent.find(response=>response.ok).json();
+  assert.equal(corrected.canCorrect,false);
+  assert.equal((await call('birthday',{...correction,birthday:registration.birthday},waitingCookie)).status,409);
   await assert.rejects(publicSession(new Request(env.PUBLIC_APP_ORIGIN,{headers:{cookie:waitingCookie}})),error=>error.status===401);
   assert.equal((await sql`select count(*)::int n from public_sessions where account_id=${account.id}`)[0].n,0);
   const usedLink=await confirm();
   assert.equal(usedLink.status,400);
   assert.match(await usedLink.text(),/<h1>This link is unavailable<\/h1>/);
   const credentials={identifier:'new_member',password:registration.password};
+  await assert.rejects(fromRestrictedRegion(()=>call('login',credentials)),regionError);
   const waiting=await call('login',credentials);assert.equal(waiting.status,202);assert.equal((await waiting.json()).waitlisted,true);assert.match(waiting.headers.get('set-cookie'),/rebur_waitlist_session=/);
   assert.equal((await call('login',{...credentials,password:'incorrect'})).status,401);
   const forged='test-session-created-before-approval';await sql`insert into public_sessions(token_hash,account_id,expires_at) values (${createHash('sha256').update(forged).digest()},${account.id},now()+interval '1 day')`;
@@ -88,9 +130,20 @@ test('beta signup reserves identity without account access; only admins can rele
   assert.equal(mails.length,before+1);assert.match(mails.at(-1).subject,/beta access/);
   assert.equal((await admin('/'+account.id+'/approve',{reason:'Duplicate click.'})).status,200);assert.equal(mails.length,before+1,'repeat approval cannot send duplicate invitations');
   const approved=await call('login',credentials);assert.equal(approved.status,200);const signedInCookie=approved.headers.get('set-cookie').split(';')[0];
+  assert.equal(Object.hasOwn((await approved.json()).user,'birthday'),false);
+  assert.equal((await (await call('session',undefined,signedInCookie)).json()).homePreferences,null);
+  await sql`insert into public_account_state(account_id,state) values (${account.id},'{"homepage":"home","settings":{"followingFeed":true,"theme":"dark"}}'::jsonb)`;
+  assert.deepEqual((await (await call('session',undefined,signedInCookie)).json()).homePreferences,{homepage:'home',followingFeed:true});
+  assert.deepEqual(await (await call('birthday',undefined,signedInCookie)).json(),corrected);
   assert.equal((await publicSession(new Request(env.PUBLIC_APP_ORIGIN,{headers:{cookie:signedInCookie}}))).id,account.id);
+  await assert.rejects(fromRestrictedRegion(()=>call('session',undefined,signedInCookie)),regionError);
+  const restrictedList=await fromRestrictedRegion(()=>listPublicPosts(new Request(listUrl,{headers:{cookie:signedInCookie}}),{sql}));
+  assert.equal(restrictedList.status,200,'an existing session can still browse public posts as a guest');
+  const supportUrl=new URL('/api/support',env.PUBLIC_APP_ORIGIN);
+  assert.equal((await fromRestrictedRegion(()=>handlePublicSupport(new Request(supportUrl,{headers:{cookie:signedInCookie}}),supportUrl,{sql,rateLimit:async()=>{}}))).status,200);
   await sql`update user_accounts set two_step_enabled=true where id=${account.id}`;
   const challenge=await (await call('login',credentials)).json(),code=mails.at(-1).text.match(/\b\d{6}\b/)[0];
+  await assert.rejects(fromRestrictedRegion(()=>call('login/verify-code',{challengeId:challenge.challengeId,code})),regionError);
   assert.equal((await admin('/'+account.id+'/revoke',{reason:'Pause this test invitation.'})).status,200);
   await assert.rejects(publicSession(new Request(env.PUBLIC_APP_ORIGIN,{headers:{cookie:signedInCookie}})),error=>error.status===401);
   assert.equal((await call('login/verify-code',{challengeId:challenge.challengeId,code})).status,401,'a pre-revocation code cannot reopen the account');
@@ -115,4 +168,57 @@ test('beta signup reserves identity without account access; only admins can rele
   assert.equal(first.accounts.length,100);assert.equal(first.hasMore,true);assert.ok(second.accounts.length>0);assert.equal(first.accounts.some(a=>second.accounts.some(b=>a.id===b.id)),false);
   assert.equal((await admin('?page=-1')).status,400);
   assert.equal((await (await admin('?q=staff')).json()).accounts.length,1);
+  const legacyCredentials={identifier:'new_member',password:registration.password};
+  await sql`update user_accounts set two_step_enabled=false,birth_date=null,birth_date_corrected_at=null where id=${account.id}`;
+  const legacyLogin=await call('login',legacyCredentials);
+  const legacyCookie=legacyLogin.headers.get('set-cookie').split(';')[0];
+  const accountState=(state)=>handlePublicState(new Request(new URL('/api/account/state',env.PUBLIC_APP_ORIGIN),{
+    headers:{cookie:legacyCookie,'content-type':'application/json'},method:state?'PUT':'GET',body:state?JSON.stringify(state):undefined,
+  }));
+  const feedActivity={settings:{personalizeInterests:true},saves:[guestPost],engagement:[{post:guestPost,viewer:'guest:test',context:'feed',kind:'impression',at:Date.now()}]};
+  assert.equal((await accountState(feedActivity)).status,200);
+  assert.equal((await (await accountState()).json()).autoplayRestricted,false);
+  const storedEvents=async()=> (await sql`select count(*)::int n from public_post_engagement where account_id=${account.id}`)[0].n;
+  assert.equal(await storedEvents(),1);
+  const teenDate=new Date();teenDate.setUTCFullYear(teenDate.getUTCFullYear()-15);
+  const teenBirthday=teenDate.toISOString().slice(0,10);
+  const added=await call('birthday',{birthday:teenBirthday,password:registration.password},legacyCookie);
+  assert.deepEqual(await added.json(),{birthday:teenBirthday,canCorrect:true,activityRestricted:true,autoplayRestricted:true});
+  assert.equal(await storedEvents(),0,'recording a teen birthday clears previously saved events');
+  assert.equal((await accountState(feedActivity)).status,200,'a stale or modified client can still save ordinary preferences');
+  assert.equal(await storedEvents(),0,'a stale or modified client cannot restore teen telemetry');
+  const teenState=await (await accountState()).json();
+  assert.equal(teenState.activityRestricted,true);
+  assert.equal(teenState.autoplayRestricted,true);
+  assert.deepEqual(teenState.state.saves,[guestPost]);
+  const [saved]=await sql`select state->'engagement' engagement,state->'settings'->>'personalizeInterests' personalized from public_account_state where account_id=${account.id}`;
+  assert.deepEqual(saved.engagement,[]);
+  assert.equal(saved.personalized,'false');
+  const restricted=await call('birthday',{birthday:underageBirthday,password:registration.password},legacyCookie);
+  assert.equal(restricted.status,403);
+  assert.equal((await restricted.json()).code,'account_age_restricted');
+  const [restrictedAccount]=await sql`select status,birth_date from user_accounts where id=${account.id}`;
+  assert.deepEqual(restrictedAccount,{status:'suspended',birth_date:null});
+  await assert.rejects(call('birthday',undefined,legacyCookie),error=>error.status===401);
+  assert.equal((await call('login',legacyCredentials)).status,403);
+
+  const teen={...registration,username:'teen_member',email:'teen@example.test',birthday:teenBirthday};
+  const fromAustralia=fn=>fromRegion('192.0.2.3',fn);
+  const rejected=await fromAustralia(()=>call('signup/eligibility',{birthday:teen.birthday}));
+  assert.equal(rejected.status,403);
+  const regionalAgeCookie=rejected.headers.get('set-cookie').split(';')[0];
+  assert.equal((await fromAustralia(()=>call('signup',teen))).status,403);
+  assert.equal((await fromAustralia(()=>call('signup/eligibility',{birthday:registration.birthday},regionalAgeCookie))).status,403);
+  assert.equal((await fromAustralia(()=>call('signup/eligibility',{birthday:registration.birthday}))).status,200);
+  assert.equal((await fromRegion('192.0.2.1',()=>call('signup/eligibility',{birthday:teen.birthday}))).status,200);
+  assert.equal((await fromRegion('192.0.2.1',()=>call('signup',teen,regionalAgeCookie))).status,202);
+  const teenToken=mails.at(-1).text.match(/token=([A-Za-z0-9_-]{43})/)[1];
+  const ageError={status:403,code:'region_age_restricted'};
+  await assert.rejects(fromAustralia(()=>call('verify',{token:teenToken})),ageError);
+  const teenVerification=await fromRegion('192.0.2.1',()=>call('verify',{token:teenToken}));
+  const teenCookie=teenVerification.headers.getSetCookie().find(value=>value.startsWith('rebur_waitlist_session=')).split(';')[0];
+  assert.deepEqual(await (await fromRegion('192.0.2.1',()=>call('session',undefined,teenCookie))).json(),{user:null,waitlisted:true});
+  await assert.rejects(fromAustralia(()=>call('login',{identifier:teen.username,password:teen.password})),ageError);
+  await assert.rejects(fromAustralia(()=>call('session',undefined,teenCookie)),ageError);
+  await assert.rejects(fromAustralia(()=>handlePublicBeta(new Request(redeemUrl,{method:'POST',headers:{cookie:teenCookie,'content-type':'application/json'},body:'{"code":"ABC123"}'}),redeemUrl,{sql})),ageError);
 });

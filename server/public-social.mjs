@@ -76,6 +76,7 @@ export async function handlePublicSocial(request,url,dependencies={}){
     if(bio!==null&&bio.length>limits.profileBioCharacters)throw bad(`Your bio can be up to ${limits.profileBioCharacters} characters.`);
     const username=typeof data.username==='string'?data.username.trim().toLowerCase():null;
     if(data.username!==undefined&&(!username||!/^[a-z0-9_]{3,20}$/.test(username)))throw bad('Use 3–20 letters, numbers, or underscores for your username.');
+    if(username!==null){const [currentAccount]=await sql`select username,username_changed_at from user_accounts where id=${viewer.id}`;if(currentAccount&&username!==currentAccount.username&&currentAccount.username_changed_at&&new Date(currentAccount.username_changed_at).getTime()>Date.now()-14*24*60*60*1000){const availableAt=new Date(new Date(currentAccount.username_changed_at).getTime()+14*24*60*60*1000);throw Object.assign(new Error(`You can change your username again after ${availableAt.toLocaleDateString('en-US',{month:'short',day:'numeric'})}.`),{status:429,code:'username_cooldown'});}}
     const privateAccount=typeof data.privateAccount==='boolean'?data.privateAccount:null,allowCrawling=typeof data.allowCrawling==='boolean'?data.allowCrawling:null,allowReplies=data.allowReplies===undefined?null:['everyone','following','mentioned'].includes(data.allowReplies)?data.allowReplies:null,allowMentions=data.allowMentions===undefined?null:['everyone','following','none'].includes(data.allowMentions)?data.allowMentions:null,postAudience=['everyone','followers','private'].includes(data.postAudience)?data.postAudience:null;
     if(data.privateAccount!==undefined&&privateAccount===null||data.allowCrawling!==undefined&&allowCrawling===null||data.allowReplies!==undefined&&allowReplies===null||data.allowMentions!==undefined&&allowMentions===null||data.postAudience!==undefined&&postAudience===null)throw bad('Account settings are invalid.');
     const changePhoto=Object.hasOwn(data,'avatarId');
@@ -88,7 +89,7 @@ export async function handlePublicSocial(request,url,dependencies={}){
       for update
     ), account as (
       update user_accounts set
-        username=coalesce(${username}::text,username),display_name=coalesce(${name}::text,display_name),
+        username=coalesce(${username}::text,username),username_changed_at=case when ${username}::text is not null and ${username}::text<>username then now() else username_changed_at end,display_name=coalesce(${name}::text,display_name),
         first_name=case when ${!!parts}::boolean then ${parts?.firstName??null}::text when ${name}::text<>display_name then null else first_name end,
         last_name=case when ${!!parts}::boolean then ${parts?.lastName??null}::text when ${name}::text<>display_name then null else last_name end,
         updated_at=now()

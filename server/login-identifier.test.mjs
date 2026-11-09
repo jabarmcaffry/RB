@@ -1,4 +1,5 @@
 import test from 'node:test';
+import legalVersion from '../src/legal-version.json' with {type:'json'};
 import assert from 'node:assert/strict';
 import {randomUUID,scryptSync} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
@@ -16,7 +17,7 @@ test('username and email share password checks and account limits, and codes sti
   Object.assign(process.env,vars);t.after(()=>{neonConfig.fetchFunction=originalFetch;for(const [key,value] of Object.entries(before)){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
   neonConfig.fetchFunction=async(_url,{body})=>{const {query,params}=JSON.parse(body),{rows,fields}=await db.query(query,params,{rowMode:'array',serializers:{16:String,17:String},parsers:{17:String,1009:String,1184:String}});return Response.json({fields,rows:rows.map(row=>row.map(value=>value===null?null:String(value)))});};
   const id=randomUUID(),password='private test password',salt=Buffer.alloc(16),derived=scryptSync(password,salt,64,{N:65536,r:8,p:1,maxmem:128*1024*1024});
-  await db.query("insert into user_accounts(beta_access,id,username,email,password_hash,email_verified_at,terms_accepted_at,terms_version) values ('approved',$1,'tester','private@rebur.test',$2,now(),now(),'2026-11-06')",[id,`scrypt$65536$8$1$${salt.toString('hex')}$${derived.toString('hex')}`]);
+  await db.query("insert into user_accounts(beta_access,id,username,email,password_hash,email_verified_at,terms_accepted_at,terms_version) values ('approved',$1,'tester','private@rebur.test',$2,now(),now(),$3)",[id,`scrypt$65536$8$1$${salt.toString('hex')}$${derived.toString('hex')}`,legalVersion.version]);
   const sent=[];t.mock.method(globalThis,'fetch',async(_url,{body})=>{sent.push(JSON.parse(body));return Response.json({id:'test-email'});});
   const call=(path,data)=>{const url=new URL('/api/auth/'+path,'https://rebur.test');return handlePublicAuth(new Request(url,{method:'POST',headers:{origin:url.origin,'content-type':'application/json'},body:JSON.stringify(data)}),url);};
   for(const identifier of [' Tester ','@TESTER','PRIVATE@REBUR.TEST']){

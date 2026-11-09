@@ -1,5 +1,6 @@
 import {createHash,createHmac,randomBytes} from 'node:crypto';
 import {isIP} from 'node:net';
+import {assertAccountRegion,assertRegionalAccountAge} from './region-policy.mjs';
 
 export const betaOrigin=()=>new URL(process.env.PUBLIC_APP_ORIGIN||'https://www.rebur.co').origin;
 export const digest=value=>createHash('sha256').update(value).digest();
@@ -17,11 +18,11 @@ export async function recordBetaDevice(sql,id,context){
   await sql`insert into beta_signup_signals(account_id,device_hash,network_hash) values (${id},${context.deviceHash},${context.networkHash}) on conflict(account_id,device_hash) do update set last_seen_at=now(),network_hash=excluded.network_hash`;
   await sql`delete from beta_signup_signals where last_seen_at<now()-interval '90 days'`;
 }
-export async function registerBetaAccount(sql,request,{username,name,firstName=null,lastName=null,email,passwordHash,termsVersion,referral}){
+export async function registerBetaAccount(sql,request,{username,name,firstName=null,lastName=null,email,passwordHash,termsVersion,referral,birthday=null}){
   const context=enrollmentContext(request),token=readCookie(request,'rebur_beta_referral')||String(referral||''),ownToken=randomBytes(18).toString('base64url');
   const rows=await sql`with registered as (
-      insert into user_accounts(username,display_name,first_name,last_name,email,password_hash,terms_accepted_at,terms_version,beta_access,beta_referral_token)
-      values (${username},${name},${firstName},${lastName},${email},${passwordHash},now(),${termsVersion},'pending',${ownToken}) on conflict do nothing returning id,email,username,display_name
+      insert into user_accounts(username,display_name,first_name,last_name,email,password_hash,terms_accepted_at,terms_version,beta_access,beta_referral_token,birth_date)
+      values (${username},${name},${firstName},${lastName},${email},${passwordHash},now(),${termsVersion},'pending',${ownToken},${birthday}::date) on conflict do nothing returning id,email,username,display_name
     ), context as (
       insert into beta_signup_signals(account_id,device_hash,network_hash) select id,${context.deviceHash},${context.networkHash} from registered returning account_id
     ), referral as (
@@ -45,12 +46,14 @@ export async function betaMember(sql,request){
   const w=readCookie(request,'rebur_waitlist_session'),p=readCookie(request,'rebur_public_session');
   const waiting=/^[A-Za-z0-9_-]{43}$/.test(w)?w:'',publicToken=/^[A-Za-z0-9_-]{43}$/.test(p)?p:'';
   if(!waiting&&!publicToken)throw Object.assign(new Error('Sign in with your verified account to manage beta access.'),{status:401});
-  const [account]=await sql`select a.id,a.username,a.email,a.status,a.beta_access,a.beta_referral_token,a.created_at from user_accounts a
+  assertAccountRegion();
+  const [account]=await sql`select a.id,a.username,a.email,a.status,a.beta_access,a.beta_referral_token,a.created_at,a.birth_date::text birth_date from user_accounts a
     where a.email_verified_at is not null and a.status in ('active','warned') and (
       exists(select 1 from beta_waitlist_sessions s where s.account_id=a.id and s.token_hash=${digest(waiting)} and s.expires_at>now())
       or (${waiting}='' and exists(select 1 from public_sessions s where s.account_id=a.id and s.token_hash=${digest(publicToken)} and s.expires_at>now() and s.revoked_at is null and a.beta_access='approved'))
     ) limit 1`;
   if(!account)throw Object.assign(new Error('Sign in with your verified account to manage beta access.'),{status:401,code:'waitlist_sign_in_required'});
+  assertRegionalAccountAge(account.birth_date);
   return account;
 }
 export function referralEmailIdentity(value){

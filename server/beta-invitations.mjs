@@ -2,7 +2,7 @@ import {createHmac,randomBytes,randomUUID} from 'node:crypto';
 import {database} from './db.mjs';
 import {adminSession} from './admin-auth.mjs';
 import {requireAuthOrigin,rateLimit} from './public-auth.mjs';
-import {betaOrigin,betaCookie,readCookie,enrollmentContext,recordBetaDevice,betaMember,digest,qualifyReferral} from './beta-membership.mjs';
+import {betaOrigin,enrollmentContext,recordBetaDevice,betaMember,digest,qualifyReferral} from './beta-membership.mjs';
 
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 const bad=(message,status=400)=>Object.assign(new Error(message),{status,code:'invalid_beta_request'});
@@ -63,16 +63,7 @@ export async function redeemAccessCode(sql,accountId,hash){
 export async function handlePublicBeta(request,url,dependencies={}){
   if(url.host!==new URL(betaOrigin()).host)throw bad('Not found.',404);requireAuthOrigin(request,betaOrigin());
   const sql=dependencies.sql||database(),limit=dependencies.rateLimit||rateLimit;
-  if(url.pathname==='/api/beta/context'&&request.method==='POST'){
-    await limit(request,'beta-context',120,{windowSeconds:60});
-    const data=await input(request),context=enrollmentContext(request),response=json({ready:true});response.headers.append('set-cookie',context.cookie);
-    const token=String(data.referral||'');
-    if(/^[A-Za-z0-9_-]{24}$/.test(token)&&!readCookie(request,'rebur_beta_referral')){
-      const found=await sql`select id from user_accounts where beta_referral_token=${token} and email_verified_at is not null and status in ('active','warned')`;
-      if(found.length)response.headers.append('set-cookie',betaCookie('rebur_beta_referral',token,30*86400));
-    }
-    return response;
-  }
+  if(url.pathname==='/api/beta/context')return json({error:'Not found'},404);
   const account=await betaMember(sql,request);
   if(url.pathname==='/api/beta/status'&&request.method==='GET'){
     await limit(request,account.id,120,{windowSeconds:60});

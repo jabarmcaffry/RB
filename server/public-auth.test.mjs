@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import legalVersion from '../src/legal-version.json' with {type:'json'};
 import { createHash,randomBytes,randomUUID,scryptSync } from 'node:crypto';
 import { readFile,readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
@@ -48,7 +49,7 @@ test('account security flows require reauthentication, separate codes, and inval
   const passwordHash=`scrypt$65536$8$1$${salt.toString('hex')}$${hash.toString('hex')}`;
   const token='test-session';
   await db.query(`insert into user_accounts(beta_access,id,username,email,password_hash,email_verified_at,terms_accepted_at,terms_version,two_step_enabled)
-    values ('approved',$1,'tester','tester@rebur.test',$2,now(),now(),'2026-11-06',true)`,[account,passwordHash]);
+    values ('approved',$1,'tester','tester@rebur.test',$2,now(),now(),$3,true)`,[account,passwordHash,legalVersion.version]);
   await db.query("insert into public_sessions(token_hash,account_id,expires_at) values ($1,$2,now()+interval '1 day')",[createHash('sha256').update(token).digest(),account]);
   await db.query("insert into login_email_challenges(id,account_id,audience,code_hash,expires_at,resend_after) values ('pending',$1,'public',$2,now()+interval '5 minutes',now())",[account,Buffer.alloc(32)]);
 
@@ -128,7 +129,7 @@ test('account security flows require reauthentication, separate codes, and inval
   assert.deepEqual((await adminSession(new Request(adminOrigin,{headers:{cookie:adminCookie}}))).roles,['admin']);
 
   const target=randomUUID(),targetToken='target-session';
-  await db.query("insert into user_accounts(beta_access,id,username,email,email_verified_at,terms_accepted_at,terms_version) values ('approved',$1,'target','target@rebur.test',now(),now(),'2026-11-06')",[target]);
+  await db.query("insert into user_accounts(beta_access,id,username,email,email_verified_at,terms_accepted_at,terms_version) values ('approved',$1,'target','target@rebur.test',now(),now(),$2)",[target,legalVersion.version]);
   await db.query("insert into public_sessions(token_hash,account_id,expires_at) values ($1,$2,now()+interval '1 day')",[createHash('sha256').update(targetToken).digest(),target]);
   const enforce=action=>{
     const url=new URL(`/api/admin/users/${target}/${action}`,adminOrigin);
@@ -177,7 +178,7 @@ test('account security flows require reauthentication, separate codes, and inval
 
   rejectMail=true;
   const signupEmail='new@rebur.test';
-  const signup=await publicPost('signup',{email:signupEmail,username:'new_tester',name:'New Tester',password:'new tester password',acceptTerms:true});
+  const signup=await publicPost('signup',{email:signupEmail,username:'new_tester',name:'New Tester',password:'new tester password',birthday:'2000-06-26',acceptTerms:true,termsVersion:legalVersion.version});
   assert.equal(signup.status,503);
   assert.equal((await signup.json()).code,'verification_delivery_failed');
   rejectMail=false;
@@ -195,6 +196,15 @@ test('account security flows require reauthentication, separate codes, and inval
   const signupCookie=approvedLogin.headers.get('set-cookie').split(';')[0];
   const signupRequest=new Request(origin,{headers:{cookie:signupCookie}});
   assert.equal((await publicSession(signupRequest)).id,accountId);
+  await db.query("update user_accounts set terms_version='2026-11-06' where id=$1",[accountId]);
+  await assert.rejects(publicSession(signupRequest),error=>error.status===428);
+  const staleAcceptance=await publicPost('terms/accept',{acceptTerms:true,termsVersion:'2026-11-06'},{cookie:signupCookie});
+  assert.equal(staleAcceptance.status,409);
+  assert.equal((await staleAcceptance.json()).code,'terms_version_changed');
+  await assert.rejects(publicSession(signupRequest),error=>error.status===428);
+  const accepted=await publicPost('terms/accept',{acceptTerms:true,termsVersion:legalVersion.version},{cookie:signupCookie});
+  assert.equal(accepted.status,200);
+  assert.equal((await publicSession(signupRequest)).terms_version,legalVersion.version);
   assert.equal((await publicPost('logout',{}, {cookie:signupCookie})).status,204);
   await assert.rejects(publicSession(signupRequest),error=>error.status===401);
 });

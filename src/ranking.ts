@@ -12,6 +12,7 @@ export function validEngagement(value:unknown):value is Engagement[]{
 // A viewer can contribute each signal once per post/context/UTC day. Retain a
 // bounded recent window rather than growing local storage forever.
 export function recordEngagement(data:Data,event:Engagement):Data{
+  if(data.activityRestricted&&event.viewer===`person:${data.current}`)return data;
   if(!event.viewer||!data.posts.some(p=>p.id===event.post)||!validEngagement([event]))return data;
   const day=Math.floor(event.at/DAY);
   const events=(data.engagement||[]).filter(e=>e.at>=event.at-90*DAY);

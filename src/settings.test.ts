@@ -8,6 +8,8 @@ test('settings have backward-compatible defaults and isolated guest/profile pref
  let d=fixture();assert.deepEqual(getSettings(d),defaultSettings);
  assert.equal(getSettings(d).allowCrawling,true);assert.equal(indexingDirective(d,'reader'),undefined);
  assert.equal(getSettings(d).autoplayVideos,true);assert.equal(getSettings(d).mutedWords,'');
+ assert.equal(getSettings({...d,activityRestricted:true}).autoplayVideos,true);
+ assert.equal(getSettings({...d,autoplayRestricted:true,settings:{reader:{autoplayVideos:true}}}).autoplayVideos,false);
  assert.equal(getSettings(d).privateAccount,false);
  d=updateSettings(d,{theme:'dark',notifyReplies:false,autoplayVideos:true,mutedWords:'spoilers'});assert.equal(getSettings(d).theme,'dark');assert.equal(getSettings(d,'maya').theme,'system');
  assert.equal(getSettings(d,'reader').notifyReplies,false);

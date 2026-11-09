@@ -1,6 +1,7 @@
 import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
-import {ArrowRight,Check,ChevronDown,Copy,KeyRound,Mail,Users} from 'lucide-react';
+import {ArrowRight,CalendarDays,Check,ChevronDown,Copy,KeyRound,Mail,Users} from 'lucide-react';
 import {appFetch as fetch} from './app-mode';
+import {BirthdaySettings} from './BirthdaySettings';
 
 export function BetaNotice(){
   return <aside className="beta-notice" aria-label="Rebur beta">
@@ -65,6 +66,7 @@ export function WaitlistStatus({verified,username,email,signedIn,busy,error,mess
   const [code,setCode]=useState('');
   const [redeeming,setRedeeming]=useState(false);
   const [codeError,setCodeError]=useState('');
+  const [showBirthday,setShowBirthday]=useState(false);
   useEffect(()=>{
     if(!verified)return;
     const controller=new AbortController();
@@ -115,7 +117,7 @@ export function WaitlistStatus({verified,username,email,signedIn,busy,error,mess
   let icon:ReactNode=<Mail size={23}/>;
   if(verified){
     title='You’re on the list';
-    description=<>We’ll email you when your spot opens. Invite your friends to move up the list.</>;
+    description=<>We’ll email you when you’re in. Invite your friends to move up the list.</>;
     icon=null;
   }
   if(loading){
@@ -132,7 +134,7 @@ export function WaitlistStatus({verified,username,email,signedIn,busy,error,mess
     if(signedIn)icon=<Users size={22}/>;
   }
 
-  return <section className="account-status">
+  return <section className={verified&&!approved?'account-status account-waitlist':'account-status'}>
     <header className="account-intro">
       {!loading&&!loadError&&icon&&<span className="account-status-icon" aria-hidden="true">{icon}</span>}
       {verified&&!approved&&!loading&&!loadError&&reservedUsername&&<div className="account-reservation">
@@ -162,6 +164,12 @@ export function WaitlistStatus({verified,username,email,signedIn,busy,error,mess
           </div>
           {codeError&&<p className="account-feedback error" role="alert">{codeError}</p>}
         </form>
+      </details>
+    </div>}
+    {member&&!signedIn&&<div className="account-options">
+      <details onToggle={event=>setShowBirthday(event.currentTarget.open)}>
+        <summary><CalendarDays size={17} aria-hidden="true"/>Birthday<ChevronDown size={16} aria-hidden="true"/></summary>
+        {showBirthday&&<div className="account-option-body"><BirthdaySettings/></div>}
       </details>
     </div>}
     {(!approved||canSignIn)&&<div className="account-footer">
