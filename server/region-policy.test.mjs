@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {assertAccountRegion,connectionIp,createRegionPolicy} from './region-policy.mjs';
+import {assertAccountRegion,connectionIp,configureRegionPolicy,createRegionPolicy} from './region-policy.mjs';
 
 function request({edge,peer='2001:db8::1'}={}){
   return {
@@ -54,4 +54,12 @@ test('missing, invalid, or unavailable configuration does not enable accounts',(
     const policy=createRegionPolicy({regions,lookup});
     assert.throws(()=>policy.run(request(),assertAccountRegion),{code:'region_check_unavailable',status:503});
   }
+});
+
+test('an unconfigured production region service does not lock out ordinary sign-in',t=>{
+  t.mock.method(console,'error',()=>{});
+  const policy=configureRegionPolicy({NODE_ENV:'production',RENDER:'true'});
+  assert.doesNotThrow(()=>policy.run(request(),assertAccountRegion));
+  const configured=configureRegionPolicy({NODE_ENV:'production',RENDER:'true',REBUR_ACCOUNT_REGIONS:'US-TN'});
+  assert.throws(()=>configured.run(request({edge:'192.0.2.1'}),assertAccountRegion),{code:'region_check_unavailable',status:503});
 });

@@ -116,7 +116,7 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
       <input value={username} disabled={saving} onChange={event=>setUsername(event.target.value.toLowerCase())}
         autoComplete="username" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={20}
         pattern="[a-z0-9_]{3,20}" title="3–20 letters, numbers, or underscores" required/>
-    </span></label>
+    </span><small>You can change your username once every 14 days.</small></label>
     <label>Bio<textarea value={bio} disabled={saving} onChange={event=>setBio(event.target.value)} maxLength={limits.profileBioCharacters} rows={4} placeholder="Write a short bio…"/><small>{bio.length} / {limits.profileBioCharacters}</small></label>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <button className="button primary" disabled={!firstName.trim()||!username||busy}>{saving?'Saving…':'Save profile'}</button>

@@ -751,10 +751,14 @@ function PublicApp({local}:{local:boolean}) {
     if(latestData.current.people.some(person=>person.id!==me.id&&person.username.toLowerCase()===username)){
       throw new Error('That username is already in use.');
     }
+    const lastUsernameChange=latestData.current.people.find(person=>person.id===me.id)?.usernameChangedAt;
+    if(changingUsername&&lastUsernameChange&&Date.now()-lastUsernameChange<14*24*60*60*1000){
+      throw new Error('You can change your username once every 14 days.');
+    }
     if(initial.warning)throw new Error(initial.warning);
     if(upload)avatarId=await upload();
     const saveLocal=(current:Data)=>update(current,{
-      ...details,name,...(avatarId===undefined?{}:{avatarId,avatarReview:null}),
+      ...details,name,...(changingUsername?{usernameChangedAt:Date.now()}:{}),...(avatarId===undefined?{}:{avatarId,avatarReview:null}),
     });
     localStorage.setItem(LOCAL_DATA_KEY,JSON.stringify(saveLocal(latestData.current)));
     if(changingUsername&&ownProfileOpen())renamingProfile.current={id:me.id,pathname:routerLocation.pathname};
@@ -1402,7 +1406,7 @@ function PublicApp({local}:{local:boolean}) {
   if(route.page==='admin')return <AdminRedirect/>;
   const browsePage=['home','for-you','following','search'].includes(route.page);
   const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='saved'?'Saved':route.page==='analytics'?'Post analytics':'Page not found';
-  const rootRoutePending=!local&&routerLocation.pathname==='/'&&!routerLocation.hash&&(!sessionResolved|| (!!data.current&&!accountStateReady&&!termsAcceptanceRequired));
+  const rootRoutePending=!local&&routerLocation.pathname==='/'&&!routerLocation.hash&&!sessionResolved;
   if(rootRoutePending){
     return <main className="narrow-content" aria-busy="true"><p role="status">Loading Rebur…</p></main>;
   }

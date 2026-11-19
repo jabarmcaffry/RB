@@ -103,8 +103,11 @@ export function configureRegionPolicy(environment=process.env){
   const {NODE_ENV,RENDER,REBUR_DEPLOY_ENV,REBUR_ACCOUNT_REGIONS,REBUR_GEOIP_DATABASE,REBUR_GEOIP_R2_KEY}=environment;
   const renderIngress=RENDER==='true';
   const deployment=REBUR_DEPLOY_ENV||(renderIngress||NODE_ENV==='production'?'production':'development');
-  const enforce=!['development','preview'].includes(deployment)||!!REBUR_ACCOUNT_REGIONS?.trim();
-  if(!enforce)return {run:(_request,callback)=>callback()};
+  const configured=!!(REBUR_ACCOUNT_REGIONS?.trim()||REBUR_GEOIP_DATABASE?.trim()||REBUR_GEOIP_R2_KEY?.trim());
+  if(!configured){
+    if(deployment==='production')console.error('Regional account checks are not configured. Rebur is using its standard birthday eligibility check.');
+    return {run:(_request,callback)=>callback()};
+  }
 
   let database;
   if(REBUR_GEOIP_DATABASE||REBUR_GEOIP_R2_KEY){

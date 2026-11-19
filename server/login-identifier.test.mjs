@@ -58,5 +58,19 @@ test('username and email share password checks and account limits, and codes sti
       assert.equal(user.lastName,'De León');
     }
     assert.equal((await call('login',{identifier:'tester',password})).status,401);
+
+    const edit=details=>handlePublicSocial(new Request(profileUrl,{
+      method:'PATCH',headers:{origin:profileUrl.origin,cookie,'content-type':'application/json'},body:JSON.stringify(details),
+    }),profileUrl);
+    const [changed]=await db.query('select username_changed_at from user_accounts where id=$1',[id]).then(result=>result.rows);
+    const cooldown=await edit({username:'too_soon',bio:'Should not be saved'});
+    assert.equal(cooldown.status,409);
+    assert.equal((await cooldown.json()).code,'username_cooldown');
+    assert.equal((await db.query('select bio from public_profiles where account_id=$1',[id])).rows[0].bio,'');
+    assert.equal((await edit({username:'NEW_TESTER',bio:'A new bio'})).status,200,'keeping the same username permits other profile edits');
+    assert.equal(new Date((await db.query('select username_changed_at from user_accounts where id=$1',[id])).rows[0].username_changed_at).getTime(),new Date(changed.username_changed_at).getTime());
+    await db.query("update user_accounts set username_changed_at=now()-interval '14 days' where id=$1",[id]);
+    const renames=await Promise.all([edit({username:'next_tester'}),edit({username:'other_tester'})]);
+    assert.deepEqual(renames.map(response=>response.status).sort(),[200,409],'only one concurrent rename succeeds after 14 days');
   });
 });

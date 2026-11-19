@@ -4,7 +4,7 @@ import {validLocalSupportTickets,type SupportTicket} from './support-model';
 import {getSettings,validSettings,type PostAudience,type UserSettings} from './settings';
 import type {Attachment} from './media';
 import {validEngagement, type Engagement} from './ranking';
-export type Person = { id: string; name: string; firstName?:string|null; lastName?:string|null; username: string; bio: string; color: string; avatarId?:string|null; avatarReview?:'pending'|'unavailable'|null; sample?: boolean; followers?:number; followingCount?:number; postCount?:number };
+export type Person = { id: string; name: string; firstName?:string|null; lastName?:string|null; username: string; usernameChangedAt?:number; bio: string; color: string; avatarId?:string|null; avatarReview?:'pending'|'unavailable'|null; sample?: boolean; followers?:number; followingCount?:number; postCount?:number };
 export type PostBlock = { type: 'text'; text: string } | { type: 'media'; attachment: Attachment };
 export type PostGroup = { type: 'text'; text: string } | { type: 'media'; attachments: Attachment[] };
 export type Post = { delivery?:'sending'|'failed'; deliveryError?:string; id: string; author: string; text: string; topic: string; created: number; edited?: boolean; ai?: boolean; serverBacked?: boolean; searchOnly?: boolean; serverLikeCount?:number; serverRankingLikeCount?:number; serverFollowedEndorsed?:boolean; serverLiked?:boolean; serverRepostCount?:number; serverRepostedByViewer?:boolean; serverRepostId?:string; quotedPost?: string; quotedReply?:string; quotedReplyData?:Reply; audience?:PostAudience; views?: number; viewDays?: Record<string,string>; attachment?: Attachment; attachments?: Attachment[]; blocks?: PostBlock[] };

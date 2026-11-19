@@ -76,7 +76,6 @@ export async function handlePublicSocial(request,url,dependencies={}){
     if(bio!==null&&bio.length>limits.profileBioCharacters)throw bad(`Your bio can be up to ${limits.profileBioCharacters} characters.`);
     const username=typeof data.username==='string'?data.username.trim().toLowerCase():null;
     if(data.username!==undefined&&(!username||!/^[a-z0-9_]{3,20}$/.test(username)))throw bad('Use 3–20 letters, numbers, or underscores for your username.');
-    if(username!==null){const [currentAccount]=await sql`select username,username_changed_at from user_accounts where id=${viewer.id}`;if(currentAccount&&username!==currentAccount.username&&currentAccount.username_changed_at&&new Date(currentAccount.username_changed_at).getTime()>Date.now()-14*24*60*60*1000){const availableAt=new Date(new Date(currentAccount.username_changed_at).getTime()+14*24*60*60*1000);throw Object.assign(new Error(`You can change your username again after ${availableAt.toLocaleDateString('en-US',{month:'short',day:'numeric'})}.`),{status:429,code:'username_cooldown'});}}
     const privateAccount=typeof data.privateAccount==='boolean'?data.privateAccount:null,allowCrawling=typeof data.allowCrawling==='boolean'?data.allowCrawling:null,allowReplies=data.allowReplies===undefined?null:['everyone','following','mentioned'].includes(data.allowReplies)?data.allowReplies:null,allowMentions=data.allowMentions===undefined?null:['everyone','following','none'].includes(data.allowMentions)?data.allowMentions:null,postAudience=['everyone','followers','private'].includes(data.postAudience)?data.postAudience:null;
     if(data.privateAccount!==undefined&&privateAccount===null||data.allowCrawling!==undefined&&allowCrawling===null||data.allowReplies!==undefined&&allowReplies===null||data.allowMentions!==undefined&&allowMentions===null||data.postAudience!==undefined&&postAudience===null)throw bad('Account settings are invalid.');
     const changePhoto=Object.hasOwn(data,'avatarId');
@@ -89,11 +88,12 @@ export async function handlePublicSocial(request,url,dependencies={}){
       for update
     ), account as (
       update user_accounts set
-        username=coalesce(${username}::text,username),username_changed_at=case when ${username}::text is not null and ${username}::text<>username then now() else username_changed_at end,display_name=coalesce(${name}::text,display_name),
+        username=coalesce(${username}::text,username),username_changed_at=case when ${username}::text is not null and ${username}::text<>lower(username) then now() else username_changed_at end,display_name=coalesce(${name}::text,display_name),
         first_name=case when ${!!parts}::boolean then ${parts?.firstName??null}::text when ${name}::text<>display_name then null else first_name end,
         last_name=case when ${!!parts}::boolean then ${parts?.lastName??null}::text when ${name}::text<>display_name then null else last_name end,
         updated_at=now()
       where id=${viewer.id} and (not ${changePhoto}::boolean or ${avatarId}::uuid is null or exists(select 1 from eligible_photo))
+        and (${username}::text is null or ${username}::text=lower(username) or username_changed_at is null or username_changed_at<=now()-interval '14 days')
       returning id,username,display_name,first_name,last_name
     ), profile as (insert into public_profiles(account_id,bio,private_account,allow_crawling,allow_replies,allow_mentions,post_audience,avatar_media_id) select id,coalesce(${bio}::text,''),coalesce(${privateAccount},false),coalesce(${allowCrawling},false),coalesce(${allowReplies},'everyone'),coalesce(${allowMentions},'everyone'),coalesce(${postAudience},'everyone'),${avatarId}::uuid from account where true on conflict(account_id) do update set bio=coalesce(${bio}::text,public_profiles.bio),private_account=coalesce(${privateAccount},public_profiles.private_account),allow_crawling=coalesce(${allowCrawling},public_profiles.allow_crawling),allow_replies=coalesce(${allowReplies},public_profiles.allow_replies),allow_mentions=coalesce(${allowMentions},public_profiles.allow_mentions),post_audience=coalesce(${postAudience},public_profiles.post_audience),
       avatar_media_id=case when ${changePhoto}::boolean then excluded.avatar_media_id else public_profiles.avatar_media_id end,
@@ -107,7 +107,17 @@ export async function handlePublicSocial(request,url,dependencies={}){
           throw Object.assign(new Error('That username is already in use.'),{status:409,code:'username_unavailable'});
         throw error;
       });
-    if(!rows.length)throw bad('This photo is unavailable. Choose another photo.',409);
+    if(!rows.length){
+      if(username!==null){
+        const [account]=await sql`select username,username_changed_at,username_changed_at+interval '14 days' available_at
+          from user_accounts where id=${viewer.id} and lower(username)<>${username} and username_changed_at>now()-interval '14 days'`;
+        if(account){
+          const availableAt=new Date(account.available_at).toISOString();
+          return json({error:`You can change your username again on ${new Date(availableAt).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'})} UTC.`,code:'username_cooldown',availableAt},409);
+        }
+      }
+      throw bad('This photo is unavailable. Choose another photo.',409);
+    }
     const [photo]=await sql`select avatar_id,avatar_review from public_profile_photos where account_id=${viewer.id}`;
     return json({profile:{...publicProfile({...rows[0],...photo}),firstName:rows[0].first_name,lastName:rows[0].last_name,avatarReview:photo?.avatar_review??null}});
   }

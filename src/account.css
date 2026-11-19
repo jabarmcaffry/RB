@@ -251,12 +251,12 @@ html[data-theme="dark"] .account-referral .account-feedback.error { color: #f4b5
   .account-dialog-bar { padding: 8px 12px 8px 19px; }
   .account-dialog-body { padding: 23px 20px 19px; }
   .account-intro { margin-bottom: 21px; }
-  .account-waitlist .account-intro { margin-bottom: 16px; }
+  .account-waitlist .account-intro { margin-bottom: 22px; }
   .account-waitlist .account-intro h2 { font-size: clamp(21px, 5.5vw, 25px); line-height: 1.15; }
-  .account-waitlist .account-intro p { margin-top: 7px; font-size: 12.5px; line-height: 1.45; }
-  .account-waitlist .account-reservation { margin-bottom: 14px; font-size: 12px; }
+  .account-waitlist .account-intro p { margin-top: 10px; font-size: 13px; line-height: 1.6; }
+  .account-waitlist .account-reservation { margin-bottom: 18px; font-size: 12px; }
   .account-waitlist .account-reservation strong { font-size: 16px; }
-  .account-waitlist .account-options { margin-top: 12px; gap: 10px; }
+  .account-waitlist .account-options { margin-top: 16px; gap: 10px; }
   .account-waitlist .account-fields { gap: 12px; }
 }
 
