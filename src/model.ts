@@ -1,3 +1,4 @@
+import type {PrivacyState} from './privacy';
 import {validBoosts,type Boost} from './boosts';
 import {appendEllipsis} from './text-preview';
 import {validLocalSupportTickets,type SupportTicket} from './support-model';
@@ -59,7 +60,7 @@ export type Notice = { id: string; user: string; actor: string; post: string; te
 export type Report = { id: string; user: string; target: string; targetKind?:'post'|'reply'|'profile'; reason: string; created: number };
 export type HomeTab = 'for-you' | 'home' | 'following';
 export type Repost = { id?: string; user: string; post: string; created: number; comment?: string };
-export type Data = { supportTickets?:SupportTicket[]; version: 1; people: Person[]; posts: Post[]; replies: Reply[]; likes: Record<string,string[]>; saves: Record<string,string[]>; follows: Record<string,string[]>; blocks: Record<string,string[]>; notices: Notice[]; reports: Report[]; current: string | null; activityRestricted?:boolean; autoplayRestricted?:boolean; dislikes?: Record<string,string[]>; engagement?: Engagement[]; boosts?:Boost[]; settings?:Record<string,Partial<UserSettings>>; preferences?: Record<string,HomeTab>; reposts?: Repost[];followRequests?:FollowRequest[] };
+export type Data = { supportTickets?:SupportTicket[]; version: 1; people: Person[]; posts: Post[]; replies: Reply[]; likes: Record<string,string[]>; saves: Record<string,string[]>; follows: Record<string,string[]>; blocks: Record<string,string[]>; notices: Notice[]; reports: Report[]; current: string | null; privacy?:PrivacyState;personalizationRestricted?:boolean;analyticsRestricted?:boolean;activityRestricted?:boolean; autoplayRestricted?:boolean; dislikes?: Record<string,string[]>; engagement?: Engagement[]; boosts?:Boost[]; settings?:Record<string,Partial<UserSettings>>; preferences?: Record<string,HomeTab>; reposts?: Repost[];followRequests?:FollowRequest[] };
 export const STORAGE_KEY = 'rebur.local.v1';
 export const uid = () => crypto.randomUUID();
 let sessionGuestId: string | undefined;

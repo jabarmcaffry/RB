@@ -1,3 +1,7 @@
+# Historical research — current implementation is separate
+
+This November 8 research note includes scope questions and future legislation. It is not active policy configuration. The November 24 implementation is documented in [Current privacy controls](current-privacy-controls.md); no future law is automatically activated.
+
 # Rebur regional privacy and online safety review
 
 Reviewed November 8, 2026. This is an internal beta review for a service with public guest browsing, waitlisted and approved accounts, user posts, and a personalized feed. The U.S. inventory screens every state for broad consumer privacy law and flags separate online safety and privacy rules. The international section screens selected markets. Applicability depends on how Rebur operates, whom it serves, and what information it processes.

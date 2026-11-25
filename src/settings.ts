@@ -18,7 +18,7 @@ export const getSettings=(data:Data,user=data.current):UserSettings=>{
   const stored=data.settings?.[settingsKey(data,user)]||{};
   const settings=Object.fromEntries(Object.entries({...defaultSettings,...stored}).filter(([key])=>Object.hasOwn(defaultSettings,key))) as UserSettings;
   if(user&&user===data.current){
-    if(data.activityRestricted)settings.personalizeInterests=false;
+    if(data.personalizationRestricted??data.activityRestricted)settings.personalizeInterests=false;
     if(data.autoplayRestricted)settings.autoplayVideos=false;
   }
   return settings;

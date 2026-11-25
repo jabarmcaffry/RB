@@ -12,7 +12,7 @@ export function validEngagement(value:unknown):value is Engagement[]{
 // A viewer can contribute each signal once per post/context/UTC day. Retain a
 // bounded recent window rather than growing local storage forever.
 export function recordEngagement(data:Data,event:Engagement):Data{
-  if(data.activityRestricted&&event.viewer===`person:${data.current}`)return data;
+  if(event.viewer===`person:${data.current}`&&(data.activityRestricted||(data.analyticsRestricted&&!getSettings(data).personalizeInterests)))return data;
   if(!event.viewer||!data.posts.some(p=>p.id===event.post)||!validEngagement([event]))return data;
   const day=Math.floor(event.at/DAY);
   const events=(data.engagement||[]).filter(e=>e.at>=event.at-90*DAY);
@@ -126,6 +126,7 @@ export function personalizedFeed(data:Data,now=Date.now()):Post[]{
   const user=data.current,viewer=user?`person:${user}`:undefined;
   const blocked=new Set(user?data.blocks[user]||[]:[]),followed=new Set((user?data.follows[user]||[]:[]).filter(id=>!blocked.has(id)));
   const posts=data.posts.filter(p=>!isSearchOnly(data,p)&&!blocked.has(p.author));
+  if(data.personalizationRestricted)return [...posts].sort((a,b)=>b.created-a.created||a.id.localeCompare(b.id));
   const interests=new Map<string,number>();
   const textOf=(p:Post)=>p.text+' '+(data.posts.find(q=>q.id===p.quotedPost&&!blocked.has(q.author))?.text||'')+' '+((data.replies.find(r=>r.id===p.quotedReply&&!blocked.has(r.author))||p.quotedReplyData)?.text||'');
   const tokenSets=new Map(posts.map(p=>[p.id,new Set(topicWords(textOf(p)))]));

@@ -1,9 +1,10 @@
+import type {PrivacyState} from './privacy';
 import {useEffect,useId,useState,type FormEvent} from 'react';
 import {appFetch as fetch} from './app-mode';
 
 type BirthdayDetails={birthday:string|null;canCorrect:boolean;activityRestricted:boolean;autoplayRestricted:boolean};
 
-export function BirthdaySettings({onAgeRestrictionsChange}:{onAgeRestrictionsChange?:(activityRestricted:boolean,autoplayRestricted:boolean)=>void}={}){
+export function BirthdaySettings({onAgeRestrictionsChange}:{onAgeRestrictionsChange?:(activityRestricted:boolean,autoplayRestricted:boolean,privacy?:PrivacyState)=>void}={}){
   const id=useId();
   const [details,setDetails]=useState<BirthdayDetails|null>(null);
   const [birthday,setBirthday]=useState('');
@@ -45,7 +46,7 @@ export function BirthdaySettings({onAgeRestrictionsChange}:{onAgeRestrictionsCha
         throw new Error(result.error||'Could not save your birthday.');
       }
       setDetails(result);setBirthday(result.birthday||'');setSaved(true);
-      onAgeRestrictionsChange?.(result.activityRestricted===true,result.autoplayRestricted===true);
+      onAgeRestrictionsChange?.(result.activityRestricted===true,result.autoplayRestricted===true,result);
     }catch(error){setError(error instanceof Error?error.message:'Could not save your birthday.');}
     finally{setPassword('');setBusy(false);}
   }

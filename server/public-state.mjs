@@ -1,5 +1,6 @@
 import { database } from './db.mjs';
 import { publicSession, rateLimit } from './public-auth.mjs';
+import {privacyRequirements,privacyConsentVersion} from './privacy-policy.mjs';
 
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 const bad=(message,status=400)=>Object.assign(new Error(message),{status,code:'invalid_input'});
@@ -25,11 +26,12 @@ export async function handlePublicState(request){
   if(request.method==='GET'){
     const rows=await database()`select state from public_account_state where account_id=${viewer.id}`;
     const state=rows[0]?.state||{};
-    if(viewer.activity_restricted){
+    state.settings={...state.settings,personalizeInterests:state.settings?.personalizeInterests??true};
+    if(viewer.personalization_restricted){
       state.engagement=[];
-      state.settings={...state.settings,personalizeInterests:false};
     }
-    return json({state,activityRestricted:viewer.activity_restricted,autoplayRestricted:viewer.autoplay_restricted});
+    if(state.settings?.personalizeInterests===false)state.engagement=[];
+    return json({state,privacy:viewer.privacy,...viewer.privacy});
   }
   if(request.method!=='PUT')return json({error:'Not found'},404);
   let input;try{input=await request.json();}catch{throw bad('Expected a JSON object.');}
@@ -37,20 +39,30 @@ export async function handlePublicState(request){
   state.engagement=state.engagement.map(event=>({...event,viewer:`person:${viewer.id}`}));
   state.reposts=state.reposts.filter(repost=>repost.user===viewer.id).map(repost=>({...repost,user:viewer.id}));
   const sql=database();
-  const payload=JSON.stringify(state);
+  const payload=JSON.stringify(state),rules=privacyRequirements();
   // Lock the account while writing so a concurrent birthday correction cannot
   // be followed by a stale write that restores behavioral history.
   const [saved]=await sql`with account as materialized (
-      select id,coalesce(birth_date>(current_date-interval '18 years')::date,false) restricted
+      select id,birth_date,privacy_choices
       from user_accounts where id=${viewer.id} and status in ('active','warned') and beta_access='approved' for update
+    ), permissions as (
+      select id,
+        not(coalesce(birth_date>(current_date-interval '18 years')::date,true) and ${rules.minorPersonalizationProhibited})
+          and (not(coalesce(birth_date>(current_date-interval '18 years')::date,true) and ${rules.minorConsentRequired})
+            or (privacy_choices->'personalization'->>'granted'='true' and privacy_choices->'personalization'->>'noticeVersion'=${privacyConsentVersion})) personalization_allowed,
+        case when coalesce(birth_date>(current_date-interval '18 years')::date,true) and ${rules.minorConsentRequired}
+          then coalesce(privacy_choices->'analytics'->>'granted'='true' and privacy_choices->'analytics'->>'noticeVersion'=${privacyConsentVersion},false)
+          else coalesce(privacy_choices->'analytics'->>'granted'<>'false',true) end analytics_allowed
+      from account
     ), state as (
       insert into public_account_state(account_id,state,updated_at)
-      select id,case when restricted then
-        jsonb_set(jsonb_set(${payload}::jsonb,'{engagement}','[]'::jsonb),'{settings,personalizeInterests}','false'::jsonb)
-        else ${payload}::jsonb end,now() from account
+      select id,case when not coalesce(personalization_allowed,false) then
+        jsonb_set(${payload}::jsonb,'{engagement}','[]'::jsonb)
+        when ${state.settings.personalizeInterests===false} then jsonb_set(${payload}::jsonb,'{engagement}','[]'::jsonb)
+        else ${payload}::jsonb end,now() from permissions
       on conflict(account_id) do update set state=excluded.state,updated_at=now() returning updated_at
-    ) select state.updated_at,account.restricted from state cross join account`;
+    ) select state.updated_at,permissions.analytics_allowed from state cross join permissions`;
   if(!saved)return json({error:'Sign in required.'},401);
-  if(!saved.restricted&&state.engagement.length)await sql`with allowed as materialized (select id from user_accounts where id=${viewer.id} and status in ('active','warned') and beta_access='approved' and (birth_date is null or birth_date<=(current_date-interval '18 years')::date) for update),events as (select (event->>'post')::uuid post_id,event->>'kind' kind,event->>'context' context,nullif(event->>'position','')::integer position,coalesce(nullif(event->>'durationMs','')::bigint,0) duration_ms,to_timestamp((event->>'at')::double precision/1000)::date event_day from jsonb_array_elements(${JSON.stringify(state.engagement)}::jsonb) event),visible as (select e.* from events e join public_posts p on p.id=e.post_id join user_accounts author on author.id=p.account_id join public_profiles profile on profile.account_id=author.id where p.publication_state='published' and author.status in ('active','warned') and author.beta_access='approved' and (p.account_id=${viewer.id} or (not profile.private_account and p.audience='everyone') or (p.audience<>'private' and exists(select 1 from public_follows f where f.requester_id=${viewer.id} and f.recipient_id=p.account_id and (p.audience<>'followers' or exists(select 1 from public_follows mutual where mutual.requester_id=p.account_id and mutual.recipient_id=${viewer.id}))))) and not exists(select 1 from public_blocks b where (b.blocker_id=${viewer.id} and b.blocked_id=p.account_id) or (b.blocker_id=p.account_id and b.blocked_id=${viewer.id})) and e.event_day<=current_date and e.event_day>=current_date-interval '180 days') insert into public_post_engagement(post_id,account_id,kind,context,position,event_day,duration_ms) select post_id,${viewer.id},kind,context,position,event_day,duration_ms from visible cross join allowed where true on conflict(post_id,account_id,kind,context,event_day) do update set duration_ms=greatest(public_post_engagement.duration_ms,excluded.duration_ms) where excluded.kind='dwell' and excluded.duration_ms>public_post_engagement.duration_ms`;
+  if(saved.analytics_allowed&&state.engagement.length)await sql`with locked_account as materialized (select id,birth_date,privacy_choices from user_accounts where id=${viewer.id} and status in ('active','warned') and beta_access='approved' for update), allowed as materialized (select id,coalesce((privacy_choices->'analytics'->>'updatedAt')::timestamptz,'-infinity'::timestamptz) analytics_since from locked_account where case when coalesce(birth_date>(current_date-interval '18 years')::date,true) and ${rules.minorConsentRequired} then coalesce(privacy_choices->'analytics'->>'granted'='true' and privacy_choices->'analytics'->>'noticeVersion'=${privacyConsentVersion},false) else coalesce(privacy_choices->'analytics'->>'granted'<>'false',true) end),events as (select (event->>'post')::uuid post_id,event->>'kind' kind,event->>'context' context,nullif(event->>'position','')::integer position,coalesce(nullif(event->>'durationMs','')::bigint,0) duration_ms,to_timestamp((event->>'at')::double precision/1000) at,to_timestamp((event->>'at')::double precision/1000)::date event_day from jsonb_array_elements(${JSON.stringify(state.engagement)}::jsonb) event),visible as (select e.* from events e join public_posts p on p.id=e.post_id join user_accounts author on author.id=p.account_id join public_profiles profile on profile.account_id=author.id where p.publication_state='published' and author.status in ('active','warned') and author.beta_access='approved' and (p.account_id=${viewer.id} or (not profile.private_account and p.audience='everyone') or (p.audience<>'private' and exists(select 1 from public_follows f where f.requester_id=${viewer.id} and f.recipient_id=p.account_id and (p.audience<>'followers' or exists(select 1 from public_follows mutual where mutual.requester_id=p.account_id and mutual.recipient_id=${viewer.id}))))) and not exists(select 1 from public_blocks b where (b.blocker_id=${viewer.id} and b.blocked_id=p.account_id) or (b.blocker_id=p.account_id and b.blocked_id=${viewer.id})) and e.event_day<=current_date and e.event_day>=current_date-interval '180 days') insert into public_post_engagement(post_id,account_id,kind,context,position,event_day,duration_ms) select post_id,${viewer.id},kind,context,position,event_day,duration_ms from visible cross join allowed where visible.at>=allowed.analytics_since on conflict(post_id,account_id,kind,context,event_day) do update set duration_ms=greatest(public_post_engagement.duration_ms,excluded.duration_ms) where excluded.kind='dwell' and excluded.duration_ms>public_post_engagement.duration_ms`;
   return json({saved:true,updatedAt:saved.updated_at});
 }

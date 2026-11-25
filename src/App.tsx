@@ -1,4 +1,5 @@
 import {BetaNotice,WaitlistStatus} from './BetaNotice';
+import {Footer} from './Footer';
 import {saveSubmission,removeSubmission,loadSubmissions,orderSubmissions} from './submission-storage';
 import {ConversationPreview,PostBylineMeta} from './ReplyPreview';
 import {ConversationSheet} from './ConversationSheet';
@@ -499,10 +500,10 @@ function PublicApp({local}:{local:boolean}) {
         return {
           ...current,
           people:existing?current.people.map(person=>person.id===account.id?account:person):[...current.people,account],
-          current:account.id,activityRestricted:true,autoplayRestricted:true,
+          current:account.id,privacy:payload.privacy,personalizationRestricted:payload.privacy?.personalizationRestricted??true,analyticsRestricted:payload.privacy?.analyticsRestricted??true,activityRestricted:payload.privacy?.activityRestricted??true,autoplayRestricted:payload.privacy?.autoplayRestricted??false,
           preferences:{...current.preferences,[user.id]:homepage},
           settings:{...current.settings,[user.id]:{
-            ...current.settings?.[user.id],followingFeed:home?.followingFeed===true,
+            ...current.settings?.[user.id],personalizeInterests:false,followingFeed:home?.followingFeed===true,
             privateAccount:user.privateAccount,allowCrawling:user.allowCrawling,allowReplies:user.allowReplies,allowMentions:user.allowMentions,postAudience:user.postAudience,
           }},
         };
@@ -574,7 +575,7 @@ function PublicApp({local}:{local:boolean}) {
   const feedCandidates=useMemo(()=>discovery.ids&&route.page!=='search'?visibleRows.posts.filter(post=>discovery.ids!.includes(post.id)||post.delivery||submittedPostIds.includes(post.id)):visibleRows.posts,[visibleRows.posts,discovery.ids,route.page,submittedPostIds]);
   const feedData={...data,posts:feedCandidates,replies:visibleRows.replies};
   const followingPosts=useMemo(()=>feedEntries(feedData,true),[feedCandidates,data.follows,data.blocks,data.current]);
-  const forYouPosts=useMemo(()=>personalizedFeed(feedData).map(post=>({post,created:post.created})),[routerLocation.key,data.current,data.activityRestricted,feedCandidates,data.likes,data.dislikes,data.saves,data.follows,data.blocks,data.reposts,data.replies,data.settings]);
+  const forYouPosts=useMemo(()=>personalizedFeed(feedData).map(post=>({post,created:post.created})),[routerLocation.key,data.current,data.personalizationRestricted,data.activityRestricted,feedCandidates,data.likes,data.dislikes,data.saves,data.follows,data.blocks,data.reposts,data.replies,data.settings]);
   const listContext=route.page==='search'&&!route.value.startsWith('@')?searchContext(route.value):route.page==='for-you'?'feed':route.page==='following'?'following':null;
   const rankedPosts=route.page==='search'?results:(route.page==='following'?followingPosts:forYouPosts).map(e=>e.post);
   const clickedPlacement=useRef<{post:string;context:string;position:number}|null>(null);
@@ -594,9 +595,18 @@ function PublicApp({local}:{local:boolean}) {
   useEffect(()=>{
     if(!isPublicServer()||!data.current||termsAcceptanceRequired){setAccountStateReady(false);return;}
     let cancelled=false;setAccountStateReady(false);
-    fetch('/api/account/state',{credentials:'same-origin'}).then(async response=>{const payload=response.ok?await response.json():null;if(!response.ok)throw new Error('Could not load account preferences.');if(cancelled||!payload)return;const state=payload.state||{};setData(current=>{if(current.current!==data.current)return current;const user=data.current!,previous=current.notices.filter(item=>item.user!==user),noticeRows=Array.isArray(state.notices)?state.notices.map((item:Notice)=>({...item,user})):[],dislikes=Object.fromEntries((state.dislikes||[]).map((id:string)=>[id,[user]])),reposts=isPublicServer()?[]:(Array.isArray(state.reposts)?state.reposts.map((item:any)=>({...item,user})):[]),repostPosts=reposts.filter((item:any)=>!current.posts.some(post=>post.id===item.id)).map((item:any)=>({id:item.id,author:user,text:item.comment||'',topic:'',created:item.created,quotedPost:item.post}));return {...current,activityRestricted:payload.activityRestricted===true,autoplayRestricted:payload.autoplayRestricted===true,settings:{...current.settings,[user]:{...current.settings?.[user],...(state.settings||{})}},preferences:{...current.preferences,[user]:state.homepage||homepagePreference(current,user)},saves:{...current.saves,[user]:Array.isArray(state.saves)?state.saves:[]},dislikes,engagement:Array.isArray(state.engagement)?state.engagement:[],notices:[...previous,...noticeRows],reposts,posts:[...repostPosts,...current.posts]};});setAccountStateReady(true);}).catch(()=>{if(!cancelled){setStorageError('Could not load account data from Rebur. Your changes will not be saved until the connection is restored.');setAccountStateReady(true);}});
+    fetch('/api/account/state',{credentials:'same-origin'}).then(async response=>{const payload=response.ok?await response.json():null;if(!response.ok)throw new Error('Could not load account preferences.');if(cancelled||!payload)return;const state=payload.state||{};setData(current=>{if(current.current!==data.current)return current;const user=data.current!,previous=current.notices.filter(item=>item.user!==user),noticeRows=Array.isArray(state.notices)?state.notices.map((item:Notice)=>({...item,user})):[],dislikes=Object.fromEntries((state.dislikes||[]).map((id:string)=>[id,[user]])),reposts=isPublicServer()?[]:(Array.isArray(state.reposts)?state.reposts.map((item:any)=>({...item,user})):[]),repostPosts=reposts.filter((item:any)=>!current.posts.some(post=>post.id===item.id)).map((item:any)=>({id:item.id,author:user,text:item.comment||'',topic:'',created:item.created,quotedPost:item.post}));return {...current,privacy:payload.privacy,personalizationRestricted:payload.personalizationRestricted===true,analyticsRestricted:payload.analyticsRestricted===true,activityRestricted:payload.activityRestricted===true,autoplayRestricted:payload.autoplayRestricted===true,settings:{...current.settings,[user]:{...current.settings?.[user],...(state.settings||{})}},preferences:{...current.preferences,[user]:state.homepage||homepagePreference(current,user)},saves:{...current.saves,[user]:Array.isArray(state.saves)?state.saves:[]},dislikes,engagement:Array.isArray(state.engagement)?state.engagement:[],notices:[...previous,...noticeRows],reposts,posts:[...repostPosts,...current.posts]};});setAccountStateReady(true);}).catch(()=>{if(!cancelled){setStorageError('Could not load account data from Rebur. Your changes will not be saved until the connection is restored.');setAccountStateReady(false);}});
     return()=>{cancelled=true;};
   },[data.current,termsAcceptanceRequired]);
+  useEffect(()=>{
+    if(!isPublicServer()||!data.current||!accountStateReady||data.privacy?.locationKnown)return;
+    const owner=data.current,controller=new AbortController();
+    const timer=window.setInterval(()=>{void fetch('/api/account/privacy',{credentials:'same-origin',signal:controller.signal}).then(async response=>{
+      if(!response.ok)return;const privacy=await response.json();
+      if(!controller.signal.aborted&&privacy.locationKnown)setData(current=>current.current===owner?{...current,privacy,personalizationRestricted:privacy.personalizationRestricted,analyticsRestricted:privacy.analyticsRestricted,activityRestricted:privacy.activityRestricted,autoplayRestricted:privacy.autoplayRestricted,engagement:privacy.activityRestricted?[]:current.engagement}:current);
+    }).catch(()=>undefined);},10_000);
+    return()=>{controller.abort();window.clearInterval(timer);};
+  },[data.current,accountStateReady,data.privacy?.locationKnown]);
   useEffect(()=>{
     if(!isPublicServer()||!data.current)return;
     let cancelled=false;
@@ -626,7 +636,7 @@ function PublicApp({local}:{local:boolean}) {
   useEffect(()=>{
     if(!accountStateWriter.current||!data.current)return;
     const account=data.current,settings=getSettings(data,account);
-    const persistedSettings=data.autoplayRestricted?{...settings,autoplayVideos:data.settings?.[account]?.autoplayVideos}:settings;
+    const persistedSettings={...settings,...(data.autoplayRestricted?{autoplayVideos:data.settings?.[account]?.autoplayVideos}:{}),...(data.personalizationRestricted?{personalizeInterests:data.settings?.[account]?.personalizeInterests??true}:{})};
     const safeSettings=Object.fromEntries(Object.entries(persistedSettings).filter(([key])=>!['privateAccount','allowCrawling','allowReplies','allowMentions','postAudience'].includes(key)));
     const state={settings:safeSettings,homepage:homepagePreference(data,account),saves:data.saves[account]||[],dislikes:Object.entries(data.dislikes||{}).filter(([,users])=>users.includes(account)).map(([id])=>id),engagement:(data.engagement||[]).filter(event=>event.viewer===`person:${account}`).slice(-2000),notices:data.notices.filter(item=>item.user===account&&/^[0-9a-f-]{36}$/i.test(item.post)),reposts:[]};
     accountStateWriter.current.update(JSON.stringify(state));
@@ -778,8 +788,11 @@ function PublicApp({local}:{local:boolean}) {
       ...current,
       people:[...current.people.filter(person=>person.id!==account.id),account],
       current:account.id,
+      privacy:undefined,
+      personalizationRestricted:!local,
+      analyticsRestricted:!local,
       activityRestricted:!local,
-      autoplayRestricted:!local,
+      autoplayRestricted:false,
       engagement:local?current.engagement:[],
       ...(postAudience?{settings:{...current.settings,[account.id]:{...current.settings?.[account.id],postAudience}}}:{}),
     }));
@@ -1478,7 +1491,7 @@ function PublicApp({local}:{local:boolean}) {
         onContent={payload=>setData(current=>mergePublicContent(current,payload))}
         postCard={postCard} replyCard={(post,reply)=>renderPostCard(post,{reply})} libraryReplyCard={libraryReplyCard} empty={empty}/></>}</div>:<div className="narrow-content">{empty('Profile not found','Try searching for another username.')}</div>)}
       {route.page==='saved'&&<div className="profile-shell"><h1 className="sr-only">Saved</h1><p className="page-subtitle">Posts and replies you saved.</p>{me?savedContributions(visibleContentData,me.id).length?savedContributions(visibleContentData,me.id).map(item=>item.kind==='post'?postCard(item.post):libraryReplyCard(item.post,item.reply,'saved')):!discovery.loading&&!discovery.error&&empty('Nothing saved yet','Save a post or reply to find it here.',<Bookmark size={26}/>):<>{empty('Save for later','Create an account to save posts and replies across devices.')}<button className="button primary centered" onClick={()=>setModal({kind:'account'})}>Create account</button></>}{me&&discoveryControls}</div>}
-      {route.page==='settings'&&<SettingsPage data={data} actionStore={actions} onActionError={failed} section={route.value} onSupportTicket={ticket=>setData(current=>({...current,supportTickets:[ticket,...(current.supportTickets||[]).filter(item=>item.id!==ticket.id)]}))} storageError={storageError} onSection={openSettingsSection} onUpdate={updatePreferences} onHomepage={setHomepage} onEdit={()=>setModal({kind:'editProfile'})} onJoin={()=>setModal({kind:'account'})} onSwitchProfile={()=>setModal({kind:'account'})} onSignOut={()=>void signOut()} onUnblock={id=>setProfileBlock(id,false)} onResolveFollow={resolveRequest} onExport={exportAccount} onMarkRead={()=>void markNotificationsRead()} onResetFeedActivity={resetFeed} onAgeRestrictionsChange={(activityRestricted,autoplayRestricted)=>setData(current=>current.current===data.current?{...current,activityRestricted,autoplayRestricted,engagement:activityRestricted?[]:current.engagement}:current)} onInfo={kind=>setModal({kind})} twoStepEnabled={twoStepEnabled} onSetTwoStep={requestTwoStepChange} onSetPush={(enabled,send)=>{if(me)void actions.run({key:'push:'+me.id,apply:current=>updateSettings(current,{notifyPush:enabled}),send,failure:error=>failed(error)});}}/>}
+      {route.page==='settings'&&<SettingsPage data={data} actionStore={actions} onActionError={failed} section={route.value} onSupportTicket={ticket=>setData(current=>({...current,supportTickets:[ticket,...(current.supportTickets||[]).filter(item=>item.id!==ticket.id)]}))} storageError={storageError} onSection={openSettingsSection} onUpdate={updatePreferences} onHomepage={setHomepage} onEdit={()=>setModal({kind:'editProfile'})} onJoin={()=>setModal({kind:'account'})} onSwitchProfile={()=>setModal({kind:'account'})} onSignOut={()=>void signOut()} onUnblock={id=>setProfileBlock(id,false)} onResolveFollow={resolveRequest} onExport={exportAccount} onMarkRead={()=>void markNotificationsRead()} onResetFeedActivity={resetFeed} onPrivacyChange={(privacy,purpose,enabled)=>{setData(current=>current.current===data.current?({...current,privacy,personalizationRestricted:privacy.personalizationRestricted,analyticsRestricted:privacy.analyticsRestricted,activityRestricted:privacy.activityRestricted,autoplayRestricted:privacy.autoplayRestricted,engagement:purpose==='personalization'||privacy.activityRestricted?[]:current.engagement,settings:{...current.settings,[current.current!]:{...current.settings?.[current.current!],...(purpose==='personalization'?{personalizeInterests:enabled}:{})}}}):current);}} onAgeRestrictionsChange={(activityRestricted,autoplayRestricted,privacy)=>setData(current=>current.current===data.current?{...current,privacy,personalizationRestricted:privacy?.personalizationRestricted,analyticsRestricted:privacy?.analyticsRestricted,activityRestricted,autoplayRestricted,engagement:privacy?.personalizationRestricted||activityRestricted?[]:current.engagement}:current)} onInfo={kind=>setModal({kind})} twoStepEnabled={twoStepEnabled} onSetTwoStep={requestTwoStepChange} onSetPush={(enabled,send)=>{if(me)void actions.run({key:'push:'+me.id,apply:current=>updateSettings(current,{notifyPush:enabled}),send,failure:error=>failed(error)});}}/>}
       {!['home','search','for-you','following','post','profile','saved','settings','analytics'].includes(route.page)&&<div className="narrow-content">{empty('Page not found','This page doesn’t exist.')}</div>}
       {route.page==='analytics'&&<div className="narrow-content"><h1 className="sr-only">Post analytics</h1><AnalyticsPage data={data} id={route.value} local={local} onBack={back} onBoost={startBoost} onToggle={id=>setData(d=>toggleBoost(d,id))}/></div>}
     </main>
@@ -1487,7 +1500,7 @@ function PublicApp({local}:{local:boolean}) {
       <ProfileConnections key={profile.id+connectionList} data={data} profile={profile} list={connectionList} onOpen={username=>{setConnectionList(null);go('profile',username);}} onFollow={follow}/>
     </Dialog>}
     {analyticsOpenId&&<Dialog title="Post analytics" close={()=>setAnalyticsOpenId(null)}><AnalyticsPage data={data} id={analyticsOpenId} local={local} onBack={()=>setAnalyticsOpenId(null)} onBoost={id=>{setAnalyticsOpenId(null);startBoost(id);}} onToggle={id=>setData(d=>toggleBoost(d,id))}/></Dialog>}
-    {browsePage&&<footer className="footer"><span>© {new Date().getFullYear()} Rebur Beta</span><nav aria-label="Footer"><button onClick={()=>go('settings','support')}>Contact support</button><button onClick={()=>setModal({kind:'terms'})}>Terms</button><button onClick={()=>setModal({kind:'privacy'})}>Privacy</button><button onClick={()=>setModal({kind:'guidelines'})}>Guidelines</button></nav></footer>}
+    {!browsePage&&!local&&<div className="geo-credit"><a href="https://db-ip.com" rel="noreferrer">IP data by DB-IP</a></div>}{browsePage&&<Footer local={local} onContact={()=>go('settings','support')} onTerms={()=>setModal({kind:'terms'})} onPrivacy={()=>setModal({kind:'privacy'})} onGuidelines={()=>setModal({kind:'guidelines'})}/>}
     {actionErrors.length>0&&<div className="action-errors" aria-label="Unsaved actions">{actionErrors.filter(error=>route.page!=='post'||error.target!==post?.id).map(error=><div key={error.id} className="action-error" role="alert"><span>{error.message}</span>{error.retry&&<button type="button" className="text-action" onClick={()=>{setActionErrors(items=>items.filter(item=>item.id!==error.id));error.retry?.();}}>Try again</button>}<button type="button" className="icon-button" aria-label="Dismiss error" onClick={()=>setActionErrors(items=>items.filter(item=>item.id!==error.id))}><X size={16}/></button></div>)}</div>}
     {toast&&<div className="toast" role="status"><Check size={16}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={15}/></button></div>}
     {composing&&<Dialog close={()=>setComposing(false)}>{composer}</Dialog>}
@@ -1572,7 +1585,7 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
   const [firstName,setFirstName]=useState('');
   const [lastName,setLastName]=useState('');
   const [birthday,setBirthday]=useState('');
-  const [birthdayChecked,setBirthdayChecked]=useState(false);
+  const [signupStep,setSignupStep]=useState<0|1|2>(0);
   const [ageIneligible,setAgeIneligible]=useState(false);
   const [username,setUsername]=useState('');const [email,setEmail]=useState('');const [password,setPassword]=useState('');
   const [acceptTerms,setAcceptTerms]=useState(false);const [legal,setLegal]=useState<'terms'|'privacy'|'guidelines'|null>(null);
@@ -1602,26 +1615,22 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
     }catch(error){setError(error instanceof Error?error.message:'Could not resend the sign-in code.');}
     finally{setBusy(false);}
   };
-  const checkSignupBirthday=async(event:FormEvent)=>{
-    event.preventDefault();
-    if(busy||ageIneligible)return;
-    setBusy(true);setError('');
-    try{
+  const submit=async(event:FormEvent)=>{event.preventDefault();if(busy||forgotBusy)return;const normalizedEmail=email.trim().toLowerCase();if(email!==normalizedEmail)setEmail(normalizedEmail);setBusy(true);setError('');setMessage('');setUnverified(false);try{
+    if(challenge){const response=await fetch('/api/auth/login/verify-code',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({challengeId:challenge.id,code})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not verify the sign-in code.');const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage'},user.twoStepEnabled===true,user.postAudience);return;}
+    if(mode==='signup'&&signupStep===0){
+      if(ageIneligible)return;
       const response=await fetch('/api/auth/signup/eligibility',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({birthday})});
       const result=await response.json().catch(()=>({}));
       if(result.code==='signup_age_ineligible'){setAgeIneligible(true);setBirthday('');}
       if(!response.ok)throw new Error(result.error||'Could not check your birthday. Try again.');
-      setBirthdayChecked(true);
-    }catch(error){setError(error instanceof Error?error.message:'Could not check your birthday. Try again.');}
-    finally{setBusy(false);}
-  };
-  const submit=async(event:FormEvent)=>{event.preventDefault();if(busy||forgotBusy)return;const normalizedEmail=email.trim().toLowerCase();if(email!==normalizedEmail)setEmail(normalizedEmail);setBusy(true);setError('');setMessage('');setUnverified(false);try{
-    if(challenge){const response=await fetch('/api/auth/login/verify-code',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({challengeId:challenge.id,code})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not verify the sign-in code.');const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage'},user.twoStepEnabled===true,user.postAudience);return;}
+      setSignupStep(1);return;
+    }
+    if(mode==='signup'&&signupStep===1){setShowPassword(false);setSignupStep(2);return;}
     const name=[firstName.trim(),lastName.trim()].filter(Boolean).join(' ');
     if(mode==='signup'&&!firstName.trim())throw new Error('Enter your first name.');
     if(mode==='signup'&&name.length>50)throw new Error('Your full name can be up to 50 characters.');
-    const response=await fetch(mode==='signup'?'/api/auth/signup':'/api/auth/login',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(mode==='signup'?{firstName,lastName,username,email:normalizedEmail,password,birthday,acceptTerms,termsVersion:legalVersion.version,referral}:{identifier:normalizedEmail,password})});const result=await response.json().catch(()=>({}));if(!response.ok){const deliveryFailed=result.code==='verification_delivery_failed';setUnverified(result.code==='email_not_verified'||deliveryFailed);if(deliveryFailed){setMode('login');setPassword('');setBirthday('');setBirthdayChecked(false);}if(result.code==='signup_age_ineligible'||result.code==='invalid_birthday'){setBirthdayChecked(false);setAgeIneligible(result.code==='signup_age_ineligible');setBirthday('');setPassword('');}throw new Error(result.error||'Account request failed.');}
-    if(mode==='signup'){setPassword('');setBirthday('');setBirthdayChecked(false);setWaitlist({verified:false});setMessage('');return;}
+    const response=await fetch(mode==='signup'?'/api/auth/signup':'/api/auth/login',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(mode==='signup'?{firstName,lastName,username,email:normalizedEmail,password,birthday,acceptTerms,termsVersion:legalVersion.version,referral}:{identifier:normalizedEmail,password})});const result=await response.json().catch(()=>({}));if(!response.ok){const deliveryFailed=result.code==='verification_delivery_failed';setUnverified(result.code==='email_not_verified'||deliveryFailed);if(deliveryFailed){setMode('login');setPassword('');setBirthday('');}if(result.code==='signup_age_ineligible'||result.code==='invalid_birthday'){setSignupStep(0);setAgeIneligible(result.code==='signup_age_ineligible');setBirthday('');setPassword('');}throw new Error(result.error||'Account request failed.');}
+    if(mode==='signup'){setPassword('');setBirthday('');setWaitlist({verified:false});setMessage('');return;}
     if(result.waitlisted){onWaitlisted();setPassword('');setWaitlist({verified:true,username:result.username});return;}
     if(result.twoStepRequired){setChallenge({id:result.challengeId,resendAt:result.resendAt,emailHint:result.emailHint});setPassword('');setCode('');return;}
     const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage'},user.twoStepEnabled===true,user.postAudience);
@@ -1629,6 +1638,8 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
   const forgot=async()=>{const normalizedEmail=email.trim().toLowerCase();if(!normalizedEmail){setError('Enter your email first.');return;}setForgotBusy(true);setError('');setMessage('');try{const response=await fetch('/api/auth/password/forgot',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({email:normalizedEmail})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not request a password reset.');setMessage(result.message||'If an account exists, a reset link is on its way.');}catch(error){setError(error instanceof Error?error.message:'Could not request a password reset.');}finally{setForgotBusy(false);}};
   const switchMode=()=>{
     setMode(mode==='signup'?'login':'signup');
+    setSignupStep(0);
+    setPassword('');
     setAcceptTerms(false);
     setShowPassword(false);
     setUnverified(false);
@@ -1669,38 +1680,28 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
   </section>;
 
   const signingUp=mode==='signup';
-  if(signingUp&&!birthdayChecked)return <section>
-    <header className="account-intro">
-      <h2 id="account-dialog-title">{ageIneligible?'Signup unavailable':'When is your birthday?'}</h2>
-      {!ageIneligible&&<p>We use your birthday to check eligibility. It stays private.</p>}
-    </header>
-    {ageIneligible?<div className="account-fields">
-      <p className="account-feedback error" role="alert">You aren’t eligible to create a Rebur account.</p>
-      <button type="button" className="account-primary" onClick={onGuest}>Continue browsing<ArrowRight size={17} aria-hidden="true"/></button>
-    </div>:<form className="account-fields" onSubmit={checkSignupBirthday}>
-      <div className="account-field">
-        <label htmlFor="signup-birthday">Birthday</label>
-        <input id="signup-birthday" type="date" autoComplete="bday" value={birthday} onChange={event=>setBirthday(event.target.value)} disabled={busy} required/>
-      </div>
-      {error&&<p role="alert" className="account-feedback error">{error}</p>}
-      <button className="account-primary" disabled={busy}>{busy?'Checking…':'Continue'}<ArrowRight size={17} aria-hidden="true"/></button>
-    </form>}
-    <div className="account-footer">
-      <button type="button" className="link" disabled={busy} onClick={switchMode}>Sign in</button>
-    </div>
-  </section>;
   return <section>
     <header className="account-intro">
       <h2 id="account-dialog-title">{signingUp?'Join the waitlist':'Welcome back'}</h2>
-      <p>{signingUp?'Reserve your username for early access to Rebur.':'Sign in to your Rebur account.'}</p>
+      <p>{signingUp?ageIneligible?'You aren’t eligible to create a Rebur account.':['Let’s start with your birthday. It stays private.','Use your email and create a password.','Choose your name and reserve your username.'][signupStep]:'Sign in to your Rebur account.'}</p>
     </header>
-    <form className="account-fields" autoComplete="on" onSubmit={submit}>
-      {signingUp&&<>
-        <button type="button" className="link account-birthday-back" disabled={busy} onClick={()=>{setBirthdayChecked(false);setError('');}}>Edit birthday</button>
+    {signingUp&&!ageIneligible&&<div className="account-progress" aria-live="polite" aria-atomic="true">
+      <div className="account-progress-label"><span>Step {signupStep+1} of 3</span><span>{['Birthday','Email and password','Name and username'][signupStep]}</span></div>
+      <div className="account-progress-track" aria-hidden="true">{[0,1,2].map(step=><span key={step} className={step<=signupStep?'complete':undefined}/>)}</div>
+    </div>}
+    {signingUp&&ageIneligible?<div className="account-fields"><button type="button" className="account-primary" onClick={onGuest}>Continue browsing<ArrowRight size={17} aria-hidden="true"/></button></div>:<form key={`${mode}-${signupStep}`} className="account-fields" autoComplete="on" onSubmit={submit}>
+      <fieldset className="account-step-fields" disabled={busy||forgotBusy}>
+      {signingUp&&signupStep===0&&<div className="account-field">
+        <label htmlFor="signup-birthday">Birthday</label>
+        <input id="signup-birthday" type="date" autoComplete="bday" autoFocus aria-describedby="signup-birthday-hint"
+          value={birthday} onChange={event=>setBirthday(event.target.value)} required/>
+        <small id="signup-birthday-hint">We use your birthday to check eligibility.</small>
+      </div>}
+      {signingUp&&signupStep===2&&<>
         <div className="account-field-pair">
           <div className="account-field">
             <label htmlFor="account-first-name">First name</label>
-            <input id="account-first-name" autoComplete="given-name" value={firstName} onChange={event=>setFirstName(event.target.value)} maxLength={50} required/>
+            <input id="account-first-name" autoComplete="given-name" autoFocus value={firstName} onChange={event=>setFirstName(event.target.value)} maxLength={50} required/>
           </div>
           <div className="account-field">
             <div className="account-field-heading">
@@ -1720,10 +1721,10 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
           </div>
         </div>
       </>}
-      <div className="account-field">
+      {(!signingUp||signupStep===1)&&<><div className="account-field">
         <label htmlFor="account-identifier">{signingUp?'Email':'Email or username'}</label>
         <input id="account-identifier" type={signingUp?'email':'text'} autoComplete={signingUp?'email':'username'}
-          autoCapitalize="none" spellCheck={false} value={email} onChange={event=>setEmail(event.target.value)} maxLength={254} required/>
+          autoFocus autoCapitalize="none" spellCheck={false} value={email} onChange={event=>setEmail(event.target.value)} maxLength={254} required/>
       </div>
       <div className="account-field">
         <div className="account-field-heading">
@@ -1740,8 +1741,8 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
             {showPassword?<EyeOff size={18}/>:<Eye size={18}/>}
           </button>
         </div>
-      </div>
-      {signingUp&&<div className="account-consent">
+      </div></>}
+      {signingUp&&signupStep===2&&<div className="account-consent">
         <input id="account-consent" type="checkbox" aria-labelledby="account-consent-copy" checked={acceptTerms} onChange={event=>setAcceptTerms(event.target.checked)} required/>
         <span id="account-consent-copy">
           <label htmlFor="account-consent">I agree to the </label>
@@ -1750,16 +1751,20 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
           <button type="button" className="link" onClick={()=>setLegal('privacy')}>Privacy Policy</button>.
         </span>
       </div>}
+      </fieldset>
       {error&&<p role="alert" className="account-feedback error">{error}</p>}
       {message&&<p role="status" className="account-feedback">{message}</p>}
       {unverified&&<button type="button" className="link account-resend" disabled={busy||forgotBusy} onClick={()=>void resend()}>Resend verification email</button>}
-      <button className="account-primary" disabled={busy||forgotBusy}>
-        {busy?(signingUp?'Joining…':'Signing in…'):signingUp?'Join waitlist':'Sign in'}<ArrowRight size={17} aria-hidden="true"/>
-      </button>
-    </form>
+      <div className="account-step-actions">
+        {signingUp&&signupStep>0&&<button type="button" className="account-secondary" disabled={busy} onClick={()=>{setSignupStep(signupStep===2?1:0);setShowPassword(false);setError('');setMessage('');}}><ArrowLeft size={16} aria-hidden="true"/>Back</button>}
+        <button className="account-primary" disabled={busy||forgotBusy}>
+          {busy?(signingUp?signupStep===0?'Checking…':'Joining…':'Signing in…'):signingUp?signupStep===2?'Join waitlist':'Continue':'Sign in'}<ArrowRight size={17} aria-hidden="true"/>
+        </button>
+      </div>
+    </form>}
     <div className="account-footer">
       <span>{signingUp?'Already have an account?':'New to Rebur?'}</span>
-      <button type="button" className="link" disabled={busy||forgotBusy} onClick={switchMode}>{signingUp?'Sign in':'Join the waitlist'}</button>
+      <button type="button" className="link" disabled={busy||forgotBusy} onClick={switchMode}>{signingUp?'Sign in':'Join'}</button>
     </div>
     {legal&&<Dialog wide title={legal==='terms'?'Terms of Service':legal==='privacy'?'Privacy Policy':'Community Guidelines'} close={()=>setLegal(null)}>
       {legal==='terms'?<TermsOfService/>:legal==='privacy'?<PrivacyPolicy/>:<CommunityGuidelines/>}

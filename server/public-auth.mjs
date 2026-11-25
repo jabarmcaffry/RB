@@ -8,6 +8,7 @@ import {registerBetaAccount,issueWaitlistSession,betaCookie,readCookie,digest,qu
 import {assertAccountRegion,assertRegionalAccountAge,regionalBirthDateCutoff} from './region-policy.mjs';
 import {checkBirthday,defaultMinimumAge} from './birthday.mjs';
 import {clearAccountActivity} from './account-activity.mjs';
+import {privacyState} from './privacy-policy.mjs';
 const scrypt=promisify(scryptCallback);
 const cookieName='rebur_public_session';
 const termsVersion=legalVersion.version;
@@ -112,9 +113,9 @@ const invalidBirthday=()=>json({error:'Enter a valid birthday.',code:'invalid_bi
 const birthdaySupport=()=>json({error:'Contact support to change your birthday again.',code:'birthday_support_required'},409);
 const birthdayDetails=row=>({
   birthday:row.birth_date,canCorrect:!row.birth_date_corrected_at,
-  activityRestricted:row.activity_restricted,autoplayRestricted:row.autoplay_restricted,
+  ...privacyState(row,row.privacy_choices||{}),
 });
-function signupBirthdayError(request,birthday){
+export function signupBirthdayError(request,birthday,{cookieWriter=betaCookie}={}){
   const minimumAge=assertAccountRegion();
   const now=new Date();
   const result=checkBirthday(birthday,now);
@@ -124,7 +125,7 @@ function signupBirthdayError(request,birthday){
   const blocked=readCookie(request,baseCookie)==='1'||(minimumAge>defaultMinimumAge&&readCookie(request,regionalCookie)==='1');
   if(result==='underage'||regionalUnderage||blocked){
     const response=json({error:'You aren’t eligible to create a Rebur account.',code:'signup_age_ineligible'},403);
-    if(!blocked)response.headers.append('set-cookie',betaCookie(result==='underage'?baseCookie:regionalCookie,'1',86400));
+    if(!blocked)response.headers.append('set-cookie',cookieWriter(result==='underage'?baseCookie:regionalCookie,'1',86400));
     return response;
   }
   if(result==='invalid')return invalidBirthday();
@@ -132,9 +133,7 @@ function signupBirthdayError(request,birthday){
 
 async function handleBirthday(request){
   const sql=database(),account=await betaMember(sql,request);
-  const [current]=await sql`select birth_date::text birth_date,birth_date_corrected_at,password_hash,
-    coalesce(birth_date>(current_date-interval '18 years')::date,false) activity_restricted,
-    coalesce(birth_date>(current_date-interval '16 years')::date,false) autoplay_restricted
+  const [current]=await sql`select privacy_choices::text privacy_choices,birth_date::text birth_date,birth_date_corrected_at,password_hash
     from user_accounts where id=${account.id}`;
   if(!current)return json({error:'Sign in to manage your birthday.'},401);
   if(request.method==='GET')return json(birthdayDetails(current));
@@ -174,15 +173,13 @@ async function handleBirthday(request){
     return response;
   }
 
-  const [updated]=await sql`update user_accounts set birth_date=${birthday}::date,
+  const [updated]=await sql`update user_accounts set birth_date=${birthday}::date,privacy_choices='{}'::jsonb,
     birth_date_corrected_at=case when birth_date is null then null else now() end,updated_at=now()
     where id=${account.id} and status in ('active','warned') and password_hash=${current.password_hash}
       and birth_date_corrected_at is null and birth_date is not distinct from ${current.birth_date}::date
-    returning birth_date::text birth_date,birth_date_corrected_at,
-      birth_date>(current_date-interval '18 years')::date activity_restricted,
-      birth_date>(current_date-interval '16 years')::date autoplay_restricted`;
+    returning id,birth_date::text birth_date,birth_date_corrected_at`;
   if(!updated)return json({error:'Your account changed. Reopen birthday settings and try again.'},409);
-  if(updated.activity_restricted)await clearAccountActivity(sql,account.id);
+  if(privacyState(updated).activityRestricted)await clearAccountActivity(sql,account.id);
   return json(birthdayDetails(updated));
 }
 const termsChanged=()=>json({error:'Rebur’s terms have changed. Reload this page to review the current version.',code:'terms_version_changed'},409);
@@ -255,7 +252,7 @@ export async function rateLimit(request,key,limit=8,{accountWide=false,windowSec
   }
 }
 
-export async function publicSession(request,{allowUnacceptedTerms=false,allowRestrictedRegion=false,includeHomePreferences=false}={}){assertPublicHost(request);const token=cookies(request)[cookieName];if(!token||token.length>128)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});if(!allowRestrictedRegion)assertAccountRegion();const rows=await database()`select a.id,a.email,a.username,a.display_name,a.first_name,a.last_name,a.status,a.beta_access,a.two_step_enabled,a.birth_date::text birth_date,a.terms_accepted_at,a.terms_version,case when ${includeHomePreferences}::boolean then (select jsonb_build_object('homepage',state->>'homepage','followingFeed',state->'settings'->'followingFeed') from public_account_state where account_id=a.id) end home_preferences,coalesce(a.birth_date>(current_date-interval '18 years')::date,false) activity_restricted,coalesce(a.birth_date>(current_date-interval '16 years')::date,false) autoplay_restricted,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id,(select avatar_review from public_profile_photos where account_id=a.id) avatar_review from public_sessions s join user_accounts a on a.id=s.account_id left join public_profiles p on p.account_id=a.id where s.token_hash=${tokenHash(token)} and s.revoked_at is null and s.expires_at>now() and a.email_verified_at is not null and a.status in ('active','warned') and a.beta_access='approved' limit 1`;if(!rows.length)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});if(!allowRestrictedRegion)assertRegionalAccountAge(rows[0].birth_date);if(!allowUnacceptedTerms&&(!rows[0].terms_accepted_at||rows[0].terms_version!==termsVersion))throw Object.assign(new Error('Review the updated Rebur policies to continue.'),{status:428,code:'terms_required'});await database()`update public_sessions set last_seen_at=now() where token_hash=${tokenHash(token)}`;return rows[0];}
+export async function publicSession(request,{allowUnacceptedTerms=false,allowRestrictedRegion=false,includeHomePreferences=false}={}){assertPublicHost(request);const token=cookies(request)[cookieName];if(!token||token.length>128)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});if(!allowRestrictedRegion)assertAccountRegion();const rows=await database()`select a.privacy_choices::text privacy_choices,a.id,a.email,a.username,a.display_name,a.first_name,a.last_name,a.status,a.beta_access,a.two_step_enabled,a.birth_date::text birth_date,a.terms_accepted_at,a.terms_version,case when ${includeHomePreferences}::boolean then (select jsonb_build_object('homepage',state->>'homepage','followingFeed',state->'settings'->'followingFeed') from public_account_state where account_id=a.id) end home_preferences,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id,(select avatar_review from public_profile_photos where account_id=a.id) avatar_review from public_sessions s join user_accounts a on a.id=s.account_id left join public_profiles p on p.account_id=a.id where s.token_hash=${tokenHash(token)} and s.revoked_at is null and s.expires_at>now() and a.email_verified_at is not null and a.status in ('active','warned') and a.beta_access='approved' limit 1`;if(!rows.length)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});if(!allowRestrictedRegion)assertRegionalAccountAge(rows[0].birth_date);if(!allowUnacceptedTerms&&(!rows[0].terms_accepted_at||rows[0].terms_version!==termsVersion))throw Object.assign(new Error('Review the updated Rebur policies to continue.'),{status:428,code:'terms_required'});await database()`update public_sessions set last_seen_at=now() where token_hash=${tokenHash(token)}`;const account=rows[0],privacy=privacyState(account,account.privacy_choices||{});return {...account,privacy,activity_restricted:privacy.activityRestricted,personalization_restricted:privacy.personalizationRestricted,analytics_restricted:privacy.analyticsRestricted,autoplay_restricted:privacy.autoplayRestricted};}
 export function publicSessionHash(request){const token=cookies(request)[cookieName];if(!token||token.length>128)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});return tokenHash(token);}
 async function notifyNewDevice(account,userAgent,token){if(!userAgent||!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM)return;try{const sql=database(),[preferences,seen]=await Promise.all([sql`select state->'settings'->>'loginAlerts' enabled from public_account_state where account_id=${account.id}`,sql`select 1 from public_sessions where account_id=${account.id} and user_agent=${userAgent} and token_hash<>${tokenHash(token)} and revoked_at is null limit 1`]);if(preferences[0]?.enabled!=='true'||seen.length)return;await sendMail(account.email,'New sign-in to your Rebur account',`A sign-in to your Rebur account used a device or browser that has not signed in before. If this was you, no action is needed. If it was not you, change your password and sign out of other sessions.`,`<p>A sign-in to your Rebur account used a device or browser that has not signed in before.</p><p>If this was you, no action is needed. If it was not you, change your password and sign out of other sessions.</p>`);}catch{console.error('Login alert delivery failed.');}}
 
@@ -425,7 +422,7 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
       await betaMember(database(),request);
       return json({user:null,waitlisted:true});
     }
-    return json({homePreferences:user.home_preferences,user:{id:user.id,email:user.email,username:user.username,name:user.display_name,firstName:user.first_name,lastName:user.last_name,bio:user.bio||'',avatarId:user.avatar_id??null,avatarReview:user.avatar_review??null,privateAccount:!!user.private_account,allowCrawling:!!user.allow_crawling,allowReplies:user.allow_replies||'everyone',allowMentions:user.allow_mentions||'everyone',postAudience:user.post_audience||'everyone',twoStepEnabled:!!user.two_step_enabled,termsAccepted:!!user.terms_accepted_at&&user.terms_version===termsVersion}});
+    return json({privacy:user.privacy,homePreferences:user.home_preferences,user:{id:user.id,email:user.email,username:user.username,name:user.display_name,firstName:user.first_name,lastName:user.last_name,bio:user.bio||'',avatarId:user.avatar_id??null,avatarReview:user.avatar_review??null,privateAccount:!!user.private_account,allowCrawling:!!user.allow_crawling,allowReplies:user.allow_replies||'everyone',allowMentions:user.allow_mentions||'everyone',postAudience:user.post_audience||'everyone',twoStepEnabled:!!user.two_step_enabled,termsAccepted:!!user.terms_accepted_at&&user.terms_version===termsVersion}});
   }
   if(pathname==='/api/auth/logout'&&request.method==='POST'){
     const token=cookies(request)[cookieName],waiting=readCookie(request,'rebur_waitlist_session');

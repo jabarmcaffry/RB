@@ -42,7 +42,7 @@ test('checks the current country and subdivision and honors the reviewed rollout
   assert.equal(policy.run(request({edge:'192.0.2.5'}),assertAccountRegion),13);
   assert.throws(()=>policy.run(request({edge:'192.0.2.6'}),assertAccountRegion),{code:'region_unavailable',status:403});
   const quebec=createRegionPolicy({regions:'CA-QC',lookup:()=>cities.get('192.0.2.6')});
-  assert.equal(quebec.run(request(),assertAccountRegion),14);
+  assert.equal(quebec.run(request(),assertAccountRegion),13,'Consent ages from another jurisdiction are not automatically a higher signup floor');
   for(const edge of ['192.0.2.4','192.0.2.7',undefined]){
     assert.throws(()=>policy.run(request({edge}),assertAccountRegion),{code:'region_unconfirmed',status:403});
   }
@@ -58,8 +58,8 @@ test('missing, invalid, or unavailable configuration does not enable accounts',(
 
 test('an unconfigured production region service does not lock out ordinary sign-in',t=>{
   t.mock.method(console,'error',()=>{});
-  const policy=configureRegionPolicy({NODE_ENV:'production',RENDER:'true'});
+  const policy=configureRegionPolicy({NODE_ENV:'production',RENDER:'true',REBUR_GEOIP_SOURCE:'disabled'});
   assert.doesNotThrow(()=>policy.run(request(),assertAccountRegion));
-  const configured=configureRegionPolicy({NODE_ENV:'production',RENDER:'true',REBUR_ACCOUNT_REGIONS:'US-TN'});
+  const configured=configureRegionPolicy({NODE_ENV:'production',RENDER:'true',REBUR_ACCOUNT_REGIONS:'US-TN',REBUR_GEOIP_SOURCE:'disabled'});
   assert.throws(()=>configured.run(request({edge:'192.0.2.1'}),assertAccountRegion),{code:'region_check_unavailable',status:503});
 });

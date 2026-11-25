@@ -92,6 +92,13 @@ test('turning off inferred interests keeps follows and discovery, without deleti
  const disabled=updateSettings(d,{personalizeInterests:false});assert.notEqual(personalizedFeed(disabled,now)[0].id,'related');assert.deepEqual(disabled.saves.reader,['saved']);
  disabled.follows.reader=['sam'];assert.equal(personalizedFeed(disabled,now)[0].id,'related');
 });
+test('a legally restricted feed stays chronological regardless of followed accounts or past activity',()=>{
+ const d=fixture(),now=Date.now();d.personalizationRestricted=true;
+ d.posts=[{id:'old',author:'maya',text:'Older post',topic:'',created:now-86400000},{id:'new',author:'sam',text:'Newest post',topic:'',created:now}];
+ d.follows.reader=['maya'];d.likes.old=['reader'];d.saves.reader=['old'];
+ assert.deepEqual(personalizedFeed(d,now).map(p=>p.id),['new','old']);
+ assert.equal(getSettings(d).autoplayVideos,true);
+});
 test('recommendations use activity without exposing a separate reading preference',()=>{
  const d=fixture(),now=Date.now();d.posts=[{id:'read',author:'maya',text:'repair workshop',topic:'',created:now-7*86400000},{id:'related',author:'sam',text:'repair workshop',topic:'',created:now-86400000},{id:'unrelated',author:'eli',text:'conference photography',topic:'',created:now}];d.replies=[];
  d.engagement=[{post:'read',viewer:'person:reader',context:'direct',kind:'read',at:now},{post:'read',viewer:'person:maya',context:'direct',kind:'read',at:now},{post:'read',viewer:'person:reader',context:'share',kind:'share',at:now}];
