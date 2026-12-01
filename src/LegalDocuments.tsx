@@ -17,7 +17,7 @@ export function TermsOfService({onContact}:ContactProps={}){
       <p>Rebur may release a username after at least six months of inactivity. Signing in or using Rebur while signed in counts as activity, including browsing and interacting with content. We may also change or release a username after reviewing a trademark, impersonation, or other rights claim, including a claim involving a company name. A released username may become available to someone else.</p>
     </LegalSection>
     <LegalSection title="2. Beta access and invitations">
-      <p>You can browse public content as a guest. Joining the waitlist reserves your username and lets you check your beta status after you verify your email. Posting, replying, and following require beta access. A waitlist spot does not guarantee approval or a date for access. Do not fake referrals, refer yourself, or use another account to bypass a restriction. We may remove referral credit, revoke beta access, or ban accounts involved in fake referrals.</p>
+      <p>You can browse public content as a guest. Joining the waitlist reserves your username and lets you check your beta status after you verify your email. Posting, replying, and following require beta access. A waitlist spot does not guarantee approval or a date for access. Do not fake referrals, refer yourself, or use another account to bypass a restriction. We may invalidate referrals, revoke beta access, or ban accounts involved in fake referrals.</p>
     </LegalSection>
     <LegalSection title="3. Your content and our rights">
       <p>You keep ownership of the content you submit. You give Rebur a worldwide, non-exclusive, royalty-free license to host, copy, process, format, display, and distribute that content as needed to operate and protect Rebur. For example, we can resize images, prepare videos for playback, and show your content in a repost when your audience settings allow it. Service providers may do this work for us. You must have the rights and permissions to post the content and grant this license.</p>
@@ -131,7 +131,7 @@ export function CommunityGuidelines({onContact}:ContactProps={}){
     <section>
       <h3>Keep participation genuine</h3>
       <ul>
-        <li><strong>Use real referrals and interactions.</strong> Invite people who want to join. Creating another account to refer yourself, buying likes, spamming, and coordinating fake engagement are prohibited. Fake referrals can cost you referral credit or beta access and may get your account banned.</li>
+        <li><strong>Use real referrals and interactions.</strong> Invite people who want to join. Creating another account to refer yourself, buying likes, spamming, and coordinating fake engagement are prohibited. Fake referrals can make an invitation ineligible, affect beta access, and may get your account banned.</li>
         <li><strong>Keep scams and unsafe sales off Rebur.</strong> Phishing, extortion, and malware are prohibited. The same applies to arranging sales of illegal drugs, firearms, or explosives, directing people to illegal gambling, or encouraging minors to access gambling or age-restricted products.</li>
       </ul>
     </section>

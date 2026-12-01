@@ -95,7 +95,7 @@ test('beta invitation lifecycle, atomic capacity, private access, referrals, and
     const shared=await enroll('same_browser',{device});assert.equal((await verify(shared)).status,'review');
     const housemate=await enroll('same_wifi',{network:'198.51.100.100'});const related=await verify(housemate);assert.equal(related.status,'review');assert.ok(related.risk_reasons.includes('related_signup_pattern'));assert.equal((await sql`select status from user_accounts where id=${housemate.id}`)[0].status,'active','a shared network does not ban a signup');
     await admin('referrals/'+housemate.id+'/qualify','POST',{reason:'Confirmed a separate person.'});assert.equal((await sql`select status from beta_referrals where referred_account_id=${housemate.id}`)[0].status,'qualified');
-    await admin('referrals/'+housemate.id+'/reject','POST',{reason:'Remove referral credit.'});assert.equal((await sql`select status from beta_referrals where referred_account_id=${housemate.id}`)[0].status,'rejected');
+    await admin('referrals/'+housemate.id+'/reject','POST',{reason:'Reject referral.'});assert.equal((await sql`select status from beta_referrals where referred_account_id=${housemate.id}`)[0].status,'rejected');
     await sql`update user_accounts set email='m.e@gmail.com' where id=${inviter.id}`;const alias=await enroll('same_inbox',{email:'me+second@gmail.com'});assert.equal((await verify(alias)).status,'rejected');
     const missing=await enroll('missing_context',{network:''});assert.equal((await verify(missing)).status,'review');
     const signals=JSON.stringify(await sql`select * from beta_signup_signals`);assert.equal(signals.includes(device),false);assert.equal(signals.includes('198.51.100.100'),false);
