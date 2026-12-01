@@ -142,7 +142,7 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
           </div>
           <div className="photo-position-controls"><button type="button" className="icon-button" aria-label="Move image up" disabled={zoom<=1} onClick={()=>move('y',-.15)}><ArrowUp size={15}/></button><button type="button" className="icon-button" aria-label="Move image left" disabled={zoom<=1} onClick={()=>move('x',-.15)}><ArrowLeft size={15}/></button><button type="button" className="icon-button" aria-label="Move image right" disabled={zoom<=1} onClick={()=>move('x',.15)}><ArrowRight size={15}/></button><button type="button" className="icon-button" aria-label="Move image down" disabled={zoom<=1} onClick={()=>move('y',.15)}><ArrowDown size={15}/></button></div>
           <div className="profile-photo-actions"><button type="button" className="button primary small-button" onClick={async()=>{setPreparing(true);setError('');try{setPhoto(await preparePhoto(editingPhoto,zoom,position));cancelPhotoEdit();}catch(reason){setError(reason instanceof Error?reason.message:'Could not prepare the photo.');}finally{setPreparing(false);}}} disabled={preparing}><Check size={15}/>Use this photo</button><button type="button" className="text-action" onClick={cancelPhotoEdit} disabled={preparing}><X size={15}/>Cancel</button></div>
-        </div>:<small>{preparing?'Preparing photo…':photo===undefined&&me.avatarReview==='pending'?'Your new photo is awaiting review.':photo===undefined&&me.avatarReview==='unavailable'?'Your latest photo is unavailable. You can choose another.':'JPG, PNG, or WebP. Up to 5 MB.'}</small>}
+        </div>:<small>JPG, PNG, or WebP. Up to 5 MB.</small>}
       </div>
     </div>
     <div className="profile-name-fields">
