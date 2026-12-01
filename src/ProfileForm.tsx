@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {ImagePlus} from 'lucide-react';
+import {ArrowDown,ArrowLeft,ArrowRight,ArrowUp,Check,ImagePlus,Minus,Plus,X} from 'lucide-react';
 import {Avatar} from './Avatar';
 import {appFetch, isLocalMode, PUBLIC_MEDIA_UPLOADS_ENABLED} from './app-mode';
 import {saveLocalMedia} from './local-media';
@@ -8,23 +8,35 @@ import type {Person} from './model';
 import './profile-form.css';
 
 const types=['image/jpeg','image/png','image/webp'];
+const MAX_PHOTO_BYTES=5*1024*1024;
 export type ProfileDetails={firstName:string;lastName:string;username:string;bio:string};
+type CropPosition={x:number;y:number};
 
-async function preparePhoto(file:File) {
-  if(!types.includes(file.type)||!file.size||file.size>5*1024*1024)
+async function readPhoto(file:File) {
+  if(!types.includes(file.type)||!file.size||file.size>MAX_PHOTO_BYTES)
     throw new Error('Choose a JPG, PNG, or WebP image up to 5 MB.');
+  const image=await createImageBitmap(file).catch(()=>{throw new Error('This image could not be opened. Try another photo.');});
+  image.close();
+  return file;
+}
 
+async function preparePhoto(file:File,zoom:number,position:CropPosition) {
   const image=await createImageBitmap(file).catch(()=>{throw new Error('This image could not be opened. Try another photo.');});
   try {
     const canvas=document.createElement('canvas');
     const side=Math.min(image.width,image.height);
-    canvas.width=canvas.height=Math.min(side,512);
+    const cropSide=side/zoom;
+    const maxX=Math.max(0,(image.width-cropSide)/2);
+    const maxY=Math.max(0,(image.height-cropSide)/2);
+    const sourceX=Math.max(0,Math.min(image.width-cropSide,(image.width-cropSide)/2-position.x*maxX));
+    const sourceY=Math.max(0,Math.min(image.height-cropSide,(image.height-cropSide)/2-position.y*maxY));
+    canvas.width=canvas.height=Math.min(512,Math.round(cropSide));
     const context=canvas.getContext('2d');
     if(!context)throw new Error('Could not prepare the photo.');
-    context.drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,canvas.width,canvas.height);
+    context.drawImage(image,sourceX,sourceY,cropSide,cropSide,0,0,canvas.width,canvas.height);
     const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',.88));
     if(!blob)throw new Error('Could not prepare the photo.');
-    return new File([blob],file.name,{type:blob.type});
+    return new File([blob],'profile-photo.webp',{type:blob.type});
   } finally {image.close();}
 }
 
@@ -34,15 +46,21 @@ async function uploadPhoto(file:File,signal?:AbortSignal) {
   const start=await appFetch('/api/media/uploads',{
     method:'POST',headers,signal,body:JSON.stringify({purpose:'profile_photo',contentType:file.type,byteSize:file.size})
   });
-  const grant=await start.json();
+  const grant=await start.json().catch(()=>({}));
   if(!start.ok)throw new Error(grant.error||'Could not start the photo upload.');
-  const upload=await appFetch(grant.uploadUrl,{method:'PUT',headers:grant.requiredHeaders,body:file,signal});
-  if(!upload.ok)throw new Error('Could not upload the photo. Try again.');
+  if(typeof grant.uploadUrl!=='string'||!grant.uploadUrl)throw new Error('The photo upload did not return a storage URL.');
+  let upload:Response;
+  try {
+    upload=await globalThis.fetch(grant.uploadUrl,{method:'PUT',headers:grant.requiredHeaders,body:file,signal,credentials:'omit',cache:'no-store'});
+  } catch {
+    throw new Error('The photo could not reach storage. Check your connection and try again.');
+  }
+  if(!upload.ok)throw new Error(`Could not upload the photo${upload.status?` (${upload.status})`:''}. Try again.`);
   const complete=await appFetch('/api/media/uploads/complete',{
     method:'POST',headers,signal,body:JSON.stringify({uploadId:grant.uploadId})
   });
-  const result=await complete.json();
-  if(!complete.ok)throw new Error(result.error||'Could not finish the photo upload.');
+  const result=await complete.json().catch(()=>({}));
+  if(!complete.ok)throw new Error(result.error||'Could not finish the photo upload. Try again.');
   return grant.uploadId as string;
 }
 
@@ -53,13 +71,16 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
   const [username,setUsername]=useState(me.username);
   const [bio,setBio]=useState(me.bio);
   const name=[firstName.trim(),lastName.trim()].filter(Boolean).join(' ');
-  const [photo,setPhoto]=useState<File|null>(),[preview,setPreview]=useState<string>();
+  const [photo,setPhoto]=useState<File|null|undefined>(),[preview,setPreview]=useState<string>();
+  const [editingPhoto,setEditingPhoto]=useState<File>();
+  const [editPreview,setEditPreview]=useState<string>();
+  const [zoom,setZoom]=useState(1),[position,setPosition]=useState<CropPosition>({x:0,y:0});
   const [preparing,setPreparing]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState('');
   const input=useRef<HTMLInputElement>(null);
   const uploaded=useRef<{file:File;id:string}>(null);
   const busy=preparing||saving;
   const canPick=isLocalMode()||PUBLIC_MEDIA_UPLOADS_ENABLED;
-  const hasPhoto=photo!==null&&!!(photo||me.avatarId||me.avatarReview);
+  const hasPhoto=photo!==undefined?photo!==null:!!(me.avatarId||me.avatarReview);
 
   useEffect(()=>{
     if(!photo){setPreview(undefined);return;}
@@ -67,6 +88,15 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
     setPreview(url);
     return ()=>URL.revokeObjectURL(url);
   },[photo]);
+  useEffect(()=>{
+    if(!editingPhoto){setEditPreview(undefined);return;}
+    const url=URL.createObjectURL(editingPhoto);
+    setEditPreview(url);
+    return ()=>URL.revokeObjectURL(url);
+  },[editingPhoto]);
+
+  const move=(axis:'x'|'y',amount:number)=>setPosition(current=>({...current,[axis]:Math.max(-1,Math.min(1,current[axis]+amount))}));
+  const cancelPhotoEdit=()=>{setEditingPhoto(undefined);setEditPreview(undefined);setZoom(1);setPosition({x:0,y:0});};
 
   return <form className="stack-form" aria-busy={busy} onSubmit={async event=>{
     event.preventDefault();
@@ -85,7 +115,7 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
   }}>
     <div className="profile-photo-editor">
       <Avatar size="large" person={{...me,name,avatarId:photo===null?null:me.avatarId}} previewUrl={photo?preview:undefined}/>
-      <div>
+      <div className="profile-photo-copy">
         <strong>Profile photo</strong>
         <input ref={input} type="file" accept={types.join(',')} hidden onChange={async event=>{
           const file=event.target.files?.[0];
@@ -93,30 +123,33 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
           if(!file)return;
           setPreparing(true);
           setError('');
-          try{setPhoto(await preparePhoto(file));}
+          try {setEditingPhoto(await readPhoto(file));setZoom(1);setPosition({x:0,y:0});}
           catch(reason){setError(reason instanceof Error?reason.message:'Could not open the photo.');}
-          finally{setPreparing(false);}
+          finally {setPreparing(false);}
         }}/>
-        <div className="profile-photo-actions">
+        {!editingPhoto&&<div className="profile-photo-actions">
           {canPick&&<button type="button" className="button secondary small-button" disabled={busy} onClick={()=>input.current?.click()}>
             <ImagePlus size={15}/>{hasPhoto?'Change photo':'Choose photo'}
           </button>}
           {hasPhoto&&<button type="button" className="text-action" disabled={busy} onClick={()=>{setPhoto(null);setError('');}}>Remove photo</button>}
-        </div>
-        <small>{preparing?'Preparing photo…':photo===undefined&&me.avatarReview==='pending'?'Your new photo is awaiting review.':photo===undefined&&me.avatarReview==='unavailable'?'Your latest photo is unavailable. You can choose another.':'JPG, PNG, or WebP. Up to 5 MB.'}</small>
+        </div>}
+        {editingPhoto?<div className="photo-adjuster" aria-label="Adjust profile photo">
+          <div className="photo-crop-stage"><img src={editPreview} alt="Preview of the selected profile photo" style={{transform:`translate(${position.x*10}%,${position.y*10}%) scale(${zoom})`}}/><span className="photo-crop-ring" aria-hidden="true"/></div>
+          <div className="photo-adjust-controls">
+            <button type="button" className="icon-button" aria-label="Zoom out" disabled={zoom<=1} onClick={()=>setZoom(value=>Math.max(1,value-.1))}><Minus size={15}/></button>
+            <input aria-label="Zoom" type="range" min="1" max="2.5" step=".05" value={zoom} onChange={event=>setZoom(Number(event.target.value))}/>
+            <button type="button" className="icon-button" aria-label="Zoom in" disabled={zoom>=2.5} onClick={()=>setZoom(value=>Math.min(2.5,value+.1))}><Plus size={15}/></button>
+          </div>
+          <div className="photo-position-controls"><button type="button" className="icon-button" aria-label="Move image up" disabled={zoom<=1} onClick={()=>move('y',-.15)}><ArrowUp size={15}/></button><button type="button" className="icon-button" aria-label="Move image left" disabled={zoom<=1} onClick={()=>move('x',-.15)}><ArrowLeft size={15}/></button><button type="button" className="icon-button" aria-label="Move image right" disabled={zoom<=1} onClick={()=>move('x',.15)}><ArrowRight size={15}/></button><button type="button" className="icon-button" aria-label="Move image down" disabled={zoom<=1} onClick={()=>move('y',.15)}><ArrowDown size={15}/></button></div>
+          <div className="profile-photo-actions"><button type="button" className="button primary small-button" onClick={async()=>{setPreparing(true);setError('');try{setPhoto(await preparePhoto(editingPhoto,zoom,position));cancelPhotoEdit();}catch(reason){setError(reason instanceof Error?reason.message:'Could not prepare the photo.');}finally{setPreparing(false);}}} disabled={preparing}><Check size={15}/>Use this photo</button><button type="button" className="text-action" onClick={cancelPhotoEdit} disabled={preparing}><X size={15}/>Cancel</button></div>
+        </div>:<small>{preparing?'Preparing photo…':photo===undefined&&me.avatarReview==='pending'?'Your new photo is awaiting review.':photo===undefined&&me.avatarReview==='unavailable'?'Your latest photo is unavailable. You can choose another.':'JPG, PNG, or WebP. Up to 5 MB.'}</small>}
       </div>
     </div>
     <div className="profile-name-fields">
-      <label>First name<input autoComplete="given-name" value={firstName} disabled={saving}
-        onChange={event=>setFirstName(event.target.value)} maxLength={50} required/></label>
-      <label>Last name<input autoComplete="family-name" value={lastName} disabled={saving}
-        onChange={event=>setLastName(event.target.value)} maxLength={50}/></label>
+      <label>First name<input autoComplete="given-name" value={firstName} disabled={saving} onChange={event=>setFirstName(event.target.value)} maxLength={50} required/></label>
+      <label>Last name<input autoComplete="family-name" value={lastName} disabled={saving} onChange={event=>setLastName(event.target.value)} maxLength={50}/></label>
     </div>
-    <label>Username<span className="username-input"><span aria-hidden="true">@</span>
-      <input value={username} disabled={saving} onChange={event=>setUsername(event.target.value.toLowerCase())}
-        autoComplete="username" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={20}
-        pattern="[a-z0-9_]{3,20}" title="3–20 letters, numbers, or underscores" required/>
-    </span><small>You can change your username once every 14 days.</small></label>
+    <label>Username<span className="username-input"><span aria-hidden="true">@</span><input value={username} disabled={saving} onChange={event=>setUsername(event.target.value.toLowerCase())} autoComplete="username" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={20} pattern="[a-z0-9_]{3,20}" title="3–20 letters, numbers, or underscores" required/></span><small>You can change your username once every 14 days.</small></label>
     <label>Bio<textarea value={bio} disabled={saving} onChange={event=>setBio(event.target.value)} maxLength={limits.profileBioCharacters} rows={4} placeholder="Write a short bio…"/><small>{bio.length} / {limits.profileBioCharacters}</small></label>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <button className="button primary" disabled={!firstName.trim()||!username||busy}>{saving?'Saving…':'Save profile'}</button>
