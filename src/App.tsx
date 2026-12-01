@@ -110,10 +110,15 @@ function ReplyPanel({postId,parentId,roots,originalPost,originalContext,scrollPo
     const panel=viewRef.current;
     if(!panel)return;
     const key=postId+':'+(parentId||'post'),saved=scrollPositions.get(key);
-    if(!parentId&&saved===undefined)return()=>{scrollPositions.set(key,panel.scrollTop);};
     if(parentId)panel.focus({preventScroll:true});
     let userScrolled=false;
-    const align=()=>{if(!userScrolled&&selectedRef.current)panel.scrollTop=saved??Math.max(0,selectedRef.current.offsetTop-12);};
+    const align=()=>{
+      if(userScrolled)return;
+      if(saved!==undefined){panel.scrollTop=saved;return;}
+      if(parentId){if(selectedRef.current)panel.scrollTop=Math.max(0,selectedRef.current.offsetTop-12);return;}
+      const anchor=panel.querySelector<HTMLElement>('.conversation-original .post-footer')||panel.querySelector<HTMLElement>('.conversation-replies-heading');
+      panel.scrollTop=Math.max(0,(anchor?.offsetTop??0)-12);
+    };
     const markScrolled=()=>{userScrolled=true;};
     align();
     const observer=new ResizeObserver(align);
