@@ -1767,7 +1767,7 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
     </form>}
     <div className="account-footer">
       <span>{signingUp?'Already have an account?':'New to Rebur?'}</span>
-      <button type="button" className="link" disabled={busy||forgotBusy} onClick={switchMode}>{signingUp?'Sign in':'Join'}</button>
+      <button type="button" className="link" disabled={busy||forgotBusy} onClick={switchMode}>{signingUp?'Sign in':'Sign up'}</button>
     </div>
     {legal&&<Dialog wide title={legal==='terms'?'Terms of Service':legal==='privacy'?'Privacy Policy':'Community Guidelines'} close={()=>setLegal(null)}>
       {legal==='terms'?<TermsOfService/>:legal==='privacy'?<PrivacyPolicy/>:<CommunityGuidelines/>}

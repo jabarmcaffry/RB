@@ -1,7 +1,6 @@
 import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
-import {ArrowRight,CalendarDays,Check,ChevronDown,Copy,KeyRound,Mail,Users} from 'lucide-react';
+import {ArrowRight,Check,ChevronDown,Copy,KeyRound,Mail,Users} from 'lucide-react';
 import {appFetch as fetch} from './app-mode';
-import {BirthdaySettings} from './BirthdaySettings';
 
 export function BetaNotice(){
   return <aside className="beta-notice" aria-label="Rebur beta">
@@ -66,7 +65,6 @@ export function WaitlistStatus({verified,username,email,signedIn,busy,error,mess
   const [code,setCode]=useState('');
   const [redeeming,setRedeeming]=useState(false);
   const [codeError,setCodeError]=useState('');
-  const [showBirthday,setShowBirthday]=useState(false);
   useEffect(()=>{
     if(!verified)return;
     const controller=new AbortController();
@@ -164,12 +162,6 @@ export function WaitlistStatus({verified,username,email,signedIn,busy,error,mess
           </div>
           {codeError&&<p className="account-feedback error" role="alert">{codeError}</p>}
         </form>
-      </details>
-    </div>}
-    {member&&!signedIn&&<div className="account-options">
-      <details onToggle={event=>setShowBirthday(event.currentTarget.open)}>
-        <summary><CalendarDays size={17} aria-hidden="true"/>Birthday<ChevronDown size={16} aria-hidden="true"/></summary>
-        {showBirthday&&<div className="account-option-body"><BirthdaySettings/></div>}
       </details>
     </div>}
     {(!approved||canSignIn)&&<div className="account-footer">
