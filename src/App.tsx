@@ -117,7 +117,7 @@ function ReplyPanel({postId,parentId,roots,originalPost,originalContext,scrollPo
       if(saved!==undefined){panel.scrollTop=saved;return;}
       if(parentId){if(selectedRef.current)panel.scrollTop=Math.max(0,selectedRef.current.offsetTop-12);return;}
       const anchor=panel.querySelector<HTMLElement>('.conversation-original .post-footer')||panel.querySelector<HTMLElement>('.conversation-replies-heading');
-      panel.scrollTop=Math.max(0,(anchor?.offsetTop??0)-12);
+      panel.scrollTop=Math.max(0,(anchor?.offsetTop??0)-56);
     };
     const markScrolled=()=>{userScrolled=true;};
     align();
