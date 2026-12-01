@@ -468,6 +468,9 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 :is(.feed-layout,.search-layout) .results-main{width:min(100%,710px);margin:0 auto}
 .empty-state{align-items:center;text-align:center}
 .empty-icon{background:transparent;color:#777;width:36px;height:36px;margin-bottom:14px}
+.empty-state--action{padding-bottom:52px}
+.empty-state-action{margin-top:18px}
+.home-quiet-note{display:flex;align-items:center;justify-content:center;gap:8px;max-width:max-content;margin:18px auto 0;padding:9px 12px;border:1px solid var(--border);border-radius:999px;color:var(--muted);font-size:12px;line-height:1.45}
 .legal-dialog{width:min(760px,calc(100% - 32px));max-width:760px}
 .legal-dialog .dialog-inner{max-height:calc(100dvh - 72px);overflow-y:auto;padding:27px 32px}
 .legal-document{font-size:13px;line-height:1.8;color:#696969;overflow-wrap:anywhere}

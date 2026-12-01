@@ -356,6 +356,7 @@ function PublicApp({local}:{local:boolean}) {
     :clearComposerDraft(draftAccount(id));
   const [query,setQuery]=useState(route.page==='search'?route.value:'');
   const [feedSearchOpen,setFeedSearchOpen]=useState(false);
+  const [surpriseQuiet,setSurpriseQuiet]=useState(false);
   const [modal,setModal]=useState<Modal>(null);
   const [waitlistSession,setWaitlistSession]=useState(false);
   const [signupReferral]=useState(()=>new URLSearchParams(routerLocation.search).get('ref')||'');
@@ -892,8 +893,8 @@ function PublicApp({local}:{local:boolean}) {
     else setData(apply);
     setModal(null);
   };
-  const search=(e?:FormEvent,text=query)=>{e?.preventDefault();if(text.trim())go('search',text.trim());};
-  const surprise=()=>{const choices=surpriseCandidates(visibleContentData,query);const choice=chooseSurpriseCandidate(visibleContentData,choices);if(choice)go('search',choice);else setToast('There are no post prompts to explore yet.');};
+  const search=(e?:FormEvent,text=query)=>{e?.preventDefault();if(text.trim()){setSurpriseQuiet(false);go('search',text.trim());}};
+  const surprise=()=>{const choices=surpriseCandidates(visibleContentData,query);const choice=chooseSurpriseCandidate(visibleContentData,choices);if(choice){setSurpriseQuiet(false);go('search',choice);}else setSurpriseQuiet(true);};
   const remoteFeedback=(kind:'post'|'reply',id:string,direction:'like'|'dislike')=>{
     if(!needAccount()||!me)return;
     const snapshot=actions.getSnapshot(),item=(kind==='post'?snapshot.posts:snapshot.replies).find(item=>item.id===id);
@@ -1402,7 +1403,7 @@ function PublicApp({local}:{local:boolean}) {
   const renderRanked=(posts:Post[],surface:'feed'|'search')=>local
     ?sponsoredEntries(visibleContentData,posts,surface,route.value,boostClock).map((entry,position)=>renderPostCard(entry.post,{boost:entry.boost,position,surface}))
     :posts.map((post,position)=>renderPostCard(post,{position,surface}));
-  const empty=(title:string,body:string,icon:ReactNode=<Search size={25}/>)=><div className="empty-state"><span className="empty-icon">{icon}</span><h2>{title}</h2><p>{body}</p></div>;
+  const empty=(title:string,body:string,icon:ReactNode=<Search size={25}/>,action?:ReactNode)=><div className={`empty-state${action?' empty-state--action':''}`}><span className="empty-icon">{icon}</span><h2>{title}</h2><p>{body}</p>{action&&<div className="empty-state-action">{action}</div>}</div>;
   const discoveryControls=<DiscoveryControls result={discovery} search={route.page==='search'}/>;
   const editPost=modal?.kind==='edit'&&modal.type==='post'?data.posts.find(post=>post.id===modal.id&&post.author===me?.id):undefined;
   const repostTarget=modal?.kind==='repost'?(modal.type==='reply'?data.replies.find(reply=>reply.id===modal.id):data.posts.find(post=>post.id===modal.id)):undefined;
@@ -1444,10 +1445,10 @@ function PublicApp({local}:{local:boolean}) {
     {robots&&<meta name="robots" content={robots}/>}
     {!me&&!waitlistSession&&browsePage&&!local&&<BetaNotice/>}
     <main id="main-content" className={route.page==='settings'?'settings-main':''}>
-      {route.page==='home'&&<section className="home-content"><div className="home-search"><SearchGreeting name={me?.name}/>{searchBox(true)}<div className="search-actions"><button className="button primary" onClick={()=>search()} disabled={!query.trim()}>Search<ArrowRight size={17}/></button><button className="button secondary" onClick={surprise}><Shuffle size={17}/>Surprise me</button></div></div></section>}
+      {route.page==='home'&&<section className="home-content"><div className="home-search"><SearchGreeting name={me?.name}/>{searchBox(true)}<div className="search-actions"><button className="button primary" onClick={()=>search()} disabled={!query.trim()}>Search<ArrowRight size={17}/></button><button className="button secondary" onClick={surprise}><Shuffle size={17}/>Surprise me</button></div>{surpriseQuiet&&<p className="home-quiet-note" role="status"><Compass size={16} aria-hidden="true"/>It’s a little quiet here for now. Check back soon!</p>}</div></section>}
       {(route.page==='for-you'||route.page==='following')&&<div className="content-shell results-layout feed-layout"><section className="results-main"><div className="feed-view-controls" role="group" aria-label="Feed view"><button aria-pressed={route.page==='for-you'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:false}));go('for-you');}}>Recommended</button><button aria-pressed={route.page==='following'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:true}));go('following');}}>Following</button></div>{rankedPosts.length?(route.page==='following'?followingPosts.map(feedCard):renderRanked(rankedPosts,'feed')):!discovery.loading&&!discovery.error&&empty(route.page==='following'?'Your Following feed starts with a follow':'No posts yet',route.page==='following'?'Follow people from their profiles to see their latest posts here.':'New posts will show up here.')}{discoveryControls}</section></div>}
 
-      {route.page==='search'&&<div className="content-shell results-layout search-layout"><section className="results-main"><div className="results-heading search-results-heading"><h1 className="sr-only">Search results</h1><p className="search-result-count">{discovery.loading&&!resultCount?'Searching…':`${resultCount.toLocaleString()} ${resultCount===1?'result':'results'}${discovery.hasMore?' loaded':''}`}</p><button className="button secondary small-button" onClick={startPost}><Plus size={15}/>Create a post</button></div>{route.value.startsWith('@')?<div className="profile-results">{data.people.filter(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id)).map(p=><button className="person-result" key={p.id} onClick={()=>go('profile',p.username)}><Avatar person={p}/><span className="person-summary"><PersonName person={p}/>{p.bio&&<small>{p.bio}</small>}</span><ChevronRight size={18}/></button>)}{!data.people.some(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id))&&empty('No profiles found','Try a different username.')}</div>:results.length?renderRanked(results,'search'):!discovery.loading&&!discovery.error&&empty('No conversations found',`No posts or replies match “${route.value}” yet. Try another search.`,<Search size={26}/>) }{!route.value.startsWith('@')&&discoveryControls}</section></div>}
+      {route.page==='search'&&<div className="content-shell results-layout search-layout"><section className="results-main"><div className="results-heading search-results-heading"><h1 className="sr-only">Search results</h1><p className="search-result-count">{discovery.loading&&!resultCount?'Searching…':`${resultCount.toLocaleString()} ${resultCount===1?'result':'results'}${discovery.hasMore?' loaded':''}`}</p><button className="button secondary small-button" onClick={startPost}><Plus size={15}/>Create a post</button></div>{route.value.startsWith('@')?<div className="profile-results">{data.people.filter(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id)).map(p=><button className="person-result" key={p.id} onClick={()=>go('profile',p.username)}><Avatar person={p}/><span className="person-summary"><PersonName person={p}/>{p.bio&&<small>{p.bio}</small>}</span><ChevronRight size={18}/></button>)}{!data.people.some(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id))&&empty('No profiles found','Try searching for another username.')}</div>:results.length?renderRanked(results,'search'):!discovery.loading&&!discovery.error&&empty('Nothing here just yet','Why not be the first to share something?',<Search size={26}/>,!me&&!waitlistSession&&!local?<button type="button" className="button primary small-button" onClick={()=>setModal({kind:'account',id:'signup'})}>Join the waitlist<ArrowRight size={15} aria-hidden="true"/></button>:undefined) }{!route.value.startsWith('@')&&discoveryControls}</section></div>}
       {route.page==='post'&&(post&&!blocked.includes(post.author)?<div className="discussion-shell"><article className="discussion"><div className="discussion-meta">
         {postIdentity(post)}
         <div className="discussion-controls" key={post.id}>
@@ -1696,7 +1697,7 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
       <fieldset className="account-step-fields" disabled={busy||forgotBusy}>
       {signingUp&&signupStep===0&&<div className="account-field">
         <label htmlFor="signup-birthday">Birthday</label>
-        <input id="signup-birthday" type="date" autoComplete="bday" autoFocus aria-describedby="signup-birthday-hint"
+        <input id="signup-birthday" type="date" autoComplete="bday" aria-describedby="signup-birthday-hint"
           value={birthday} onChange={event=>setBirthday(event.target.value)} required/>
         <small id="signup-birthday-hint">We use your birthday to check eligibility.</small>
       </div>}
