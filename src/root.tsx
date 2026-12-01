@@ -12,6 +12,7 @@ export function links() {
 export function meta() {
   return [
     { title: 'Rebur' },
+    { name: 'description', content: 'Search and share information with people around the world, from everyday experiences to discussions on any topic.' },
   ];
 }
 

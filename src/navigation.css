@@ -350,6 +350,13 @@ html[data-theme="dark"] .media-carousel-dots{--media-dot-color:#fff}
 /* One calm notes surface for creating, editing, and replying. */
 .dialog-inner-plain{padding:0;position:relative}
 .plain-dialog-close{position:absolute;top:12px;right:12px;z-index:2}
+button:is(.page-back,.admin-modal-close,.icon-button:has(> .lucide-x),:is(.icon-button,.button,.text-action):has(> .lucide-arrow-left)){
+  border:0;box-shadow:none;
+  &:focus-visible{outline:none;box-shadow:none;background:color-mix(in srgb,currentColor 24%,transparent)}
+  @media(forced-colors:active){
+    &:focus-visible{forced-color-adjust:none;background:Highlight;color:HighlightText}
+  }
+}
 .notes-composer{background:transparent;border:0;border-radius:0;box-shadow:none;margin:0;padding:26px 24px 22px}
 .notes-composer textarea{display:block;border:0;border-bottom:1px solid var(--border);border-radius:0;background:transparent;box-shadow:none;padding:28px 0 14px;min-height:124px;outline:none}
 .notes-composer textarea:focus{border-bottom-color:#999}
@@ -376,8 +383,7 @@ html[data-theme="dark"] .media-carousel-dots{--media-dot-color:#fff}
 
 /* Twitter-like create field and YouTube-like compact comment entry. */
 .create-post-composer>.result-meta{margin:0}
-.create-post-composer .create-post-body{display:block;width:100%;height:142px;min-height:142px!important;margin-top:16px;padding:0!important;border:0!important;border-radius:0;background:transparent;box-shadow:none;color:#222;font-size:14px;font-weight:400;line-height:1.8;resize:none;outline:none}
-.create-post-composer .create-post-body:focus{border:0!important}
+.create-post-composer .create-post-body{display:block;width:100%;height:142px;min-height:142px!important;margin-top:16px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--paper);box-shadow:none;color:var(--ink);font-size:14px;font-weight:400;line-height:1.8;resize:none;outline:none}
 .reply-input-row{display:flex;align-items:flex-start;gap:10px}
 .reply-input-row .avatar{margin-top:10px}
 .reply-input-row textarea{flex:1;min-width:0;min-height:46px!important;padding:12px 0 10px!important}
@@ -436,7 +442,8 @@ html[data-theme="dark"] .post-audience-select{color-scheme:dark}
 .create-post-composer .composer-text-block{position:relative}
 .create-post-composer .composer-blocks .create-post-body{height:auto;min-height:0!important;margin-top:8px;overflow:hidden;resize:none}
 .create-post-composer .composer-blocks .composer-text-block:only-child .create-post-body{min-height:142px!important;margin-top:16px}
-.composer-remove-text{position:absolute;top:6px;right:0;width:26px;min-width:26px;height:26px}
+.create-post-composer .composer-text-block:has(.composer-remove-text) .create-post-body{padding-right:42px}
+.composer-remove-text{position:absolute;top:13px;right:6px;width:26px;min-width:26px;height:26px}
 .composer-media-row{display:flex;align-items:center;gap:10px;padding:6px;border:1px solid var(--border);border-radius:10px;background:var(--soft)}
 .composer-media-thumb{flex-shrink:0;width:52px;height:52px;overflow:hidden;border-radius:8px}
 .composer-media-thumb .post-media{width:52px;height:52px;margin:0;border-radius:0;background:transparent}

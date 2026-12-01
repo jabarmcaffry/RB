@@ -273,7 +273,6 @@ html[data-theme="dark"] .account-referral .account-feedback.error { color: #f4b5
   .account-field-pair { grid-template-columns: 1fr; }
 }
 
-.geo-credit { padding: 12px 20px; text-align: center; color: var(--text-secondary); font-size: 11px; }
 .footer nav a { padding: 4px 0; color: inherit; font: inherit; }
 .footer nav a:hover { color: var(--ink); }
 .privacy-choice-dialog { width: min(460px, calc(100% - 28px)); }

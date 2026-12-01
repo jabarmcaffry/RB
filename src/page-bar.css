@@ -2,7 +2,7 @@
 .page-bar-inner{display:flex;align-items:center;gap:12px;width:100%;max-width:780px;min-height:72px;margin:0 auto;padding:12px 24px}
 .page-back{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;margin-left:-10px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--ink);transition:background .15s}
 .page-back:hover{background:var(--soft)}
-.page-back:focus-visible,.page-bar-actions button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.page-bar-actions button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .page-bar-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px;font-weight:600;letter-spacing:-.35px;line-height:1.4}
 .page-bar-actions{display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:auto}
 .page-bar-actions button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:44px;min-height:44px;padding:0 10px;border-radius:999px;font-size:12px;color:var(--muted)}
