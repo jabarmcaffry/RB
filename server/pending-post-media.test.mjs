@@ -59,7 +59,7 @@ test('cleared images can publish while queued, videos and flagged or unchecked c
       values (${caseId},${video?'video':'image'},${id},${id},${author},'upload','awaiting_safety_checks')`;
     if(preRestricted)await sql`insert into moderation_cases(target_kind,target_id,media_id,account_id,source,reason_code,restricted)
       values ('image',${id},${id},${author},'restricted_test','safety_signal',true)`;
-    for(const provider of ['upload_processor','google_content_safety','openai']){
+    for(const provider of ['upload_processor',...(purpose==='profile_photo'?[]:['google_content_safety']),'openai']){
       await sql`insert into detector_runs(case_id,provider,state,result_code) values (${caseId},${provider},'pending','awaiting_precheck')`;
     }
     await sql`insert into job_outbox(id,job_type,aggregate_id,idempotency_key,state,attempts) values (${jobId},'process_upload',${id},${jobId},'running',1)`;
@@ -175,9 +175,10 @@ test('cleared images can publish while queued, videos and flagged or unchecked c
   await assert.rejects(sql`update public_posts set publication_state='published' where id=${sensitivePost.id}`);
   assert.equal((await admin(`posts/${blockedPost.id}/review`,{action:'approve',publicInterestConfirmed:true,nonsexualAdultsConfirmed:true,reason:'A claimed public interest cannot override child safety'})).status,403);
   const priorCalls=moderationCalls.length;
-  await complete('image/png',{purpose:'profile_photo'});
+  const profilePhoto=await complete('image/png',{purpose:'profile_photo'});
   const preRestricted=await complete('image/png',{preRestricted:true});
-  assert.equal(moderationCalls.length,priorCalls,'profile photos and restricted media keep their prior review path');
+  assert.equal(moderationCalls.length,priorCalls+1,'profile photos use the OpenAI image safety path');
+  assert.deepEqual((await sql`select provider from detector_runs where case_id=${profilePhoto.caseId} order by provider`).map(row=>row.provider),['openai','upload_processor'],'profile photos do not create a Google safety check');
   assert.equal((await (await create([preRestricted])).json()).post.status,'held');
 
   process.env.POST_MEDIA_BEFORE_REVIEW='false';

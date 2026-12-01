@@ -5,7 +5,7 @@ import { publishPostMediaBeforeReview } from './media-policy.mjs';
 
 // Serving copies are private and separate from the original upload and review copy.
 export async function stagePostMedia(sql,media,bytes,poster,dependencies={}){
-  if(media.purpose!=='post'||!publishPostMediaBeforeReview())return null;
+  if(!['post','profile_photo'].includes(media.purpose)||!publishPostMediaBeforeReview())return null;
   const [review]=await sql`
     select c.id from moderation_cases c
     where c.media_id=${media.id} and c.source='upload' and not c.restricted
