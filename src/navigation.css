@@ -530,16 +530,16 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 /* Profile identity and actions */
 .profile-page>.profile-top{
   --profile-avatar-size:104px;
-  --profile-gap:16px;
-  position:relative;
+  --profile-gap:20px;
   display:grid;
   grid-template-columns:var(--profile-avatar-size) minmax(0,1fr) auto;
   align-items:start;
-  gap:var(--profile-gap);
+  column-gap:var(--profile-gap);
+  row-gap:14px;
 }
-.profile-page .profile-name-line{position:relative}
-.profile-page .profile-name-line>.avatar{position:absolute;inset-inline-end:calc(100% + var(--profile-gap));top:0;width:var(--profile-avatar-size);height:var(--profile-avatar-size);font-size:23px}
-.profile-page .profile-identity{grid-column:2;min-width:0}
+.profile-page>.profile-top>.avatar{width:var(--profile-avatar-size);height:var(--profile-avatar-size);font-size:30px}
+.profile-page .profile-identity{grid-column:2;min-width:0;padding-top:2px}
+.profile-page .profile-name-line{min-width:0}
 .profile-page .profile-name-line h1{
   margin:0;
   font-size:25px;
@@ -549,7 +549,9 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 }
 .profile-page .profile-username{display:block;margin-top:4px;font-size:13px;overflow-wrap:anywhere}
 .profile-page>.profile-bio{
-  margin:8px 0 0;
+  grid-column:2 / -1;
+  margin:0;
+  max-width:600px;
   font-size:13px;
   line-height:1.55;
   color:var(--text-secondary);
@@ -560,7 +562,7 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
   flex-wrap:wrap;
   gap:4px 16px;
   min-height:24px;
-  margin:8px 0 0;
+  margin:14px 0 0;
   font-size:12px;
 }
 .profile-page .profile-counts span{white-space:nowrap}
@@ -572,9 +574,10 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
   align-items:flex-start;
   justify-content:flex-end;
   margin:0;
+  padding-top:2px;
 }
 .profile-page .profile-options-trigger{height:24px;width:32px;min-width:32px}
-.profile-page .profile-options,.profile-page .profile-buttons>.profile-options-trigger{position:absolute;inset-inline-end:-6px;top:-24px}
+.profile-page .profile-options,.profile-page .profile-buttons>.profile-options-trigger{position:relative;inset-inline-end:auto;top:auto}
 .profile-options .dropdown{top:calc(100% + 4px)}
 .profile-page>.profile-tabs{gap:28px;margin-top:20px}
 .profile-page .profile-tabs button{padding:14px 0;font-size:13px}
@@ -607,10 +610,13 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 .search-actions{margin-top:16px}
 .search-actions .button{border-radius:999px}
 @media(max-width:600px){
-  .profile-page>.profile-top{--profile-avatar-size:88px;--profile-gap:12px}
-  .profile-page .profile-name-line>.avatar{font-size:19px}
+  .profile-page>.profile-top{--profile-avatar-size:88px;--profile-gap:12px;position:relative;grid-template-columns:var(--profile-avatar-size) minmax(0,1fr);row-gap:12px}
+  .profile-page>.profile-top>.avatar{font-size:25px}
+  .profile-page .profile-identity{padding-top:0;padding-right:40px}
+  .profile-page .profile-buttons{position:absolute;top:0;inset-inline-end:0;grid-column:auto;padding-top:0}
+  .profile-page>.profile-bio{grid-column:1 / -1}
   .profile-page .profile-name-line h1{font-size:21px}
-  .profile-page .profile-counts{column-gap:8px;font-size:11px}
+  .profile-page .profile-counts{column-gap:10px;margin-top:12px;font-size:11px}
   .profile-page>.profile-tabs{gap:clamp(9px,4vw,22px);margin-top:16px}
 }
 

@@ -1461,8 +1461,8 @@ function PublicApp({local}:{local:boolean}) {
           {post.author!==me?.id&&followButton(post.author)}
         </div>
       </div><h1 className="sr-only">Post</h1>{postGroups(post).map((group,index)=>group.type==='text'?<div className="post-body" key={index}>{group.text}</div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {renderQuote(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section></div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
-      {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-top"><div className="profile-identity">
-        <div className="profile-name-line"><Avatar person={profile} size="large"/><h1>{profile.name}</h1><span className="profile-username">@{profile.username}</span></div>
+      {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-top"><Avatar person={profile} size="large"/><div className="profile-identity">
+        <div className="profile-name-line"><h1>{profile.name}</h1><span className="profile-username">@{profile.username}</span></div>
         <div className="profile-counts">
           <button type="button" onClick={()=>setConnectionList('followers')}>Followers <strong>{profile.followers??Object.values(data.follows).filter(ids=>ids.includes(profile.id)).length}</strong></button>
           <button type="button" onClick={()=>setConnectionList('following')}>Following <strong>{profile.followingCount??(data.follows[profile.id]||[]).length}</strong></button>
@@ -1495,7 +1495,7 @@ function PublicApp({local}:{local:boolean}) {
           </details>}
         {profile.id!==me?.id&&<div className="profile-side-follow">{followButton(profile.id)}</div>}
       </div>
-      </div>{profile.bio&&<p className="profile-bio">{profile.bio}</p>}{blocked.includes(profile.id)?empty('You’ve blocked this person','Unblock them from Profile options to see their contributions.'):<><ProfileContributions key={profile.id+':'+data.current} data={visibleContentData} profile={profile}
+      {profile.bio&&<p className="profile-bio">{profile.bio}</p>}</div>{blocked.includes(profile.id)?empty('You’ve blocked this person','Unblock them from Profile options to see their contributions.'):<><ProfileContributions key={profile.id+':'+data.current} data={visibleContentData} profile={profile}
         discovery={discovery} submittedPostIds={submittedPostIds} readRevision={actions.getRevision}
         onContent={payload=>setData(current=>mergePublicContent(current,payload))}
         postCard={postCard} replyCard={(post,reply)=>renderPostCard(post,{reply})} libraryReplyCard={libraryReplyCard} empty={empty}/></>}</div>:<div className="narrow-content">{empty('Profile not found','Try searching for another username.')}</div>)}
