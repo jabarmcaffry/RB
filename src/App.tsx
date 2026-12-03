@@ -1468,6 +1468,7 @@ function PublicApp({local}:{local:boolean}) {
           <button type="button" onClick={()=>setConnectionList('followers')}>Followers <strong>{profile.followers??Object.values(data.follows).filter(ids=>ids.includes(profile.id)).length}</strong></button>
           <button type="button" onClick={()=>setConnectionList('following')}>Following <strong>{profile.followingCount??(data.follows[profile.id]||[]).length}</strong></button>
         </div>
+        {profile.bio&&<p className="profile-bio">{profile.bio}</p>}
       </div>
       <div className="profile-buttons">
         {profile.id===me?.id
@@ -1496,7 +1497,7 @@ function PublicApp({local}:{local:boolean}) {
           </details>}
         {profile.id!==me?.id&&<div className="profile-side-follow">{followButton(profile.id)}</div>}
       </div>
-      </div>{profile.bio&&<p className="profile-bio">{profile.bio}</p>}{blocked.includes(profile.id)?empty('You’ve blocked this person','Unblock them from Profile options to see their contributions.'):<><ProfileContributions key={profile.id+':'+data.current} data={visibleContentData} profile={profile}
+      </div>{blocked.includes(profile.id)?empty('You’ve blocked this person','Unblock them from Profile options to see their contributions.'):<><ProfileContributions key={profile.id+':'+data.current} data={visibleContentData} profile={profile}
         discovery={discovery} submittedPostIds={submittedPostIds} readRevision={actions.getRevision}
         onContent={payload=>setData(current=>mergePublicContent(current,payload))}
         postCard={postCard} replyCard={(post,reply)=>renderPostCard(post,{reply})} libraryReplyCard={libraryReplyCard} empty={empty}/></>}</div>:<div className="narrow-content">{empty('Profile not found','Try searching for another username.')}</div>)}
