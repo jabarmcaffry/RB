@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from 'react';
 import {ArrowDown,ArrowLeft,ArrowRight,ArrowUp,Check,ImagePlus,Minus,Plus,X} from 'lucide-react';
 import {Avatar} from './Avatar';
 import {appFetch, isLocalMode, PUBLIC_MEDIA_UPLOADS_ENABLED} from './app-mode';
@@ -11,6 +11,7 @@ const types=['image/jpeg','image/png','image/webp'];
 const MAX_PHOTO_BYTES=5*1024*1024;
 export type ProfileDetails={firstName:string;lastName:string;username:string;bio:string};
 type CropPosition={x:number;y:number};
+type PhotoDrag={pointerId:number;startX:number;startY:number;startPosition:CropPosition};
 
 async function readPhoto(file:File) {
   if(!types.includes(file.type)||!file.size||file.size>MAX_PHOTO_BYTES)
@@ -77,6 +78,7 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
   const [zoom,setZoom]=useState(1),[position,setPosition]=useState<CropPosition>({x:0,y:0});
   const [preparing,setPreparing]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState('');
   const input=useRef<HTMLInputElement>(null);
+  const photoDrag=useRef<PhotoDrag|null>(null);
   const uploaded=useRef<{file:File;id:string}>(null);
   const busy=preparing||saving;
   const canPick=isLocalMode()||PUBLIC_MEDIA_UPLOADS_ENABLED;
@@ -96,6 +98,24 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
   },[editingPhoto]);
 
   const move=(axis:'x'|'y',amount:number)=>setPosition(current=>({...current,[axis]:Math.max(-1,Math.min(1,current[axis]+amount))}));
+  const beginPhotoDrag=(event:ReactPointerEvent<HTMLDivElement>)=>{
+    if(preparing)return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    photoDrag.current={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,startPosition:position};
+  };
+  const dragPhoto=(event:ReactPointerEvent<HTMLDivElement>)=>{
+    const drag=photoDrag.current;
+    if(!drag||drag.pointerId!==event.pointerId)return;
+    const bounds=event.currentTarget.getBoundingClientRect();
+    const scale=Math.max(1,zoom)*2;
+    setPosition({
+      x:Math.max(-1,Math.min(1,drag.startPosition.x+(event.clientX-drag.startX)/(bounds.width||1)*scale)),
+      y:Math.max(-1,Math.min(1,drag.startPosition.y+(event.clientY-drag.startY)/(bounds.height||1)*scale)),
+    });
+  };
+  const endPhotoDrag=(event:ReactPointerEvent<HTMLDivElement>)=>{
+    if(photoDrag.current?.pointerId===event.pointerId)photoDrag.current=null;
+  };
   const cancelPhotoEdit=()=>{setEditingPhoto(undefined);setEditPreview(undefined);setZoom(1);setPosition({x:0,y:0});};
 
   return <form className="stack-form" aria-busy={busy} onSubmit={async event=>{
@@ -134,7 +154,11 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
           {hasPhoto&&<button type="button" className="text-action" disabled={busy} onClick={()=>{setPhoto(null);setError('');}}>Remove photo</button>}
         </div>}
         {editingPhoto?<div className="photo-adjuster" aria-label="Adjust profile photo">
-          <div className="photo-crop-stage"><img src={editPreview} alt="Preview of the selected profile photo" style={{transform:`translate(${position.x*10}%,${position.y*10}%) scale(${zoom})`}}/><span className="photo-crop-ring" aria-hidden="true"/></div>
+          <div className="photo-crop-stage" onPointerDown={beginPhotoDrag} onPointerMove={dragPhoto} onPointerUp={endPhotoDrag} onPointerCancel={endPhotoDrag}>
+            <img src={editPreview} alt="Preview of the selected profile photo" draggable="false" style={{transform:`translate(${position.x*10}%,${position.y*10}%) scale(${zoom})`}}/>
+            <span className="photo-crop-ring" aria-hidden="true"><span>Profile photo</span></span>
+          </div>
+          <small className="photo-crop-hint">Drag the photo to position it inside the circle.</small>
           <div className="photo-adjust-controls">
             <button type="button" className="icon-button" aria-label="Zoom out" disabled={zoom<=1} onClick={()=>setZoom(value=>Math.max(1,value-.1))}><Minus size={15}/></button>
             <input aria-label="Zoom" type="range" min="1" max="2.5" step=".05" value={zoom} onChange={event=>setZoom(Number(event.target.value))}/>
