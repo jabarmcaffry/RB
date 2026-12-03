@@ -549,6 +549,8 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 }
 .profile-page .profile-username{display:block;margin-top:4px;font-size:13px;overflow-wrap:anywhere}
 .profile-page>.profile-bio{
+  position:static;
+  transform:none;
   margin:4px 0 0;
   max-width:600px;
   font-size:13px;
