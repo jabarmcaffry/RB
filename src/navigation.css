@@ -548,8 +548,8 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
   overflow-wrap:anywhere;
 }
 .profile-page .profile-username{display:block;margin-top:4px;font-size:13px;overflow-wrap:anywhere}
-.profile-page .profile-identity .profile-bio{
-  margin:7px 0 0;
+.profile-page>.profile-bio{
+  margin:-18px 0 0;
   max-width:600px;
   font-size:13px;
   line-height:1.55;
@@ -613,6 +613,7 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
   .profile-page>.profile-top>.avatar{font-size:25px}
   .profile-page .profile-identity{padding-top:0;padding-right:40px}
   .profile-page .profile-buttons{position:absolute;top:0;inset-inline-end:0;grid-column:auto;padding-top:0}
+  .profile-page>.profile-bio{margin-top:-12px}
   .profile-page .profile-name-line h1{font-size:21px}
   .profile-page .profile-counts{column-gap:10px;margin-top:12px;font-size:11px}
   .profile-page>.profile-tabs{gap:clamp(9px,4vw,22px);margin-top:16px}
