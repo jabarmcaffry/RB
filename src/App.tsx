@@ -32,7 +32,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type F
 import { ArrowLeft, ArrowRight, Bell, BarChart3, TrendingUp, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, EyeOff, ImagePlus, Flag, Heart, LockKeyhole, ThumbsUp, ThumbsDown, Share2, LogOut, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from './model';
 
-import { buildConversationIndex, searchConversations, matchingReply, chooseSurpriseCandidate, searchPreviewGroups, searchPreviewTarget, unseenSurpriseCandidates } from './search';
+import { buildConversationIndex, searchConversations, matchingReply, chooseSurpriseCandidate, searchPreviewGroups, searchPreviewTarget, surpriseCandidates } from './search';
 import {AdminDashboard} from './admin/AdminDashboard';
 import {clearComposerDraft,loadComposerDraft,saveComposerDraft} from './draft-storage';
 import {CommunityGuidelines,PrivacyPolicy,TermsOfService} from './LegalDocuments';
@@ -362,7 +362,6 @@ function PublicApp({local}:{local:boolean}) {
   const [query,setQuery]=useState(route.page==='search'?route.value:'');
   const [feedSearchOpen,setFeedSearchOpen]=useState(false);
   const [surpriseQuiet,setSurpriseQuiet]=useState(false);
-  const surpriseHistory=useRef(new Set<string>());
   const [modal,setModal]=useState<Modal>(null);
   const [waitlistSession,setWaitlistSession]=useState(false);
   const [signupReferral]=useState(()=>new URLSearchParams(routerLocation.search).get('ref')||'');
@@ -899,7 +898,7 @@ function PublicApp({local}:{local:boolean}) {
     setModal(null);
   };
   const search=(e?:FormEvent,text=query)=>{e?.preventDefault();if(text.trim()){setSurpriseQuiet(false);go('search',text.trim());}};
-  const surprise=()=>{const choices=unseenSurpriseCandidates(visibleContentData,surpriseHistory.current);const choice=chooseSurpriseCandidate(visibleContentData,choices);if(choice){surpriseHistory.current.add(choice);setSurpriseQuiet(false);go('search',choice);}else setSurpriseQuiet(true);};
+  const surprise=()=>{const choices=surpriseCandidates(data,query);const choice=chooseSurpriseCandidate(data,choices);if(choice)go('search',choice);else setToast('No questions to explore yet. Start a post with a question.');};
   const remoteFeedback=(kind:'post'|'reply',id:string,direction:'like'|'dislike')=>{
     if(!needAccount()||!me)return;
     const snapshot=actions.getSnapshot(),item=(kind==='post'?snapshot.posts:snapshot.replies).find(item=>item.id===id);
