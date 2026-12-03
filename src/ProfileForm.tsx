@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from 'react';
-import {ArrowDown,ArrowLeft,ArrowRight,ArrowUp,Check,ImagePlus,Minus,Plus,X} from 'lucide-react';
+import {Check,ImagePlus,Minus,Plus,X} from 'lucide-react';
 import {Avatar} from './Avatar';
 import {appFetch, isLocalMode, PUBLIC_MEDIA_UPLOADS_ENABLED} from './app-mode';
 import {saveLocalMedia} from './local-media';
@@ -97,7 +97,6 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
     return ()=>URL.revokeObjectURL(url);
   },[editingPhoto]);
 
-  const move=(axis:'x'|'y',amount:number)=>setPosition(current=>({...current,[axis]:Math.max(-1,Math.min(1,current[axis]+amount))}));
   const beginPhotoDrag=(event:ReactPointerEvent<HTMLDivElement>)=>{
     if(preparing)return;
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -156,7 +155,7 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
         {editingPhoto?<div className="photo-adjuster" aria-label="Adjust profile photo">
           <div className="photo-crop-stage" onPointerDown={beginPhotoDrag} onPointerMove={dragPhoto} onPointerUp={endPhotoDrag} onPointerCancel={endPhotoDrag}>
             <img src={editPreview} alt="Preview of the selected profile photo" draggable="false" style={{transform:`translate(${position.x*10}%,${position.y*10}%) scale(${zoom})`}}/>
-            <span className="photo-crop-ring" aria-hidden="true"><span>Profile photo</span></span>
+            <span className="photo-crop-ring" aria-hidden="true"/>
           </div>
           <small className="photo-crop-hint">Drag the photo to position it inside the circle.</small>
           <div className="photo-adjust-controls">
@@ -164,7 +163,6 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
             <input aria-label="Zoom" type="range" min="1" max="2.5" step=".05" value={zoom} onChange={event=>setZoom(Number(event.target.value))}/>
             <button type="button" className="icon-button" aria-label="Zoom in" disabled={zoom>=2.5} onClick={()=>setZoom(value=>Math.min(2.5,value+.1))}><Plus size={15}/></button>
           </div>
-          <div className="photo-position-controls"><button type="button" className="icon-button" aria-label="Move image up" disabled={zoom<=1} onClick={()=>move('y',-.15)}><ArrowUp size={15}/></button><button type="button" className="icon-button" aria-label="Move image left" disabled={zoom<=1} onClick={()=>move('x',-.15)}><ArrowLeft size={15}/></button><button type="button" className="icon-button" aria-label="Move image right" disabled={zoom<=1} onClick={()=>move('x',.15)}><ArrowRight size={15}/></button><button type="button" className="icon-button" aria-label="Move image down" disabled={zoom<=1} onClick={()=>move('y',.15)}><ArrowDown size={15}/></button></div>
           <div className="profile-photo-actions"><button type="button" className="button primary small-button" onClick={async()=>{setPreparing(true);setError('');try{setPhoto(await preparePhoto(editingPhoto,zoom,position));cancelPhotoEdit();}catch(reason){setError(reason instanceof Error?reason.message:'Could not prepare the photo.');}finally{setPreparing(false);}}} disabled={preparing}><Check size={15}/>Use this photo</button><button type="button" className="text-action" onClick={cancelPhotoEdit} disabled={preparing}><X size={15}/>Cancel</button></div>
         </div>:<small>JPG, PNG, or WebP. Up to 5 MB.</small>}
       </div>

@@ -184,7 +184,7 @@ html[data-theme="dark"] :is(.brand-logo,.admin-brand img,.admin-auth img){filter
 
 /* Compact, actionable previews keep multi-media posts readable in a list. */
 .header-create-button{width:36px;height:36px;padding:0!important;margin:0}
-.account-panel{width:min(204px,calc(100vw - 24px));min-width:0;padding:6px;border:1px solid var(--line-strong);border-radius:14px;background:var(--surface-raised);box-shadow:var(--shadow)}
+.account-panel{width:max-content;min-width:0;max-width:calc(100vw - 24px);padding:6px;border:1px solid var(--line-strong);border-radius:14px;background:var(--surface-raised);box-shadow:var(--shadow)}
 .account-panel>button{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:8px 9px;border-radius:9px;color:var(--text-secondary);font-size:12px;text-align:left}
 .account-panel>button svg{width:27px;height:27px;padding:5px;border:1px solid var(--line);border-radius:8px;color:var(--text-muted);background:var(--surface-subtle)}
 .account-panel>button:hover svg{color:inherit}
@@ -742,6 +742,7 @@ dialog::backdrop{background:rgba(0,0,0,.56);backdrop-filter:blur(5px)}
 .toast{background:var(--surface-raised);border:1px solid var(--line-strong);color:var(--ink);box-shadow:var(--shadow)}
 .storage-warning{background:var(--accent-soft);color:var(--text-secondary);border-color:var(--line)}
 html[data-theme="dark"] .button.primary,html[data-theme="dark"] .primary,html[data-theme="dark"] .join-button{color:#111}
+html[data-theme="dark"] .account-panel{background:var(--surface-raised);border-color:var(--line-strong);color:var(--text-secondary)}
 @media(max-width:600px){
   .content-shell{padding-left:20px;padding-right:20px}
   .header{padding-left:20px;padding-right:20px}
