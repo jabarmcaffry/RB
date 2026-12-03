@@ -535,7 +535,7 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
   grid-template-columns:var(--profile-avatar-size) minmax(0,1fr) auto;
   align-items:start;
   column-gap:var(--profile-gap);
-  row-gap:14px;
+  row-gap:7px;
 }
 .profile-page>.profile-top>.avatar{width:var(--profile-avatar-size);height:var(--profile-avatar-size);font-size:30px}
 .profile-page .profile-identity{grid-column:2;min-width:0;padding-top:2px}
@@ -562,7 +562,7 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
   flex-wrap:wrap;
   gap:4px 16px;
   min-height:24px;
-  margin:14px 0 0;
+  margin:10px 0 0;
   font-size:12px;
 }
 .profile-page .profile-counts span{white-space:nowrap}
