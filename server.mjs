@@ -26,6 +26,7 @@ import {publicUploadPause} from './server/media-policy.mjs';
 import {localTestingEnabled,rejectLocalTesting} from './server/local-testing.mjs';
 import {handlePublicSupport} from './server/support.mjs';
 import {configureRegionPolicy} from './server/region-policy.mjs';
+import {crawlerDirective} from './server/crawler-policy.mjs';
 
 
 // Apply versioned schema changes before accepting requests. This also supports
@@ -126,7 +127,7 @@ async function handleRequest(request, response) {
   if (!isAdmin && (requestUrl.pathname === '/admin'||requestUrl.pathname.startsWith('/admin/'))) {
     response.writeHead(302,{location:'https://admin.rebur.co/','cache-control':'no-store'});response.end();return;
   }
-  if(isPublic){const directive=await postIndexingDirective(requestUrl.pathname);if(directive)response.setHeader('x-robots-tag',directive);}
+  if(isPublic){const directive=await postIndexingDirective(requestUrl.pathname);response.setHeader('x-robots-tag',directive||crawlerDirective(requestUrl.pathname));}
   handler(request,response,{ public:publicDirectory, cleanUrls:false, directoryListing:false, rewrites:[{source:'**',destination:'/index.html'}] }).catch(error=>{
     console.error('Static request failed:',error?.message || error);
     if(!response.headersSent)response.writeHead(500);

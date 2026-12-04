@@ -1,17 +1,79 @@
+# Rebur crawler policy
+# Mainstream search engines may discover public profiles, posts, and search pages.
+# AI training and answer-generation crawlers are blocked.
+
 User-agent: Googlebot
 Allow: /
+Disallow: /for-you
+Disallow: /following
+Disallow: /saved
+Disallow: /notifications
+Disallow: /settings
+Disallow: /analytics
+Disallow: /local
+Disallow: /api/
+Disallow: /admin
 
 User-agent: Bingbot
 Allow: /
+Disallow: /for-you
+Disallow: /following
+Disallow: /saved
+Disallow: /notifications
+Disallow: /settings
+Disallow: /analytics
+Disallow: /local
+Disallow: /api/
+Disallow: /admin
 
+User-agent: DuckDuckBot
+Allow: /
+Disallow: /for-you
+Disallow: /following
+Disallow: /saved
+Disallow: /notifications
+Disallow: /settings
+Disallow: /analytics
+Disallow: /local
+Disallow: /api/
+Disallow: /admin
+
+User-agent: Bravebot
+Allow: /
+Disallow: /for-you
+Disallow: /following
+Disallow: /saved
+Disallow: /notifications
+Disallow: /settings
+Disallow: /analytics
+Disallow: /local
+Disallow: /api/
+Disallow: /admin
+
+# AI training, answer-generation, dataset, and model crawlers.
 User-agent: GPTBot
-Allow: /
-
+Disallow: /
 User-agent: OAI-SearchBot
-Allow: /
-
+Disallow: /
 User-agent: ChatGPT-User
-Allow: /
+Disallow: /
+User-agent: Google-Extended
+Disallow: /
+User-agent: ClaudeBot
+Disallow: /
+User-agent: anthropic-ai
+Disallow: /
+User-agent: PerplexityBot
+Disallow: /
+User-agent: Bytespider
+Disallow: /
+User-agent: CCBot
+Disallow: /
+User-agent: FacebookBot
+Disallow: /
+User-agent: Applebot-Extended
+Disallow: /
 
+# Unknown crawlers are not granted access by default.
 User-agent: *
 Disallow: /
