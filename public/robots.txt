@@ -18,7 +18,6 @@ User-agent: Bravebot
 Allow: /
 Disallow: /search
 
-# OAI-SearchBot is used for ChatGPT search.
 User-agent: OAI-SearchBot
 Allow: /
 Disallow: /search
