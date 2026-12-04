@@ -22,6 +22,18 @@ User-agent: OAI-SearchBot
 Allow: /
 Disallow: /search
 
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /search
+
+User-agent: DuckAssistBot
+Allow: /
+Disallow: /search
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /search
+
 # All other crawlers are blocked by default.
 User-agent: *
 Disallow: /
