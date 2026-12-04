@@ -266,7 +266,6 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 
 @media(max-width:600px){
   .header-create-button{width:34px;height:34px}
-  .account-panel{min-width:min(310px,calc(100vw - 40px))}
   .media-gallery-grid{grid-auto-rows:96px}
   .composer-media-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .gallery-stage{min-height:210px}
