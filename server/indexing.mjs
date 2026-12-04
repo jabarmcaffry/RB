@@ -18,3 +18,17 @@ export async function postIndexingDirective(pathname,sql){
     return post?null:'noindex, nofollow, noimageindex';
   }catch{return 'noindex, nofollow, noimageindex';}
 }
+
+export async function profileIndexingDirective(pathname,sql){
+  const match=pathname.match(/^\/@([^/]+)\/?$/u);
+  if(!match)return null;
+  try{
+    sql??=database();
+    const [profile]=await sql`select profile.id from public_profiles profile
+      join user_accounts a on a.id=profile.account_id
+      where lower(profile.username)=lower(${match[1]})
+        and a.status in ('active','warned') and a.beta_access='approved' and a.email_verified_at is not null
+        and not profile.private_account and profile.allow_crawling`;
+    return profile?null:'noindex, nofollow, noimageindex';
+  }catch{return 'noindex, nofollow, noimageindex';}
+}

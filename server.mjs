@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import handler from 'serve-handler';
-import {postIndexingDirective} from './server/indexing.mjs';
+import {postIndexingDirective,profileIndexingDirective} from './server/indexing.mjs';
 import { beginLogin, endSession, resendAdminLoginCode, verifyAdminLoginCode } from './server/admin-auth.mjs';
 import { handleAdminApi } from './server/admin-api.mjs';
 import { handlePublicAuth } from './server/public-auth.mjs';
@@ -127,7 +127,7 @@ async function handleRequest(request, response) {
   if (!isAdmin && (requestUrl.pathname === '/admin'||requestUrl.pathname.startsWith('/admin/'))) {
     response.writeHead(302,{location:'https://admin.rebur.co/','cache-control':'no-store'});response.end();return;
   }
-  if(isPublic){const directive=await postIndexingDirective(requestUrl.pathname);response.setHeader('x-robots-tag',directive||crawlerDirective(requestUrl.pathname));}
+  if(isPublic){const directive=await postIndexingDirective(requestUrl.pathname)||await profileIndexingDirective(requestUrl.pathname);response.setHeader('x-robots-tag',directive||crawlerDirective(requestUrl.pathname));}
   handler(request,response,{ public:publicDirectory, cleanUrls:false, directoryListing:false, rewrites:[{source:'**',destination:'/index.html'}] }).catch(error=>{
     console.error('Static request failed:',error?.message || error);
     if(!response.headersSent)response.writeHead(500);
