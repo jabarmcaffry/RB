@@ -2,7 +2,7 @@ const NO_AI='noai, noimageai';
 const NO_USER_CONTENT=`noindex, nofollow, noimageindex, ${NO_AI}`;
 
 const privateAppPath=(pathname)=>
-  /^\/(?:for-you|following|saved|notifications|settings|analytics|local)(?:\/|$)/u.test(pathname)||
+  /^\/(?:search|for-you|following|saved|notifications|settings|analytics|local)(?:\/|$)/u.test(pathname)||
   pathname.startsWith('/api/')||pathname.startsWith('/admin');
 
 export function crawlerDirective(pathname){

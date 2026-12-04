@@ -7,6 +7,7 @@
 
 User-agent: Googlebot
 Allow: /
+Disallow: /search
 Disallow: /for-you
 Disallow: /following
 Disallow: /saved
@@ -19,6 +20,7 @@ Disallow: /admin
 
 User-agent: Bingbot
 Allow: /
+Disallow: /search
 Disallow: /for-you
 Disallow: /following
 Disallow: /saved
@@ -31,6 +33,7 @@ Disallow: /admin
 
 User-agent: DuckDuckBot
 Allow: /
+Disallow: /search
 Disallow: /for-you
 Disallow: /following
 Disallow: /saved
@@ -43,6 +46,7 @@ Disallow: /admin
 
 User-agent: Bravebot
 Allow: /
+Disallow: /search
 Disallow: /for-you
 Disallow: /following
 Disallow: /saved
@@ -59,6 +63,7 @@ User-agent: GPTBot
 Disallow: /
 User-agent: OAI-SearchBot
 Allow: /
+Disallow: /search
 Disallow: /for-you
 Disallow: /following
 Disallow: /saved
