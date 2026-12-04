@@ -1,6 +1,9 @@
-# Rebur crawler policy
-# Mainstream search engines may discover public profiles, posts, and search pages.
-# AI training and answer-generation crawlers are blocked.
+# Welcome to Rebur's robots.txt
+# Rebur supports an open internet, but not the misuse of public content.
+# Public Rebur content may be accessed only by explicitly approved crawlers and
+# remains subject to Rebur's Terms, Privacy Policy, and public-content rules.
+# Traditional search engines may show eligible public pages. AI training,
+# dataset, and model crawlers are not granted access.
 
 User-agent: Googlebot
 Allow: /
@@ -84,6 +87,6 @@ Disallow: /
 User-agent: Applebot-Extended
 Disallow: /
 
-# Unknown crawlers are not granted access by default.
+# Unknown and unapproved crawlers are not granted access by default.
 User-agent: *
 Disallow: /
