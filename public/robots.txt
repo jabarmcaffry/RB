@@ -50,11 +50,21 @@ Disallow: /local
 Disallow: /api/
 Disallow: /admin
 
-# AI training, answer-generation, dataset, and model crawlers.
+# AI training, dataset, and model crawlers are blocked. OAI-SearchBot is allowed
+# below because it is used for ChatGPT search retrieval rather than training.
 User-agent: GPTBot
 Disallow: /
 User-agent: OAI-SearchBot
-Disallow: /
+Allow: /
+Disallow: /for-you
+Disallow: /following
+Disallow: /saved
+Disallow: /notifications
+Disallow: /settings
+Disallow: /analytics
+Disallow: /local
+Disallow: /api/
+Disallow: /admin
 User-agent: ChatGPT-User
 Disallow: /
 User-agent: Google-Extended
