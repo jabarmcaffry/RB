@@ -1,97 +1,28 @@
-# Welcome to Rebur's robots.txt
-# Rebur supports an open internet, but not the misuse of public content.
-# Public Rebur content may be accessed only by explicitly approved crawlers and
-# remains subject to Rebur's Terms, Privacy Policy, and public-content rules.
-# Traditional search engines may show eligible public pages. AI training,
-# dataset, and model crawlers are not granted access.
+# Rebur's robots.txt
+# Approved crawlers may access public pages directly.
+# Search-result pages are not available for crawler collection.
 
 User-agent: Googlebot
 Allow: /
 Disallow: /search
-Disallow: /for-you
-Disallow: /following
-Disallow: /saved
-Disallow: /notifications
-Disallow: /settings
-Disallow: /analytics
-Disallow: /local
-Disallow: /api/
-Disallow: /admin
 
 User-agent: Bingbot
 Allow: /
 Disallow: /search
-Disallow: /for-you
-Disallow: /following
-Disallow: /saved
-Disallow: /notifications
-Disallow: /settings
-Disallow: /analytics
-Disallow: /local
-Disallow: /api/
-Disallow: /admin
 
 User-agent: DuckDuckBot
 Allow: /
 Disallow: /search
-Disallow: /for-you
-Disallow: /following
-Disallow: /saved
-Disallow: /notifications
-Disallow: /settings
-Disallow: /analytics
-Disallow: /local
-Disallow: /api/
-Disallow: /admin
 
 User-agent: Bravebot
 Allow: /
 Disallow: /search
-Disallow: /for-you
-Disallow: /following
-Disallow: /saved
-Disallow: /notifications
-Disallow: /settings
-Disallow: /analytics
-Disallow: /local
-Disallow: /api/
-Disallow: /admin
 
-# AI training, dataset, and model crawlers are blocked. OAI-SearchBot is allowed
-# below because it is used for ChatGPT search retrieval rather than training.
-User-agent: GPTBot
-Disallow: /
+# OAI-SearchBot is used for ChatGPT search.
 User-agent: OAI-SearchBot
 Allow: /
 Disallow: /search
-Disallow: /for-you
-Disallow: /following
-Disallow: /saved
-Disallow: /notifications
-Disallow: /settings
-Disallow: /analytics
-Disallow: /local
-Disallow: /api/
-Disallow: /admin
-User-agent: ChatGPT-User
-Disallow: /
-User-agent: Google-Extended
-Disallow: /
-User-agent: ClaudeBot
-Disallow: /
-User-agent: anthropic-ai
-Disallow: /
-User-agent: PerplexityBot
-Disallow: /
-User-agent: Bytespider
-Disallow: /
-User-agent: CCBot
-Disallow: /
-User-agent: FacebookBot
-Disallow: /
-User-agent: Applebot-Extended
-Disallow: /
 
-# Unknown and unapproved crawlers are not granted access by default.
+# All other crawlers are blocked by default.
 User-agent: *
 Disallow: /
