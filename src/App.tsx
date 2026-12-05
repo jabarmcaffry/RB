@@ -1429,15 +1429,14 @@ function PublicApp({local}:{local:boolean}) {
   if(route.page==='admin')return <AdminRedirect/>;
   const browsePage=['home','for-you','following','search'].includes(route.page);
   const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='notifications'?'Notifications':route.page==='saved'?'Saved':route.page==='analytics'?'Post analytics':'Page not found';
-  const profilePageActions=route.page==='profile'&&profile?(profile.id===me?.id
-    ?<button className="icon-button profile-options-trigger" aria-label="Edit profile" title="Edit profile" onClick={()=>setModal({kind:'editProfile'})}><Pencil size={20}/></button>
-    :<details className="more-menu profile-options" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}} onKeyDown={event=>{if(event.key==='Escape'&&event.currentTarget.open){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}}>
+  const profilePageActions=route.page==='profile'&&profile&&profile.id!==me?.id
+    ?<details className="more-menu profile-options" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}} onKeyDown={event=>{if(event.key==='Escape'&&event.currentTarget.open){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}}>
       <summary className="icon-button profile-options-trigger" aria-label="Profile options"><MoreHorizontal size={18}/></summary>
       <div className="dropdown small-dropdown">
         <button type="button" onClick={event=>{const menu=event.currentTarget.closest('details');if(menu){menu.open=false;menu.querySelector('summary')?.focus();}if(needAccount())setModal({kind:'report',id:profile.id,type:'profile'});}}><Flag size={15}/>Report profile</button>
         <button type="button" onClick={event=>{const menu=event.currentTarget.closest('details');if(menu){menu.open=false;menu.querySelector('summary')?.focus();}void toggleProfileBlock(profile.id);}}><Shield size={15}/>{blocked.includes(profile.id)?'Unblock person':'Block person'}</button>
       </div>
-    </details>) : undefined;
+    </details> : undefined;
   const notificationList=notices.length?notices.slice().reverse().map(n=><div className="notice-item" key={n.id}><button className={`notice ${n.read?'':'unread'}`} onClick={()=>{void markNotificationsRead([n.id]);if(n.post.startsWith('profile:')){const target=person(n.post.slice(8));if(target)go('profile',target.username);}else go('post',n.post);}}><Avatar person={person(n.actor)} size="small"/><span className="notice-content"><PersonName person={person(n.actor)}/><span>{n.text}</span><small>{relative(n.created)}</small></span></button>{n.kind==='followRequest'&&me&&hasFollowRequest(n.actor,me.id)&&<div className="notice-request-actions"><button className="button primary small-button" onClick={()=>resolveRequest(n.actor,true)}>Approve</button><button className="button secondary small-button" onClick={()=>resolveRequest(n.actor,false)}>Decline</button></div>}</div>):<div className="panel-empty"><Bell size={25}/><strong>No notifications yet</strong><p>Updates about replies and followed accounts will appear here.</p></div>;
   const rootRoutePending=!local&&routerLocation.pathname==='/'&&!routerLocation.hash&&!sessionResolved;
   if(rootRoutePending){

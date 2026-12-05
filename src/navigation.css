@@ -548,9 +548,10 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 .profile-page .profile-counts strong{margin:0 4px 0 0;color:var(--ink);font-weight:600}
 .profile-follow-button{grid-column:1 / -1;grid-row:3;width:100%;margin-top:-2px}
 .profile-follow-button>*{width:100%;justify-content:center}
-.profile-page .profile-follow-button>.follow-result{min-height:40px;border-radius:999px;background:#f5f5f5;border-color:#f5f5f5;color:#090909;font-size:16px;font-weight:600}
-.profile-page .profile-follow-button>.follow-result svg{display:none}
-.profile-page .profile-follow-button>.follow-result:hover:not(:disabled){background:#fff;border-color:#fff;color:#090909}
+.profile-page .profile-follow-button>.follow-result{min-height:40px;border-radius:999px;font-size:16px;font-weight:600}
+.profile-page .profile-follow-button>.follow-result:not([aria-pressed="true"]){background:#f5f5f5;border-color:#f5f5f5;color:#090909}
+.profile-page .profile-follow-button>.follow-result:not([aria-pressed="true"]) svg{display:none}
+.profile-page .profile-follow-button>.follow-result:not([aria-pressed="true"]):hover:not(:disabled){background:#fff;border-color:#fff;color:#090909}
 .profile-options .dropdown{top:calc(100% + 4px)}
 .profile-page>.profile-tabs{width:100%;gap:28px;margin-top:20px}
 .profile-page .profile-tabs button{padding:14px 0;font-size:14px}
