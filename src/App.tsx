@@ -1464,17 +1464,9 @@ function PublicApp({local}:{local:boolean}) {
           {post.author!==me?.id&&followButton(post.author)}
         </div>
       </div><h1 className="sr-only">Post</h1>{postGroups(post).map((group,index)=>group.type==='text'?<div className="post-body" key={index}>{group.text}</div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {renderQuote(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section></div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
-      {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-top"><Avatar person={profile} size="large"/><div className="profile-identity">
-        <div className="profile-name-line"><h1>{profile.name}</h1><span className="profile-username">@{profile.username}</span></div>
-        <div className="profile-counts">
-          <button type="button" onClick={()=>setConnectionList('followers')}>Followers <strong>{profile.followers??Object.values(data.follows).filter(ids=>ids.includes(profile.id)).length}</strong></button>
-          <button type="button" onClick={()=>setConnectionList('following')}>Following <strong>{profile.followingCount??(data.follows[profile.id]||[]).length}</strong></button>
-        </div>
-      </div>
-      <div className="profile-buttons">
-        {profile.id!==me?.id&&<div className="profile-side-follow">{followButton(profile.id)}</div>}
+      {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-page-nav"><button type="button" className="profile-back" aria-label="Back" onClick={back}><ArrowLeft size={24}/></button><h1>Profile</h1><div className="profile-page-actions">
         {profile.id===me?.id
-          ?<button className="icon-button profile-options-trigger" aria-label="Edit profile" title="Edit profile" onClick={()=>setModal({kind:'editProfile'})}><Pencil size={18}/></button>
+          ?<button className="icon-button profile-options-trigger" aria-label="Edit profile" title="Edit profile" onClick={()=>setModal({kind:'editProfile'})}><Pencil size={20}/></button>
           :<details className="more-menu profile-options" onBlur={event=>{
             if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;
           }} onKeyDown={event=>{
@@ -1497,8 +1489,16 @@ function PublicApp({local}:{local:boolean}) {
               }}><Shield size={15}/>{blocked.includes(profile.id)?'Unblock person':'Block person'}</button>
             </div>
           </details>}
+      </div></div><div className="profile-top"><Avatar person={profile} size="large"/><div className="profile-identity">
+        <div className="profile-name-line"><h2>{profile.name}</h2><span className="profile-username">@{profile.username}</span></div>
+        <div className="profile-counts">
+          <button type="button" onClick={()=>setConnectionList('following')}><strong>{profile.followingCount??(data.follows[profile.id]||[]).length}</strong> Following</button>
+          <button type="button" onClick={()=>setConnectionList('followers')}><strong>{profile.followers??Object.values(data.follows).filter(ids=>ids.includes(profile.id)).length}</strong> Followers</button>
+        </div>
       </div>
-      </div>{profile.bio&&<p className="profile-bio">{profile.bio}</p>}{blocked.includes(profile.id)?empty('You’ve blocked this person','Unblock them from Profile options to see their contributions.'):<><ProfileContributions key={profile.id+':'+data.current} data={visibleContentData} profile={profile}
+      {profile.bio&&<p className="profile-bio">{profile.bio}</p>}
+      {profile.id!==me?.id&&<div className="profile-follow-button">{followButton(profile.id)}</div>}
+      </div>{blocked.includes(profile.id)?empty('You’ve blocked this person','Unblock them from Profile options to see their contributions.'):<><ProfileContributions key={profile.id+':'+data.current} data={visibleContentData} profile={profile}
         discovery={discovery} submittedPostIds={submittedPostIds} readRevision={actions.getRevision}
         onContent={payload=>setData(current=>mergePublicContent(current,payload))}
         postCard={postCard} replyCard={(post,reply)=>renderPostCard(post,{reply})} libraryReplyCard={libraryReplyCard} empty={empty}/></>}</div>:<div className="narrow-content">{empty('Profile not found','Try searching for another username.')}</div>)}
