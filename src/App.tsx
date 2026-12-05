@@ -1481,7 +1481,9 @@ function PublicApp({local}:{local:boolean}) {
         </div>
       </div>
       {profile.bio&&<p className="profile-bio">{profile.bio}</p>}
-      {profile.id!==me?.id&&<div className="profile-follow-button">{followButton(profile.id)}</div>}
+      <div className="profile-follow-button">{profile.id===me?.id
+        ?<button type="button" className="button secondary follow-result" onClick={()=>setModal({kind:'editProfile'})}>Edit profile</button>
+        :followButton(profile.id)}</div>
       </div>{blocked.includes(profile.id)?empty('You’ve blocked this person','Unblock them from Profile options to see their contributions.'):<><ProfileContributions key={profile.id+':'+data.current} data={visibleContentData} profile={profile}
         discovery={discovery} submittedPostIds={submittedPostIds} readRevision={actions.getRevision}
         onContent={payload=>setData(current=>mergePublicContent(current,payload))}
