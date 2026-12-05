@@ -1429,6 +1429,15 @@ function PublicApp({local}:{local:boolean}) {
   if(route.page==='admin')return <AdminRedirect/>;
   const browsePage=['home','for-you','following','search'].includes(route.page);
   const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='notifications'?'Notifications':route.page==='saved'?'Saved':route.page==='analytics'?'Post analytics':'Page not found';
+  const profilePageActions=route.page==='profile'&&profile?(profile.id===me?.id
+    ?<button className="icon-button profile-options-trigger" aria-label="Edit profile" title="Edit profile" onClick={()=>setModal({kind:'editProfile'})}><Pencil size={20}/></button>
+    :<details className="more-menu profile-options" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}} onKeyDown={event=>{if(event.key==='Escape'&&event.currentTarget.open){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}}>
+      <summary className="icon-button profile-options-trigger" aria-label="Profile options"><MoreHorizontal size={18}/></summary>
+      <div className="dropdown small-dropdown">
+        <button type="button" onClick={event=>{const menu=event.currentTarget.closest('details');if(menu){menu.open=false;menu.querySelector('summary')?.focus();}if(needAccount())setModal({kind:'report',id:profile.id,type:'profile'});}}><Flag size={15}/>Report profile</button>
+        <button type="button" onClick={event=>{const menu=event.currentTarget.closest('details');if(menu){menu.open=false;menu.querySelector('summary')?.focus();}void toggleProfileBlock(profile.id);}}><Shield size={15}/>{blocked.includes(profile.id)?'Unblock person':'Block person'}</button>
+      </div>
+    </details>) : undefined;
   const notificationList=notices.length?notices.slice().reverse().map(n=><div className="notice-item" key={n.id}><button className={`notice ${n.read?'':'unread'}`} onClick={()=>{void markNotificationsRead([n.id]);if(n.post.startsWith('profile:')){const target=person(n.post.slice(8));if(target)go('profile',target.username);}else go('post',n.post);}}><Avatar person={person(n.actor)} size="small"/><span className="notice-content"><PersonName person={person(n.actor)}/><span>{n.text}</span><small>{relative(n.created)}</small></span></button>{n.kind==='followRequest'&&me&&hasFollowRequest(n.actor,me.id)&&<div className="notice-request-actions"><button className="button primary small-button" onClick={()=>resolveRequest(n.actor,true)}>Approve</button><button className="button secondary small-button" onClick={()=>resolveRequest(n.actor,false)}>Decline</button></div>}</div>):<div className="panel-empty"><Bell size={25}/><strong>No notifications yet</strong><p>Updates about replies and followed accounts will appear here.</p></div>;
   const rootRoutePending=!local&&routerLocation.pathname==='/'&&!routerLocation.hash&&!sessionResolved;
   if(rootRoutePending){
@@ -1446,7 +1455,7 @@ function PublicApp({local}:{local:boolean}) {
       backLabel={settingsSection&&(!canGoBack||backState?.settingsParent)?'Back to Settings':'Go back'}
       actions={route.page==='post'?
         <button type="button" onClick={surprise} aria-label="Surprise me" title="Surprise me"><Shuffle size={18}/><span className="page-action-label">Surprise me</span></button>
-        :undefined}
+        :route.page==='profile'?profilePageActions:undefined}
     />}
     {storageError&&route.page!=='settings'&&<div className="storage-warning" role="alert">{storageError}</div>}
     {robots&&<meta name="robots" content={robots}/>}
@@ -1464,32 +1473,7 @@ function PublicApp({local}:{local:boolean}) {
           {post.author!==me?.id&&followButton(post.author)}
         </div>
       </div><h1 className="sr-only">Post</h1>{postGroups(post).map((group,index)=>group.type==='text'?<div className="post-body" key={index}>{group.text}</div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {renderQuote(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section></div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
-      {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-page-nav"><button type="button" className="profile-back" aria-label="Back" onClick={back}><ArrowLeft size={24}/></button><h1>Profile</h1><div className="profile-page-actions">
-        {profile.id===me?.id
-          ?<button className="icon-button profile-options-trigger" aria-label="Edit profile" title="Edit profile" onClick={()=>setModal({kind:'editProfile'})}><Pencil size={20}/></button>
-          :<details className="more-menu profile-options" onBlur={event=>{
-            if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;
-          }} onKeyDown={event=>{
-            if(event.key==='Escape'&&event.currentTarget.open){
-              event.currentTarget.open=false;
-              event.currentTarget.querySelector('summary')?.focus();
-            }
-          }}>
-            <summary className="icon-button profile-options-trigger" aria-label="Profile options"><MoreHorizontal size={18}/></summary>
-            <div className="dropdown small-dropdown">
-              <button type="button" onClick={event=>{
-                const menu=event.currentTarget.closest('details');
-                if(menu){menu.open=false;menu.querySelector('summary')?.focus();}
-                if(needAccount())setModal({kind:'report',id:profile.id,type:'profile'});
-              }}><Flag size={15}/>Report profile</button>
-              <button type="button" onClick={event=>{
-                const menu=event.currentTarget.closest('details');
-                if(menu){menu.open=false;menu.querySelector('summary')?.focus();}
-                void toggleProfileBlock(profile.id);
-              }}><Shield size={15}/>{blocked.includes(profile.id)?'Unblock person':'Block person'}</button>
-            </div>
-          </details>}
-      </div></div><div className="profile-top"><Avatar person={profile} size="large"/><div className="profile-identity">
+      {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-top"><Avatar person={profile} size="large"/><div className="profile-identity">
         <div className="profile-name-line"><h2>{profile.name}</h2><span className="profile-username">@{profile.username}</span></div>
         <div className="profile-counts">
           <button type="button" onClick={()=>setConnectionList('following')}><strong>{profile.followingCount??(data.follows[profile.id]||[]).length}</strong> Following</button>
