@@ -529,7 +529,7 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 .legal-consent .link .link{font-size:10px}
 
 /* Profile identity and actions */
-.profile-page{padding:32px;margin:32px auto 64px}
+.profile-page{padding:32px;margin:16px auto 64px;position:relative;left:-8px}
 .profile-page>.profile-top{
   --profile-avatar-size:104px;
   --profile-gap:20px;
@@ -574,15 +574,18 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 .profile-page .profile-buttons{
   grid-column:3;
   display:flex;
+  flex-direction:column;
   gap:8px;
   align-self:start;
-  align-items:flex-start;
+  align-items:flex-end;
   justify-content:flex-end;
   margin:0;
-  padding-top:2px;
+  padding-top:32px;
+  position:relative;
 }
-.profile-page .profile-options-trigger{height:24px;width:32px;min-width:32px}
-.profile-page .profile-options,.profile-page .profile-buttons>.profile-options-trigger{position:relative;inset-inline-end:auto;top:auto}
+.profile-page .profile-options-trigger{height:24px;width:28px;min-width:28px;padding:0;background:transparent}
+.profile-page .profile-options{position:absolute;top:0;inset-inline-end:0}
+.profile-page .profile-buttons>.profile-options-trigger{position:absolute;top:0;inset-inline-end:0}
 .profile-options .dropdown{top:calc(100% + 4px)}
 .profile-page>.profile-tabs{gap:28px;margin-top:20px}
 .profile-page .profile-tabs button{padding:14px 0;font-size:13px}
@@ -615,11 +618,11 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 .search-actions{margin-top:16px}
 .search-actions .button{border-radius:999px}
 @media(max-width:600px){
-  .profile-page{padding:20px;margin:24px auto 48px}
+  .profile-page{padding:20px;margin:16px auto 48px;left:0}
   .profile-page>.profile-top{--profile-avatar-size:88px;--profile-gap:12px;position:relative;grid-template-columns:var(--profile-avatar-size) minmax(0,1fr);row-gap:12px}
   .profile-page>.profile-top>.avatar{font-size:25px}
   .profile-page .profile-identity{padding-top:0;padding-right:40px}
-  .profile-page .profile-buttons{position:absolute;top:0;inset-inline-end:0;grid-column:auto;padding-top:0}
+  .profile-page .profile-buttons{position:absolute;top:0;inset-inline-end:0;grid-column:auto;padding-top:32px}
   .profile-page>.profile-bio{margin-top:4px}
   .profile-page .profile-name-line h1{font-size:21px}
   .profile-page .profile-counts{column-gap:10px;margin-top:12px;font-size:11px}
