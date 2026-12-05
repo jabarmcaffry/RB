@@ -536,22 +536,28 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 .profile-back:hover{color:var(--text-secondary)}
 .profile-page-actions{display:flex;align-items:center;justify-content:flex-end}
 .profile-page-actions .profile-options-trigger{width:36px;min-width:36px;height:36px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
-.profile-page>.profile-top{--profile-avatar-size:184px;--profile-gap:24px;display:grid;grid-template-columns:var(--profile-avatar-size) minmax(0,1fr);align-items:start;column-gap:var(--profile-gap);row-gap:18px;margin-top:24px}
+.profile-page>.profile-top{--profile-avatar-size:144px;--profile-gap:24px;display:grid;grid-template-columns:var(--profile-avatar-size) minmax(0,1fr);align-items:center;column-gap:var(--profile-gap);row-gap:18px;margin-top:24px}
 .profile-page>.profile-top>.avatar{grid-column:1;grid-row:1;width:var(--profile-avatar-size);height:var(--profile-avatar-size);font-size:34px;border:1px solid var(--border)}
 .profile-page .profile-identity{grid-column:2;grid-row:1;min-width:0;padding-top:2px}
 .profile-page .profile-name-line{min-width:0}
 .profile-page .profile-name-line h2{margin:0;font-size:28px;line-height:1.2;letter-spacing:-.7px;overflow-wrap:anywhere}
 .profile-page .profile-username{display:block;margin-top:5px;font-size:15px;overflow-wrap:anywhere}
-.profile-page>.profile-bio{grid-column:1 / -1;grid-row:2;margin:0;max-width:none;font-size:15px;line-height:1.55;color:var(--text-secondary)}
+.profile-page>.profile-bio{grid-column:1 / -1;grid-row:2;margin:0;max-width:none;font-size:15px;line-height:1.45;color:var(--text-secondary)}
 .profile-page .profile-counts{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;min-height:24px;margin:16px 0 0;font-size:13px}
 .profile-page .profile-counts span{white-space:nowrap}
 .profile-page .profile-counts strong{margin:0 4px 0 0;color:var(--ink);font-weight:600}
 .profile-follow-button{grid-column:1 / -1;grid-row:3;width:100%;margin-top:-2px}
 .profile-follow-button>*{width:100%;justify-content:center}
+.profile-follow-button>.follow-result{min-height:40px;border-radius:999px;background:var(--ink);border-color:var(--ink);color:var(--paper);font-size:16px;font-weight:600}
+.profile-follow-button>.follow-result:hover:not(:disabled){background:var(--ink-hover);border-color:var(--ink-hover);color:var(--paper)}
 .profile-options .dropdown{top:calc(100% + 4px)}
-.profile-page>.profile-tabs{gap:28px;margin-top:20px}
-.profile-page .profile-tabs button{padding:14px 0;font-size:13px}
+.profile-page>.profile-tabs{width:100%;gap:28px;margin-top:20px}
+.profile-page .profile-tabs button{padding:14px 0;font-size:14px}
 .profile-page>[role="tabpanel"]{min-width:0}
+.profile-page>[role="tabpanel"]>.empty-state{padding:80px 0 35px}
+.profile-page .empty-state .empty-icon{width:44px;height:44px;margin-bottom:14px;border-radius:50%;background:var(--soft);color:var(--ink-soft)}
+.profile-page .empty-state h2{font-size:18px;line-height:1.35;font-weight:600}
+.profile-page .empty-state p{max-width:none;margin-top:12px;font-size:14px;line-height:1.6}
 .profile-subtabs{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 12px}
 .profile-subtabs button{min-height:36px;padding:7px 14px;border:1px solid var(--border);border-radius:999px;color:var(--text-secondary);font-size:12px;font-weight:600}
 .profile-subtabs button:hover{background:var(--surface-hover);color:var(--ink)}
@@ -583,14 +589,15 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
   .profile-page{padding:0 20px;margin:0 auto 48px}
   .profile-page-nav{margin-bottom:42px}
   .profile-page-nav h1{font-size:20px}
-  .profile-page>.profile-top{--profile-avatar-size:120px;--profile-gap:16px;grid-template-columns:var(--profile-avatar-size) minmax(0,1fr);row-gap:16px;margin-top:20px}
-  .profile-page>.profile-top>.avatar{font-size:26px}
+  .profile-page>.profile-top{--profile-avatar-size:92px;--profile-gap:18px;grid-template-columns:var(--profile-avatar-size) minmax(0,1fr);row-gap:18px;margin-top:20px}
+  .profile-page>.profile-top>.avatar{font-size:24px}
   .profile-page .profile-identity{padding-top:0}
-  .profile-page .profile-name-line h2{font-size:22px}
-  .profile-page .profile-username{font-size:13px}
-  .profile-page .profile-counts{column-gap:12px;margin-top:12px;font-size:11px}
-  .profile-page>.profile-bio{font-size:14px}
-  .profile-page>.profile-tabs{gap:clamp(9px,4vw,22px);margin-top:16px}
+  .profile-page .profile-name-line h2{font-size:23px}
+  .profile-page .profile-username{font-size:14px}
+  .profile-page .profile-counts{column-gap:18px;margin-top:16px;font-size:14px}
+  .profile-page>.profile-bio{font-size:15px}
+  .profile-page>.profile-tabs{gap:clamp(20px,7vw,30px);margin-top:20px}
+  .profile-page .profile-tabs button{padding:14px 0;font-size:14px}
 }
 
 /* Keep text roles clear: content stays bright, metadata uses a readable neutral. */
