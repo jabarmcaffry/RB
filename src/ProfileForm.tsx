@@ -1,5 +1,5 @@
-import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from 'react';
-import {Check,ImagePlus,Minus,Plus,X} from 'lucide-react';
+import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent,type WheelEvent as ReactWheelEvent} from 'react';
+import {Check,ImagePlus,X} from 'lucide-react';
 import {Avatar} from './Avatar';
 import {appFetch, isLocalMode, PUBLIC_MEDIA_UPLOADS_ENABLED} from './app-mode';
 import {saveLocalMedia} from './local-media';
@@ -79,6 +79,8 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
   const [preparing,setPreparing]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState('');
   const input=useRef<HTMLInputElement>(null);
   const photoDrag=useRef<PhotoDrag|null>(null);
+  const photoPointers=useRef(new Map<number,{x:number;y:number}>());
+  const pinch=useRef<{distance:number;zoom:number}|null>(null);
   const uploaded=useRef<{file:File;id:string}>(null);
   const busy=preparing||saving;
   const canPick=isLocalMode()||PUBLIC_MEDIA_UPLOADS_ENABLED;
@@ -99,10 +101,24 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
 
   const beginPhotoDrag=(event:ReactPointerEvent<HTMLDivElement>)=>{
     if(preparing)return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    photoDrag.current={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,startPosition:position};
+    photoPointers.current.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    if(photoPointers.current.size===1){
+      event.currentTarget.setPointerCapture(event.pointerId);
+      photoDrag.current={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,startPosition:position};
+    }else if(photoPointers.current.size===2){
+      photoDrag.current=null;
+      const points=[...photoPointers.current.values()];
+      pinch.current={distance:Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y),zoom};
+    }
   };
   const dragPhoto=(event:ReactPointerEvent<HTMLDivElement>)=>{
+    if(photoPointers.current.has(event.pointerId))photoPointers.current.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    if(photoPointers.current.size===2&&pinch.current){
+      const points=[...photoPointers.current.values()];
+      const distance=Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y);
+      setZoom(Math.max(1,Math.min(2.5,pinch.current.zoom*(distance/Math.max(1,pinch.current.distance)))));
+      return;
+    }
     const drag=photoDrag.current;
     if(!drag||drag.pointerId!==event.pointerId)return;
     const bounds=event.currentTarget.getBoundingClientRect();
@@ -113,7 +129,13 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
     });
   };
   const endPhotoDrag=(event:ReactPointerEvent<HTMLDivElement>)=>{
+    photoPointers.current.delete(event.pointerId);
+    if(photoPointers.current.size<2)pinch.current=null;
     if(photoDrag.current?.pointerId===event.pointerId)photoDrag.current=null;
+  };
+  const wheelPhoto=(event:ReactWheelEvent<HTMLDivElement>)=>{
+    event.preventDefault();
+    setZoom(value=>Math.max(1,Math.min(2.5,value+(event.deltaY<0?.08:-.08))));
   };
   const cancelPhotoEdit=()=>{setEditingPhoto(undefined);setEditPreview(undefined);setZoom(1);setPosition({x:0,y:0});};
 
@@ -135,7 +157,7 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
     <div className="profile-photo-editor">
       <Avatar size="large" person={{...me,name,avatarId:photo===null?null:me.avatarId}} previewUrl={photo?preview:undefined}/>
       <div className="profile-photo-copy">
-        <strong>Profile photo</strong>
+        <strong>Profile</strong>
         <input ref={input} type="file" accept={types.join(',')} hidden onChange={async event=>{
           const file=event.target.files?.[0];
           event.target.value='';
@@ -152,17 +174,12 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
           </button>}
           {hasPhoto&&<button type="button" className="text-action" disabled={busy} onClick={()=>{setPhoto(null);setError('');}}>Remove photo</button>}
         </div>}
-        {editingPhoto?<div className="photo-adjuster" aria-label="Adjust profile photo">
-          <div className="photo-crop-stage" onPointerDown={beginPhotoDrag} onPointerMove={dragPhoto} onPointerUp={endPhotoDrag} onPointerCancel={endPhotoDrag}>
-            <img src={editPreview} alt="Preview of the selected profile photo" draggable="false" style={{transform:`translate(${position.x*10}%,${position.y*10}%) scale(${zoom})`}}/>
+        {editingPhoto?<div className="photo-adjuster" aria-label="Adjust profile">
+          <div className="photo-crop-stage" onPointerDown={beginPhotoDrag} onPointerMove={dragPhoto} onPointerUp={endPhotoDrag} onPointerCancel={endPhotoDrag} onWheel={wheelPhoto}>
+            <img src={editPreview} alt="Preview of the selected profile" draggable="false" style={{transform:`translate(${position.x*10}%,${position.y*10}%) scale(${zoom})`}}/>
             <span className="photo-crop-ring" aria-hidden="true"/>
           </div>
-          <small className="photo-crop-hint">Drag the photo to position it inside the circle.</small>
-          <div className="photo-adjust-controls">
-            <button type="button" className="icon-button" aria-label="Zoom out" disabled={zoom<=1} onClick={()=>setZoom(value=>Math.max(1,value-.1))}><Minus size={15}/></button>
-            <input aria-label="Zoom" type="range" min="1" max="2.5" step=".05" value={zoom} onChange={event=>setZoom(Number(event.target.value))}/>
-            <button type="button" className="icon-button" aria-label="Zoom in" disabled={zoom>=2.5} onClick={()=>setZoom(value=>Math.min(2.5,value+.1))}><Plus size={15}/></button>
-          </div>
+          <small className="photo-crop-hint">Drag to position. Pinch or scroll to zoom.</small>
           <div className="profile-photo-actions"><button type="button" className="button primary small-button" onClick={async()=>{setPreparing(true);setError('');try{setPhoto(await preparePhoto(editingPhoto,zoom,position));cancelPhotoEdit();}catch(reason){setError(reason instanceof Error?reason.message:'Could not prepare the photo.');}finally{setPreparing(false);}}} disabled={preparing}><Check size={15}/>Use this photo</button><button type="button" className="text-action" onClick={cancelPhotoEdit} disabled={preparing}><X size={15}/>Cancel</button></div>
         </div>:<small>JPG, PNG, or WebP. Up to 5 MB.</small>}
       </div>

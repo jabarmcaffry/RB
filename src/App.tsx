@@ -1472,6 +1472,7 @@ function PublicApp({local}:{local:boolean}) {
         </div>
       </div>
       <div className="profile-buttons">
+        {profile.id!==me?.id&&<div className="profile-side-follow">{followButton(profile.id)}</div>}
         {profile.id===me?.id
           ?<button className="icon-button profile-options-trigger" aria-label="Edit profile" title="Edit profile" onClick={()=>setModal({kind:'editProfile'})}><Pencil size={18}/></button>
           :<details className="more-menu profile-options" onBlur={event=>{
@@ -1496,7 +1497,6 @@ function PublicApp({local}:{local:boolean}) {
               }}><Shield size={15}/>{blocked.includes(profile.id)?'Unblock person':'Block person'}</button>
             </div>
           </details>}
-        {profile.id!==me?.id&&<div className="profile-side-follow">{followButton(profile.id)}</div>}
       </div>
       </div>{profile.bio&&<p className="profile-bio">{profile.bio}</p>}{blocked.includes(profile.id)?empty('You’ve blocked this person','Unblock them from Profile options to see their contributions.'):<><ProfileContributions key={profile.id+':'+data.current} data={visibleContentData} profile={profile}
         discovery={discovery} submittedPostIds={submittedPostIds} readRevision={actions.getRevision}
