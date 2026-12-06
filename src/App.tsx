@@ -675,6 +675,7 @@ function PublicApp({local}:{local:boolean}) {
   },[routerLocation.key,routerLocation.state,route.page,route.replyId,post,visibleContentData.replies]);
   useEffect(()=>{setQuery(route.page==='search'?route.value:'');},[route.page,route.value]);
   useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(''),4000);return()=>clearTimeout(timer);},[toast]);
+  useEffect(()=>{if(!surpriseQuiet)return;const timer=setTimeout(()=>setSurpriseQuiet(false),5000);return()=>clearTimeout(timer);},[surpriseQuiet]);
   useEffect(()=>{function close(e:PointerEvent){if(menuRef.current&&!menuRef.current.contains(e.target as Node))setMenu(null);}function escape(e:KeyboardEvent){if(e.key==='Escape')setMenu(null);}document.addEventListener('pointerdown',close);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',escape);};},[]);
   useEffect(()=>{document.title=route.page==='post'&&post?`${excerptOf(post)} — Rebur`:route.page==='search'?`${route.value} — Rebur`:route.page==='settings'?'Settings — Rebur':'Rebur';},[route,post]);
   const noteClick=(id:string):EntryContext|undefined=>{
@@ -812,7 +813,6 @@ function PublicApp({local}:{local:boolean}) {
       setComposing(true);
       setComposeAfterAccount(false);
     }
-    setToast(`Welcome, ${account.name.split(' ')[0]}. Your draft is available.`);
   };
   const exportAccount=async()=>{
     try{
@@ -901,7 +901,7 @@ function PublicApp({local}:{local:boolean}) {
     setModal(null);
   };
   const search=(e?:FormEvent,text=query)=>{e?.preventDefault();if(text.trim()){setSurpriseQuiet(false);go('search',text.trim());}};
-  const surprise=()=>{const choices=surpriseCandidates(data,query);const choice=chooseSurpriseCandidate(data,choices);if(choice)go('search',choice);else setToast('No questions to explore yet. Start a post with a question.');};
+  const surprise=()=>{const choices=surpriseCandidates(data,query);const choice=chooseSurpriseCandidate(data,choices);if(choice){setSurpriseQuiet(false);go('search',choice);}else setSurpriseQuiet(true);};
   const remoteFeedback=(kind:'post'|'reply',id:string,direction:'like'|'dislike')=>{
     if(!needAccount()||!me)return;
     const snapshot=actions.getSnapshot(),item=(kind==='post'?snapshot.posts:snapshot.replies).find(item=>item.id===id);
@@ -1460,7 +1460,8 @@ function PublicApp({local}:{local:boolean}) {
     {robots&&<meta name="robots" content={robots}/>}
     {!me&&!waitlistSession&&browsePage&&!local&&<BetaNotice/>}
     <main id="main-content" className={route.page==='settings'?'settings-main':''}>
-      {route.page==='home'&&<section className="home-content"><div className="home-search"><SearchGreeting name={me?.name}/>{searchBox(true)}<div className="search-actions"><button className="button primary" onClick={()=>search()} disabled={!query.trim()}>Search<ArrowRight size={17}/></button><button className="button secondary" onClick={surprise}><Shuffle size={17}/>Surprise me</button></div>{surpriseQuiet&&<p className="home-quiet-note" role="status"><Compass size={16} aria-hidden="true"/>It’s a little quiet here for now. Check back soon!</p>}</div></section>}
+      {surpriseQuiet&&route.page!=='home'&&<div className="surprise-note" role="status"><Compass size={17} aria-hidden="true"/>No questions to explore just yet. Try again later, or start a post with a question.</div>}
+      {route.page==='home'&&<section className="home-content"><div className="home-search"><SearchGreeting name={me?.name}/>{searchBox(true)}<div className="search-actions"><button className="button primary" onClick={()=>search()} disabled={!query.trim()}>Search<ArrowRight size={17}/></button><button className="button secondary" onClick={surprise}><Shuffle size={17}/>Surprise me</button></div>{surpriseQuiet&&<p className="surprise-note" role="status"><Compass size={17} aria-hidden="true"/>No questions to explore just yet. Try again later, or start a post with a question.</p>}</div></section>}
       {(route.page==='for-you'||route.page==='following')&&<div className="content-shell results-layout feed-layout"><section className="results-main"><div className="feed-view-controls" role="group" aria-label="Feed view"><button aria-pressed={route.page==='for-you'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:false}));go('for-you');}}>Recommended</button><button aria-pressed={route.page==='following'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:true}));go('following');}}>Following</button></div>{rankedPosts.length?(route.page==='following'?followingPosts.map(feedCard):renderRanked(rankedPosts,'feed')):!discovery.loading&&!discovery.error&&empty(route.page==='following'?'Your Following feed starts with a follow':'No posts yet',route.page==='following'?'Follow people from their profiles to see their latest posts here.':'New posts will show up here.')}{discoveryControls}</section></div>}
 
       {route.page==='search'&&<div className="content-shell results-layout search-layout"><section className="results-main"><div className="results-heading search-results-heading"><h1 className="sr-only">Search results</h1><p className="search-result-count">{discovery.loading&&!resultCount?'Searching…':`${resultCount.toLocaleString()} ${resultCount===1?'result':'results'}${discovery.hasMore?' loaded':''}`}</p><button className="button secondary small-button" onClick={startPost}><Plus size={15}/>Create a post</button></div>{route.value.startsWith('@')?<div className="profile-results">{data.people.filter(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id)).map(p=><button className="person-result" key={p.id} onClick={()=>go('profile',p.username)}><Avatar person={p}/><span className="person-summary"><PersonName person={p}/>{p.bio&&<small>{p.bio}</small>}</span><ChevronRight size={18}/></button>)}{!data.people.some(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id))&&empty('No profiles found','Try searching for another username.')}</div>:results.length?renderRanked(results,'search'):!discovery.loading&&!discovery.error&&empty('Nothing here just yet','Why not be the first to share something?',<Search size={26}/>,!me&&!waitlistSession&&!local?<button type="button" className="button primary small-button" onClick={()=>setModal({kind:'account',id:'signup'})}>Join the waitlist<ArrowRight size={15} aria-hidden="true"/></button>:undefined) }{!route.value.startsWith('@')&&discoveryControls}</section></div>}
@@ -1507,7 +1508,7 @@ function PublicApp({local}:{local:boolean}) {
         await setTwoStep(false,password);
         setModal(current=>current?.kind==='disableTwoStep'?null:current);
       }}/>}
-      {modal.kind==='account'&&<AccountForm data={data} referral={signupReferral} initialMode={modal.id==='signup'?'signup':modal.id==='waitlist'?'waitlist':'login'} onWaitlisted={()=>{setWaitlistSession(true);setData(d=>({...d,current:null}));setTwoStepEnabled(false);}} onWaitlistSessionChange={setWaitlistSession} onWaitlistSignOut={signOut} onGuest={()=>{if(!local&&new URLSearchParams(routerLocation.search).has('waitlist')){const params=new URLSearchParams(routerLocation.search);params.delete('waitlist');navigate({pathname:routerLocation.pathname,search:params.toString()},{replace:true});}setModal(null);setComposeAfterAccount(false);}} onCreate={finishSignIn} onSelect={id=>{setData(d=>({...d,current:id}));setModal(null);if(composeAfterAccount){setComposing(true);setComposeAfterAccount(false);}setToast('Signed in to Rebur.');}}/>}
+      {modal.kind==='account'&&<AccountForm data={data} referral={signupReferral} initialMode={modal.id==='signup'?'signup':modal.id==='waitlist'?'waitlist':'login'} onWaitlisted={()=>{setWaitlistSession(true);setData(d=>({...d,current:null}));setTwoStepEnabled(false);}} onWaitlistSessionChange={setWaitlistSession} onWaitlistSignOut={signOut} onGuest={()=>{if(!local&&new URLSearchParams(routerLocation.search).has('waitlist')){const params=new URLSearchParams(routerLocation.search);params.delete('waitlist');navigate({pathname:routerLocation.pathname,search:params.toString()},{replace:true});}setModal(null);setComposeAfterAccount(false);}} onCreate={finishSignIn} onSelect={id=>{setData(d=>({...d,current:id}));setModal(null);if(composeAfterAccount){setComposing(true);setComposeAfterAccount(false);}}}/>}
       {modal.kind==='editProfile'&&me&&<ProfileForm me={me} onSave={saveProfile}/>}
       {editPost&&<EditPostForm key={editPost.id} post={editPost} author={me} dataSaver={preferences.dataSaver}
         onSave={edit=>saveEditedPost(editPost,edit)}/>}
