@@ -1816,7 +1816,7 @@ function ProfileContributions({data,profile,discovery,submittedPostIds,readRevis
   empty:(title:string,body:string,icon?:ReactNode)=>ReactNode;
 }){
   const [tab,setTab]=useState<'posts'|'reposts'|'replies'|'library'>('posts');
-  const [filter,setFilter]=useState<'all'|'public'|'friends'|'private'>('all');
+  const [filter,setFilter]=useState<'all'|'public'|'friends'|'private'>('public');
   const [library,setLibrary]=useState<'liked'|'saved'>('liked');
   const owner=data.current===profile.id;
   const inLibrary=owner&&tab==='library';
