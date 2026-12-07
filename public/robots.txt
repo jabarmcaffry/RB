@@ -34,6 +34,28 @@ User-agent: PerplexityBot
 Allow: /
 Disallow: /search
 
-# All other crawlers are blocked by default.
+# User-requested fetches and AI search crawlers may access public pages.
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /search
+
+User-agent: Claude-User
+Allow: /
+Disallow: /search
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /search
+
+# Meta's AI search indexer and user-requested fetcher.
+User-agent: Meta-WebIndexer
+Allow: /
+Disallow: /search
+
+User-agent: Meta-ExternalFetcher
+Allow: /
+Disallow: /search
+
+# Crawlers without an explicit allow group are blocked by default.
 User-agent: *
 Disallow: /
