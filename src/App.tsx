@@ -27,7 +27,7 @@ import {useEngagement,type EntryContext} from './useEngagement';
 import {SearchPreview} from './SearchPreview';
 import {PreviewText} from './PreviewText';
 import {MediaSet,PostMedia,removeMedia,purgeLegacyMedia,isSupportedMediaFile} from './media';
-import { useLocation, useNavigate, useNavigationType, type ClientLoaderFunctionArgs } from 'react-router';
+import { useLocation, useNavigate, useNavigationType, type LoaderFunctionArgs } from 'react-router';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Bell, BarChart3, TrendingUp, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, EyeOff, ImagePlus, Flag, Heart, LockKeyhole, ThumbsUp, ThumbsDown, Share2, LogOut, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from './model';
@@ -51,9 +51,10 @@ function makeNotices(data:Data,actor:string,post:string,kind:NoticeKind,text:str
 }
 function PersonName({person}:{person?:Person}) {return <span className="repost-person"><strong>{person?.name||'Deleted profile'}</strong><span>@{person?.username||'unknown'}</span></span>;}
 function SearchGreeting({name}:{name?:string}){
-  const [hour,setHour]=useState(()=>new Date().getHours());
+  const [hour,setHour]=useState(12);
   useEffect(()=>{
     const refresh=()=>setHour(new Date().getHours());
+    refresh();
     const timer=window.setInterval(refresh,60_000);
     window.addEventListener('focus',refresh);
     document.addEventListener('visibilitychange',refresh);
@@ -311,7 +312,7 @@ function useDraft(key:string,initialValue='') {
   return [draft.key===key?draft.value:'',(value:string)=>setDraft({key,value})] as const;
 }
 
-export function clientLoader({request}:ClientLoaderFunctionArgs) {
+export function loader({request}:LoaderFunctionArgs) {
   if(!LOCAL_TESTING_ENABLED&&isLocalPath(new URL(request.url).pathname))throw new Response('Not found',{status:404});
   return null;
 }
@@ -1425,7 +1426,6 @@ function PublicApp({local}:{local:boolean}) {
     <PostComposerAuthor person={me} audience={<PostAudienceSelect value={postAudience} onChange={selectPostAudience}
       disabled={publishing||draftStorageReady.current!==me?.id}/>}/>{composerContent}
   </form>;
-  if(!local&&window.location.hostname==='admin.rebur.co')return <AdminDashboard/>;
   if(route.page==='admin')return <AdminRedirect/>;
   const browsePage=['home','for-you','following','search'].includes(route.page);
   const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='notifications'?'Notifications':route.page==='saved'?'Saved':route.page==='analytics'?'Post analytics':'Page not found';
@@ -1438,10 +1438,6 @@ function PublicApp({local}:{local:boolean}) {
       </div>
     </details> : undefined;
   const notificationList=notices.length?notices.slice().reverse().map(n=><div className="notice-item" key={n.id}><button className={`notice ${n.read?'':'unread'}`} onClick={()=>{void markNotificationsRead([n.id]);if(n.post.startsWith('profile:')){const target=person(n.post.slice(8));if(target)go('profile',target.username);}else go('post',n.post);}}><Avatar person={person(n.actor)} size="small"/><span className="notice-content"><PersonName person={person(n.actor)}/><span>{n.text}</span><small>{relative(n.created)}</small></span></button>{n.kind==='followRequest'&&me&&hasFollowRequest(n.actor,me.id)&&<div className="notice-request-actions"><button className="button primary small-button" onClick={()=>resolveRequest(n.actor,true)}>Approve</button><button className="button secondary small-button" onClick={()=>resolveRequest(n.actor,false)}>Decline</button></div>}</div>):<div className="panel-empty"><Bell size={25}/><strong>No notifications yet</strong><p>Updates about replies and followed accounts will appear here.</p></div>;
-  const rootRoutePending=!local&&routerLocation.pathname==='/'&&!routerLocation.hash&&!sessionResolved;
-  if(rootRoutePending){
-    return <main className="narrow-content" aria-busy="true"><p role="status">Loading Rebur…</p></main>;
-  }
   return <div className={`app ${browsePage?'browse-app':'focus-app'} ${route.page==='home'?'home-app':''} ${route.page==='for-you'||route.page==='following'?'feed-app':''} ${route.page==='settings'?'settings-app':''}`}>
     {browsePage&&<><header className="header"><a className="wordmark" href={routeHref({page:defaultTab(data),value:''})} aria-label="Rebur home" onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(defaultTab(data));}}}><img className="brand-logo" src="/logo.svg" alt="" width={32} height={32}/><span className="brand-name">Rebur</span><span className="beta-badge brand-beta">Beta</span></a>{route.page!=='home'&&route.page!=='for-you'&&route.page!=='following'&&route.page!=='settings'&&<div className="header-search">{searchBox()}</div>}<div className="header-actions" ref={menuRef}>
       {(route.page==='for-you'||route.page==='following')&&<button className={`icon-button ${feedSearchOpen?'selected':''}`} aria-label={feedSearchOpen?'Close search':'Search'} aria-expanded={feedSearchOpen} aria-controls="feed-search" onClick={()=>setFeedSearchOpen(open=>!open)}>{feedSearchOpen?<X size={20}/>:<Search size={20} strokeWidth={1.6}/>}</button>}

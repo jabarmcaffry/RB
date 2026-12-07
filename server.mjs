@@ -1,12 +1,13 @@
 import {handlePublicBeta} from './server/beta-invitations.mjs';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import handler from 'serve-handler';
+import { createRequestListener } from '@react-router/node';
 import {postIndexingDirective,profileIndexingDirective} from './server/indexing.mjs';
 import { beginLogin, endSession, resendAdminLoginCode, verifyAdminLoginCode } from './server/admin-auth.mjs';
 import { handleAdminApi } from './server/admin-api.mjs';
@@ -50,6 +51,7 @@ const inlineScriptHashes = [...appHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/s
   .filter(([, attributes]) => !/\bsrc\s*=/.test(attributes))
   .map(([, , source]) => `'sha256-${createHash('sha256').update(source).digest('base64')}'`);
 const scriptPolicy = ["'self'", ...inlineScriptHashes].join(' ');
+const renderApp=createRequestListener({build:()=>import('./build/server/index.js'),mode:process.env.NODE_ENV});
 const port = Number(process.env.PORT || 3000);
 const localTesting = localTestingEnabled(process.env,process.env.NODE_ENV==='development');
 const adminOrigin = process.env.ADMIN_ORIGIN ? new URL(process.env.ADMIN_ORIGIN).host.toLowerCase() : '';
@@ -128,10 +130,17 @@ async function handleRequest(request, response) {
     response.writeHead(302,{location:'https://admin.rebur.co/','cache-control':'no-store'});response.end();return;
   }
   if(isPublic){const directive=await postIndexingDirective(requestUrl.pathname)||await profileIndexingDirective(requestUrl.pathname);response.setHeader('x-robots-tag',directive||crawlerDirective(requestUrl.pathname));}
-  handler(request,response,{ public:publicDirectory, cleanUrls:false, directoryListing:false, rewrites:[{source:'**',destination:'/index.html'}] }).catch(error=>{
-    console.error('Static request failed:',error?.message || error);
-    if(!response.headersSent)response.writeHead(500);
-    response.end('Internal server error');
-  });
+  if(/\.(?:html|css|js|mjs|json|svg|png|jpe?g|webp|ico|txt|woff2?|map)$/i.test(requestUrl.pathname)){
+    handler(request,response,{ public:publicDirectory, cleanUrls:false, directoryListing:false, rewrites:[{source:'**',destination:'/index.html'}] }).catch(error=>{
+      console.error('Static request failed:',error?.message || error);
+      if(!response.headersSent)response.writeHead(500);
+      response.end('Internal server error');
+    });
+    return;
+  }
+  const nonce=randomBytes(18).toString('base64url');
+  response.setHeader('content-security-policy',`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-${nonce}'; connect-src 'self' ${r2ConnectOrigin}; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:`);
+  request.headers['x-rebur-csp-nonce']=nonce;
+  renderApp(request,response);
 }
 server.listen(port,'0.0.0.0',()=>console.log(`Rebur services listening on port ${port}`));

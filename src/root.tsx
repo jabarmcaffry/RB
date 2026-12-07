@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useRouteError } from 'react-router';
+import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData, useRouteError, type LoaderFunctionArgs } from 'react-router';
+import {AdminDashboard} from './admin/AdminDashboard';
 import './styles.css';
 import './navigation.css';
 import {PageBar} from './PageBar';
@@ -14,6 +15,10 @@ export function meta() {
     { title: 'Rebur' },
     { name: 'description', content: 'Search and share information with people around the world, from everyday experiences to discussions on any topic.' },
   ];
+}
+
+export function loader({request}:LoaderFunctionArgs) {
+  return {isAdmin:new URL(request.url).hostname.toLowerCase()==='admin.rebur.co'};
 }
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -40,7 +45,8 @@ export function HydrateFallback() {
 }
 
 export default function Root() {
-  return <Outlet />;
+  const {isAdmin}=useLoaderData<typeof loader>();
+  return isAdmin?<AdminDashboard/>:<Outlet />;
 }
 
 export function ErrorBoundary() {
