@@ -17,6 +17,12 @@ test('profile photos retain the approved image during review and follow visibili
   const owner=randomUUID(),visitor=randomUUID(),initial=randomUUID(),pending=randomUUID(),foreign=randomUUID();
   for(const [id,name] of [[owner,'owner'],[visitor,'visitor']])
     await sql`insert into user_accounts(beta_access,id,username,display_name,email,email_verified_at,status) values ('approved',${id},${name},${name},${name+'@example.test'},now(),'active')`;
+  assert.equal((await sql`select allow_crawling from public_profiles where account_id=${owner}`)[0].allow_crawling,true,'new profiles allow search indexing by default');
+  const legacyOwner=randomUUID();
+  await sql`insert into user_accounts(beta_access,id,username,display_name,email,email_verified_at,status) values ('approved',${legacyOwner},'legacy_owner','Legacy Owner','legacy@example.test',now(),'active')`;
+  await sql`update public_profiles set allow_crawling=false where account_id=${legacyOwner}`;
+  await db.exec(await readFile(new URL('./migrations/039_public_indexing_default.sql',import.meta.url),'utf8'));
+  assert.equal((await sql`select allow_crawling from public_profiles where account_id=${legacyOwner}`)[0].allow_crawling,true,'previous default-off profiles adopt the opt-out default');
   for(const [id,account,state,key] of [[initial,owner,'published','initial.webp'],[pending,owner,'held',null],[foreign,visitor,'published','foreign.webp']])
     await sql`insert into media_assets(id,account_id,quarantine_key,content_type,byte_size,state,purpose,approved_key) values (${id},${account},${id},'image/webp',1000,${state},'profile_photo',${key})`;
 
@@ -82,6 +88,7 @@ test('profile photos retain the approved image during review and follow visibili
     await update({allowCrawling:false});
     const url=new URL('https://rebur.test/api/profiles/mary_jane');
     const get=viewer=>handlePublicSocial(new Request(url),url,{sql,session:async()=>({id:viewer})}).then(response=>response.json());
+    assert.equal((await get(owner)).profile.allowCrawling,false,'an explicit opt-out is retained');
     assert.equal((await get(owner)).profile.firstName,'Mary Jane');
     assert.equal((await get(owner)).profile.lastName,'De León');
     assert.equal((await get(visitor)).profile.firstName,undefined);

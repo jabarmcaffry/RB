@@ -6,7 +6,7 @@ ALTER TABLE user_accounts
 ALTER TABLE public_profiles
   ADD COLUMN IF NOT EXISTS bio text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS private_account boolean NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS allow_crawling boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS allow_crawling boolean NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS allow_replies text NOT NULL DEFAULT 'everyone',
   ADD COLUMN IF NOT EXISTS allow_mentions text NOT NULL DEFAULT 'everyone',
   ADD COLUMN IF NOT EXISTS post_audience text NOT NULL DEFAULT 'everyone',

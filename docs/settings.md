@@ -6,7 +6,7 @@ Open Settings from the account menu. Use `/settings/<section>` to link directly 
 | --- | --- |
 | Account | Edit profile, choose the default page, and sign out. |
 | Security | Require email verification codes at sign-in, receive new-browser login alerts, and review or end active sessions. |
-| Privacy & safety | Control search visibility and private-account access, review follow requests, and manage blocked accounts. |
+| Privacy & safety | Public posts are eligible for search indexing by default; opt out, manage private-account access, review follow requests, and manage blocked accounts. |
 | Audience & interactions | Set the default post audience and choose who can reply to or mention the account. |
 | Notifications | Configure in-app and email alerts, enable browser push, and mark in-app notifications as read. |
 | Content preferences | Manage For You personalization, video loading, and muted words. |

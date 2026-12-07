@@ -2,7 +2,7 @@ CREATE TABLE IF NOT EXISTS public_profiles (
   account_id uuid PRIMARY KEY REFERENCES user_accounts(id) ON DELETE CASCADE,
   bio text NOT NULL DEFAULT '' CHECK (char_length(bio) <= 240),
   private_account boolean NOT NULL DEFAULT false,
-  allow_crawling boolean NOT NULL DEFAULT false,
+  allow_crawling boolean NOT NULL DEFAULT true,
   allow_replies text NOT NULL DEFAULT 'everyone' CHECK (allow_replies IN ('everyone','following','mentioned')),
   allow_mentions text NOT NULL DEFAULT 'everyone' CHECK (allow_mentions IN ('everyone','following','none')),
   post_audience text NOT NULL DEFAULT 'everyone' CHECK (post_audience IN ('everyone','followers')),
