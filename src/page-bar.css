@@ -11,6 +11,8 @@
 .page-bar-actions .profile-options-trigger:hover{background:transparent;color:var(--ink)}
 .focus-app>main{flex:1;width:100%;min-width:0}
 .focus-app .discussion-shell,.focus-app .profile-shell,.focus-app .narrow-content{width:100%;max-width:780px;margin:28px auto 64px;padding:0 24px}
+.not-found-app>main{display:flex;align-items:center;justify-content:center}
+.not-found-app>main .not-found-content{width:100%;margin:0 auto;padding:24px}
 .focus-app .profile-page>.profile-top{margin-top:0}
 .focus-app .page-subtitle{margin:0 0 24px;font-size:13px;line-height:1.6}
 .browse-app .header{min-height:80px}
