@@ -38,14 +38,14 @@ function assertPublicHost(request){
 async function input(request){if(Number(request.headers.get('content-length')||0)>16_384)throw Object.assign(new Error('Request body too large'),{status:413,code:'payload_too_large'});if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')throw Object.assign(new Error('Expected a JSON body'),{status:415,code:'invalid_content_type'});try{const value=await request.json();if(!value||typeof value!=='object'||Array.isArray(value))throw new Error();return value;}catch{throw Object.assign(new Error('Expected a JSON body'),{status:400,code:'invalid_json'});}}
 function mailConfig(){if(!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM)throw Object.assign(new Error('Resend email delivery is not configured'),{status:503,code:'email_unavailable'});}
 export async function sendMail(to,subject,text,html){mailConfig();const notice=automatedEmailNotice();const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:`Bearer ${process.env.RESEND_API_KEY}`,'content-type':'application/json'},body:JSON.stringify({from:process.env.EMAIL_FROM,to:[to],subject,text:text+notice.text,html:html+notice.html}),signal:AbortSignal.timeout(12_000)});if(!response.ok)throw Object.assign(new Error('Email delivery failed'),{status:503,code:'email_delivery_failed'});}
-async function issueEmailToken(account,purpose){
-  const verify=purpose==='verify_email',token=randomBytes(32).toString('base64url'),expires=new Date(Date.now()+(verify?24:1)*60*60_000);
-  await database()`insert into email_action_tokens(token_hash,account_id,purpose,expires_at) values (${tokenHash(token)},${account.id},${purpose},${expires.toISOString()})`;
-  const link=`${origin()}/api/auth/${verify?'verify':'reset'}?token=${encodeURIComponent(token)}`;
-  const subject=verify?'Verify your email for Rebur Beta':'Reset your Rebur password';
-  const copy=verify?'Verify your email to finish joining the Rebur beta waitlist and reserve your username. Full account access requires approval. We will email you when access is ready.':'Use this link to reset your Rebur password.';
-  const expiry=`This link expires in ${verify?'24 hours':'1 hour'}. If you did not request it, ignore this message.`;
-  await sendMail(account.email,subject,`${copy}\n\n${link}\n\n${expiry}`,`<p>${escapeHtml(copy)}</p><p><a href="${escapeHtml(link)}">${verify?'Verify email':'Reset password'}</a></p><p>${escapeHtml(expiry)}</p>`);
+async function issueEmailToken(account,purpose,targetEmail){
+  const verify=purpose==='verify_email',changeEmail=purpose==='change_email',token=randomBytes(32).toString('base64url'),expires=new Date(Date.now()+(verify||changeEmail?24:1)*60*60_000);
+  await database()`insert into email_action_tokens(token_hash,account_id,purpose,target_email,expires_at) values (${tokenHash(token)},${account.id},${purpose},${targetEmail||null},${expires.toISOString()})`;
+  const link=`${origin()}/api/auth/${verify?'verify':changeEmail?'email-change/confirm':'reset'}?token=${encodeURIComponent(token)}`;
+  const subject=verify?'Verify your email for Rebur Beta':changeEmail?'Confirm your new Rebur email':'Reset your Rebur password';
+  const copy=verify?'Verify your email to finish joining the Rebur beta waitlist and reserve your username. Full account access requires approval. We will email you when access is ready.':changeEmail?'Confirm this address to change the email on your Rebur account.':'Use this link to reset your Rebur password.';
+  const expiry=`This link expires in ${verify||changeEmail?'24 hours':'1 hour'}. If you did not request it, ignore this message.`;
+  await sendMail(changeEmail?targetEmail:account.email,subject,`${copy}\n\n${link}\n\n${expiry}`,`<p>${escapeHtml(copy)}</p><p><a href="${escapeHtml(link)}">${verify?'Verify email':changeEmail?'Confirm email':'Reset password'}</a></p><p>${escapeHtml(expiry)}</p>`);
 }
 async function hashPassword(password){const salt=randomBytes(16);const derived=await scrypt(password,salt,64,{N:65536,r:8,p:1,maxmem:128*1024*1024});return `scrypt$65536$8$1$${salt.toString('hex')}$${Buffer.from(derived).toString('hex')}`;}
 function loginCodeHash(challengeId,code){const secret=process.env.EMAIL_CODE_SECRET||process.env.RESEND_API_KEY||'';if(Buffer.byteLength(secret)<32)throw Object.assign(new Error('Email sign-in code secret is not configured'),{status:503,code:'auth_unavailable'});return createHmac('sha256',secret).update(`${challengeId}:${code}`).digest();}
@@ -184,11 +184,13 @@ async function handleBirthday(request){
 }
 const termsChanged=()=>json({error:'Rebur’s terms have changed. Reload this page to review the current version.',code:'terms_version_changed'},409);
 const actionTokenPattern=/^[A-Za-z0-9_-]{40,60}$/;
-function accountActionPage({title,description,action,token,buttonLabel='Back to Rebur',status=200}){
+function accountActionPage({title,description,action,token,accountEmail,buttonLabel='Back to Rebur',status=200}){
   const verify=action==='verify';
+  const reset=action==='reset';
+  const changeEmail=action==='email-change/confirm';
   const form=action?`<form method="post" action="/api/auth/${action}">
     <input type="hidden" name="token" value="${escapeHtml(token)}">
-    ${verify?'':'<label>New password<input type="password" name="password" minlength="12" maxlength="128" required autocomplete="new-password"></label>'}
+    ${reset?'<label>New password<input type="password" name="password" minlength="12" maxlength="128" required autocomplete="new-password"></label>':changeEmail?`<p>New address: <strong>${escapeHtml(accountEmail)}</strong></p>`:''}
     <button class="action-primary" type="submit">${buttonLabel}</button>
   </form><a class="action-back" href="/">Back to Rebur</a>`:`<a class="action-primary" href="/">${buttonLabel}</a>`;
   return new Response(`<!doctype html>
@@ -252,7 +254,7 @@ export async function rateLimit(request,key,limit=8,{accountWide=false,windowSec
   }
 }
 
-export async function publicSession(request,{allowUnacceptedTerms=false,allowRestrictedRegion=false,includeHomePreferences=false}={}){assertPublicHost(request);const token=cookies(request)[cookieName];if(!token||token.length>128)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});if(!allowRestrictedRegion)assertAccountRegion();const rows=await database()`select a.privacy_choices::text privacy_choices,a.id,a.email,a.username,a.display_name,a.first_name,a.last_name,a.status,a.beta_access,a.two_step_enabled,a.birth_date::text birth_date,a.terms_accepted_at,a.terms_version,case when ${includeHomePreferences}::boolean then (select jsonb_build_object('homepage',state->>'homepage','followingFeed',state->'settings'->'followingFeed') from public_account_state where account_id=a.id) end home_preferences,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id,(select avatar_review from public_profile_photos where account_id=a.id) avatar_review from public_sessions s join user_accounts a on a.id=s.account_id left join public_profiles p on p.account_id=a.id where s.token_hash=${tokenHash(token)} and s.revoked_at is null and s.expires_at>now() and a.email_verified_at is not null and a.status in ('active','warned') and a.beta_access='approved' limit 1`;if(!rows.length)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});if(!allowRestrictedRegion)assertRegionalAccountAge(rows[0].birth_date);if(!allowUnacceptedTerms&&(!rows[0].terms_accepted_at||rows[0].terms_version!==termsVersion))throw Object.assign(new Error('Review the updated Rebur policies to continue.'),{status:428,code:'terms_required'});await database()`update public_sessions set last_seen_at=now() where token_hash=${tokenHash(token)}`;const account=rows[0],privacy=privacyState(account,account.privacy_choices||{});return {...account,privacy,activity_restricted:privacy.activityRestricted,personalization_restricted:privacy.personalizationRestricted,analytics_restricted:privacy.analyticsRestricted,autoplay_restricted:privacy.autoplayRestricted};}
+export async function publicSession(request,{allowUnacceptedTerms=false,allowRestrictedRegion=false,includeHomePreferences=false}={}){assertPublicHost(request);const token=cookies(request)[cookieName];if(!token||token.length>128)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});if(!allowRestrictedRegion)assertAccountRegion();const rows=await database()`select a.privacy_choices::text privacy_choices,a.id,a.email,a.username,a.display_name,a.first_name,a.last_name,a.status,a.beta_access,a.two_step_enabled,a.birth_date::text birth_date,a.terms_accepted_at,a.terms_version,case when ${includeHomePreferences}::boolean then (select jsonb_build_object('homepage',state->>'homepage','followingFeed',state->'settings'->'followingFeed') from public_account_state where account_id=a.id) end home_preferences,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id,(select avatar_review from public_profile_photos where account_id=a.id) avatar_review from public_sessions s join user_accounts a on a.id=s.account_id left join public_profiles p on p.account_id=a.id where s.token_hash=${tokenHash(token)} and s.revoked_at is null and s.expires_at>now() and a.email_verified_at is not null and a.status in ('active','warned') and a.beta_access='approved' and not exists(select 1 from account_deletion_requests d where d.account_id=a.id and d.status in ('processing','completed')) limit 1`;if(!rows.length)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});if(!allowRestrictedRegion)assertRegionalAccountAge(rows[0].birth_date);if(!allowUnacceptedTerms&&(!rows[0].terms_accepted_at||rows[0].terms_version!==termsVersion))throw Object.assign(new Error('Review the updated Rebur policies to continue.'),{status:428,code:'terms_required'});await database()`update public_sessions set last_seen_at=now() where token_hash=${tokenHash(token)}`;const account=rows[0],privacy=privacyState(account,account.privacy_choices||{});return {...account,privacy,activity_restricted:privacy.activityRestricted,personalization_restricted:privacy.personalizationRestricted,analytics_restricted:privacy.analyticsRestricted,autoplay_restricted:privacy.autoplayRestricted};}
 export function publicSessionHash(request){const token=cookies(request)[cookieName];if(!token||token.length>128)throw Object.assign(new Error('Sign in required'),{status:401,code:'unauthorized'});return tokenHash(token);}
 async function notifyNewDevice(account,userAgent,token){if(!userAgent||!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM)return;try{const sql=database(),[preferences,seen]=await Promise.all([sql`select state->'settings'->>'loginAlerts' enabled from public_account_state where account_id=${account.id}`,sql`select 1 from public_sessions where account_id=${account.id} and user_agent=${userAgent} and token_hash<>${tokenHash(token)} and revoked_at is null limit 1`]);if(preferences[0]?.enabled!=='true'||seen.length)return;await sendMail(account.email,'New sign-in to your Rebur account',`A sign-in to your Rebur account used a device or browser that has not signed in before. If this was you, no action is needed. If it was not you, change your password and sign out of other sessions.`,`<p>A sign-in to your Rebur account used a device or browser that has not signed in before.</p><p>If this was you, no action is needed. If it was not you, change your password and sign out of other sessions.</p>`);}catch{console.error('Login alert delivery failed.');}}
 
@@ -407,6 +409,53 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
     if(!account)return json({error:'Sign-in security changed. Please try again.'},409);
     return json({enabled:account.two_step_enabled});
   }
+  if(pathname==='/api/auth/password/change'&&request.method==='POST'){
+    const user=await publicSession(request),data=await input(request),currentPassword=typeof data.currentPassword==='string'?data.currentPassword:'',newPassword=typeof data.newPassword==='string'?data.newPassword:'';
+    if(currentPassword.length>128||newPassword.length<12||newPassword.length>128)return json({error:'Enter your current password and a new password of 12–128 characters.'},400);
+    await rateLimit(request,`${user.id}:password-change`,5,{accountWide:true});
+    const sql=database(),[account]=await sql`select password_hash from user_accounts where id=${user.id} and status in ('active','warned') and beta_access='approved'`;
+    if(!account||!await verifyPassword(currentPassword,account.password_hash))return json({error:'Your current password is incorrect.'},403);
+    if(await verifyPassword(newPassword,account.password_hash))return json({error:'Choose a password you have not used for this account.'},400);
+    const newHash=await hashPassword(newPassword),currentToken=publicSessionHash(request);
+    const changed=await sql`with account as (
+        update user_accounts set password_hash=${newHash},updated_at=now()
+        where id=${user.id} and password_hash=${account.password_hash} and status in ('active','warned') and beta_access='approved'
+        returning id
+      ), revoked as (
+        update public_sessions set revoked_at=now() where account_id in(select id from account)
+          and token_hash<>${currentToken} and revoked_at is null
+      ), codes as (
+        update login_email_challenges set used_at=now() where account_id in(select id from account) and used_at is null
+      ), links as (
+        update email_action_tokens set used_at=now() where account_id in(select id from account) and used_at is null
+      ) select id from account`;
+    if(!changed.length)return json({error:'Your account changed. Please try again.'},409);
+    return json({changed:true});
+  }
+  if(pathname==='/api/auth/email-change'&&request.method==='POST'){
+    const user=await publicSession(request),data=await input(request),email=emailKey(data.email),password=typeof data.password==='string'?data.password:'';
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)return json({error:'Enter a valid email address.'},400);
+    if(password.length>128)return json({error:'Enter your current password to confirm this change.'},400);
+    await rateLimit(request,`${user.id}:email-change`,5,{accountWide:true});
+    const sql=database(),[account]=await sql`select id,email,password_hash from user_accounts where id=${user.id} and status in ('active','warned') and beta_access='approved'`;
+    if(!account||!await verifyPassword(password,account.password_hash))return json({error:'Your current password is incorrect.'},403);
+    if(email===emailKey(account.email))return json({error:'That is already the email on your account.'},400);
+    if((await sql`select 1 from user_accounts where lower(email)=${email} and id<>${user.id} limit 1`).length)return json({error:'That email address is already associated with another account.'},409);
+    await sql`update email_action_tokens set used_at=now() where purpose='change_email' and used_at is null and expires_at<=now()`;
+    await sql`update email_action_tokens set used_at=now() where account_id=${user.id} and purpose='change_email' and used_at is null`;
+    const token=randomBytes(32).toString('base64url');
+    const inserted=await sql`insert into email_action_tokens(token_hash,account_id,purpose,target_email,expires_at)
+      values (${tokenHash(token)},${user.id},'change_email',${email},now()+interval '24 hours') on conflict do nothing returning token_hash`;
+    if(!inserted.length)return json({error:'That email address already has a pending change request.'},409);
+    try{
+      const link=`${origin()}/api/auth/email-change/confirm?token=${encodeURIComponent(token)}`;
+      await sendMail(email,'Confirm your new Rebur email',`Confirm this address to change the email on your Rebur account.\n\n${link}\n\nThis link expires in 24 hours. If you did not request it, ignore this message.`,`<p>Confirm this address to change the email on your Rebur account.</p><p><a href="${escapeHtml(link)}">Confirm email</a></p><p>This link expires in 24 hours. If you did not request it, ignore this message.</p>`);
+    }catch(error){
+      await sql`update email_action_tokens set used_at=now() where token_hash=${tokenHash(token)} and used_at is null`;
+      throw error;
+    }
+    return json({verificationSent:true,message:'Check the new address for a confirmation link. Your current email stays active until you confirm it.'},202);
+  }
   if(pathname==='/api/auth/terms/accept'&&request.method==='POST'){
     const user=await publicSession(request,{allowUnacceptedTerms:true}),data=await input(request);
     if(data.acceptTerms!==true)return json({error:'Agree to the Terms and Community Guidelines and acknowledge the Privacy Policy to continue.'},400);
@@ -430,7 +479,7 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
     if(waiting&&waiting.length<=128)await database()`delete from beta_waitlist_sessions where token_hash=${digest(waiting)}`;
     const response=new Response(null,{status:204,headers:{'cache-control':'no-store'}});response.headers.append('set-cookie',cookie('',0));response.headers.append('set-cookie',betaCookie('rebur_waitlist_session','',0));return response;
   }
-  const action=pathname==='/api/auth/verify'?'verify':pathname==='/api/auth/reset'?'reset':null;
+  const action=pathname==='/api/auth/verify'?'verify':pathname==='/api/auth/reset'?'reset':pathname==='/api/auth/email-change/confirm'?'email-change/confirm':null;
   if(action==='verify'&&['GET','POST'].includes(request.method)){
     try{assertAccountRegion();}
     catch(error){
@@ -443,6 +492,11 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
   if(action&&request.method==='GET'){
     const token=url.searchParams.get('token')||'';
     if(!actionTokenPattern.test(token))return invalidActionLink(true);
+    if(action==='email-change/confirm'){
+      const [pending]=await database()`select target_email from email_action_tokens where token_hash=${tokenHash(token)} and purpose='change_email' and used_at is null and expires_at>now()`;
+      if(!pending)return invalidActionLink(true);
+      return accountActionPage({title:'Confirm your new email',description:'Confirm this address to update your Rebur account email. You will need to sign in again afterward.',action,token,accountEmail:pending.target_email,buttonLabel:'Confirm email'});
+    }
     return action==='verify'?accountActionPage({
       title:'Verify your email',
       description:'Confirm your email to reserve your username and continue to Rebur.',
@@ -458,7 +512,7 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
     const data=browser?Object.fromEntries(new URLSearchParams(await request.text())):await input(request);
     const token=String(data.token||'');
     if(!actionTokenPattern.test(token))return browser?invalidActionLink(true):json({error:'Invalid or expired link.'},400);
-    const kind=action==='verify'?'verify_email':'reset_password';
+    const kind=action==='verify'?'verify_email':action==='reset'?'reset_password':'change_email';
     const hash=tokenHash(token);
     let rows;
     const verifySessionToken=randomBytes(32).toString('base64url');
@@ -501,6 +555,38 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
           }
         }
       }
+    }else if(kind==='change_email'){
+      await rateLimit(request,'email-change-confirm',10);
+      const sql=database();
+      try{
+        rows=await sql`with eligible as materialized (
+            select a.id,a.email,t.target_email from user_accounts a join email_action_tokens t on t.account_id=a.id
+            where t.token_hash=${hash} and t.purpose='change_email' and t.used_at is null and t.expires_at>now()
+              and t.target_email is not null and a.status in ('active','warned') and a.beta_access='approved'
+            for update of a,t
+          ), consumed as (
+            update email_action_tokens t set used_at=now() from eligible e
+            where t.token_hash=${hash} and t.account_id=e.id and t.used_at is null and t.expires_at>now()
+            returning t.account_id,t.target_email
+          ), changed as (
+            update user_accounts a set email=c.target_email,email_verified_at=now(),updated_at=now()
+            from consumed c where a.id=c.account_id and a.email is distinct from c.target_email
+            returning a.id,a.email
+          ), revoked as (
+            update public_sessions set revoked_at=now() where account_id in(select id from changed) and revoked_at is null
+          ), codes as (
+            update login_email_challenges set used_at=now() where account_id in(select id from changed) and used_at is null
+          ), links as (
+            update email_action_tokens set used_at=now() where account_id in(select id from changed) and used_at is null
+          ) select changed.id,changed.email,eligible.email old_email from changed join eligible on eligible.id=changed.id`;
+      }catch(error){
+        if(error?.code==='23505')return json({error:'That email address has already been associated with another account. Request another address.'},409);
+        throw error;
+      }
+      if(!rows.length)return invalidActionLink(browser);
+      try{await sendMail(rows[0].old_email,'Your Rebur email was changed',`The email on your Rebur account was changed. If you did not make this change, reset your password immediately.`,`<p>The email on your Rebur account was changed.</p><p>If you did not make this change, reset your password immediately.</p>`);}
+      catch{console.error('Account email-change notice could not be delivered.');}
+      return accountActionPage({title:'Email updated',description:'Your email address is updated. Sign in again with the new address.',buttonLabel:'Continue to Rebur'});
     }else{
       const password=typeof data.password==='string'?data.password:'';
       if(password.length<12||password.length>128)return json({error:'Password length is invalid.'},400);

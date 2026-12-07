@@ -43,6 +43,12 @@ if(process.env.MEDIA_WORKER_MODE!=='external'){
   const stopMediaWorker=()=>{stopping=true;mediaWorker?.kill('SIGTERM');};
   startMediaWorker();process.once('SIGTERM',stopMediaWorker);process.once('SIGINT',stopMediaWorker);
 }
+if(process.env.ACCOUNT_DELETION_WORKER_MODE!=='external'){
+  let stopping=false,deletionWorker;
+  const startDeletionWorker=()=>{deletionWorker=spawn(process.execPath,[fileURLToPath(new URL('./scripts/account-deletion-worker.mjs',import.meta.url))],{stdio:'inherit',env:process.env});deletionWorker.on('error',error=>console.error('Account deletion worker could not start:',error.message));deletionWorker.on('exit',(code,signal)=>{if(!stopping){if(code!==0)console.error('Account deletion worker exited unexpectedly.',code,signal||'');setTimeout(startDeletionWorker,2000).unref();}});};
+  const stopDeletionWorker=()=>{stopping=true;deletionWorker?.kill('SIGTERM');};
+  startDeletionWorker();process.once('SIGTERM',stopDeletionWorker);process.once('SIGINT',stopDeletionWorker);
+}
 
 const publicDirectory = fileURLToPath(new URL('./build/client/', import.meta.url));
 if (!existsSync(`${publicDirectory}/index.html`)) throw new Error('Production build missing. Run npm run build before starting.');
@@ -120,7 +126,7 @@ async function handleRequest(request, response) {
       response.statusCode = result.status;
       for (const [name,value] of result.headers) if(name.toLowerCase()!=='set-cookie')response.setHeader(name,value);
       if(typeof result.headers.getSetCookie==='function'&&result.headers.getSetCookie().length)response.setHeader('set-cookie',result.headers.getSetCookie());
-      if(result.body&&request.method==='GET'&&/^\/api\/media\/[0-9a-f-]+(?:\/thumbnail)?$/i.test(requestUrl.pathname)&&(result.status===200||result.status===206)){
+      if(result.body&&request.method==='GET'&&(result.headers.get('content-type')==='application/zip'||/^\/api\/media\/[0-9a-f-]+(?:\/thumbnail)?$/i.test(requestUrl.pathname))&&(result.status===200||result.status===206)){
         await pipeline(Readable.fromWeb(result.body),response);
       }else response.end(Buffer.from(await result.arrayBuffer()));
     } catch (error) { if(!response.destroyed){if(response.headersSent)response.destroy(error);else sendError(response,error,request);} }

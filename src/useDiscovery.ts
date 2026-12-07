@@ -4,11 +4,14 @@ import type {PostAudience} from './settings';
 
 type PageState={key:string;ids:string[];nextCursor:string|null;loading:boolean;error:string};
 
-export function useDiscovery({page,query,viewer,authorId,audience,onContent,readRevision}:{page:string;query:string;authorId?:string;audience?:PostAudience;viewer:string|null;onContent:(payload:unknown)=>void;readRevision?:()=>number}) {
+export function useDiscovery({page,query,viewer,authorId,audience,onContent,readRevision,initialPayload,initialKey}:{page:string;query:string;authorId?:string;audience?:PostAudience;viewer:string|null;onContent:(payload:unknown)=>void;readRevision?:()=>number;initialPayload?:any;initialKey?:string}) {
   const library=page==='saved'||page==='liked';
-  const enabled=isPublicServer()&&(page==='for-you'||page==='following'||page==='search'&&!query.startsWith('@')||page==='profile'&&!!authorId||library&&!!viewer);
+  const enabled=(isPublicServer()||initialKey!==undefined)&&(page==='for-you'||page==='following'||page==='search'&&!query.startsWith('@')||page==='profile'&&!!authorId||library&&!!viewer);
   const key=JSON.stringify([page,page==='search'?query:'',viewer,authorId,audience]);
-  const [state,setState]=useState<PageState>({key:'',ids:[],nextCursor:null,loading:false,error:''});
+  const initialMatches=enabled&&initialKey===key&&Array.isArray(initialPayload?.posts);
+  const initialState:PageState=initialMatches?{key,ids:[...new Set<string>(initialPayload.posts.map((post:{id:string})=>post.id))],nextCursor:initialPayload.nextCursor||null,loading:false,error:''}:{key:'',ids:[],nextCursor:null,loading:false,error:''};
+  const [state,setState]=useState<PageState>(initialState);
+  const initialAppliedKey=useRef(initialMatches?key:null);
   const onContentRef=useRef(onContent);onContentRef.current=onContent;
   const revisionRef=useRef(readRevision);revisionRef.current=readRevision;
   const requestRef=useRef<{key:string;controller:AbortController;loading:boolean}|null>(null);
@@ -31,6 +34,13 @@ export function useDiscovery({page,query,viewer,authorId,audience,onContent,read
       const revision=revisionRef.current?.();
       const response=await appFetch(`/api/posts?${params}`,{credentials:'same-origin',signal:active.controller.signal});
       const payload=await response.json();
+      // A missing discovery route is an empty search result to the person using
+      // Search. Do not mask actual feed, profile, or library loading failures.
+      if(response.status===404&&page==='search'){
+        if(requestRef.current!==active||active.controller.signal.aborted)return;
+        setState({key,ids:[],nextCursor:null,loading:false,error:''});
+        return;
+      }
       if(!response.ok)throw new Error(payload.error||'Could not load posts.');
       if(requestRef.current!==active||active.controller.signal.aborted)return;
       if(revision!==revisionRef.current?.()){active.loading=false;void request(cursor);return;}
@@ -44,9 +54,17 @@ export function useDiscovery({page,query,viewer,authorId,audience,onContent,read
 
   useEffect(()=>{
     if(!enabled){requestRef.current?.controller.abort();requestRef.current=null;return;}
+    if(initialMatches&&initialAppliedKey.current!==key){
+      requestRef.current?.controller.abort();
+      initialAppliedKey.current=key;
+      onContentRef.current(initialPayload);
+      setState({key,ids:[...new Set<string>(initialPayload.posts.map((post:{id:string})=>post.id))],nextCursor:initialPayload.nextCursor||null,loading:false,error:''});
+      return;
+    }
+    if(initialMatches&&initialAppliedKey.current===key)return;
     void request(null);
     return()=>{requestRef.current?.controller.abort();requestRef.current=null;};
-  },[enabled,key,request]);
+  },[enabled,key,request,initialMatches,initialPayload]);
 
   const current=state.key===key?state:{key,ids:[],nextCursor:null,loading:enabled,error:''};
   return {ids:enabled?current.ids:null,loading:enabled&&current.loading,error:enabled?current.error:'',hasMore:enabled&&!!current.nextCursor,

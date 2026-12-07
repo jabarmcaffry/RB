@@ -27,7 +27,7 @@ import {useEngagement,type EntryContext} from './useEngagement';
 import {SearchPreview} from './SearchPreview';
 import {PreviewText} from './PreviewText';
 import {MediaSet,PostMedia,removeMedia,purgeLegacyMedia,isSupportedMediaFile} from './media';
-import { useLocation, useNavigate, useNavigationType, type LoaderFunctionArgs } from 'react-router';
+import { useLocation, useNavigate, useNavigationType, useLoaderData, type LoaderFunctionArgs } from 'react-router';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Bell, BarChart3, TrendingUp, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, EyeOff, ImagePlus, Flag, Heart, LockKeyhole, ThumbsUp, ThumbsDown, Share2, LogOut, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from './model';
@@ -38,6 +38,7 @@ import {clearComposerDraft,loadComposerDraft,saveComposerDraft} from './draft-st
 import {CommunityGuidelines,PrivacyPolicy,TermsOfService} from './LegalDocuments';
 import legalVersion from './legal-version.json';
 import { routeHref as resolveRoute, readRoute as parseRoute, defaultTab, guestSearchHref, homepagePreference, type Route } from './navigation';
+import {loadRouteData} from './route-data.server';
 import './account.css';
 type Modal = {kind:'account'|'editProfile'|'about'|'terms'|'privacy'|'guidelines'|'delete'|'edit'|'repost'|'boost'|'disableTwoStep'; id?:string; type?:'post'|'reply'} | {kind:'report';id:string;type:'post'|'reply'|'profile'} | null;
 const relative=(n:number)=>{const h=Math.max(0,Math.floor((Date.now()-n)/3600000));return h<1?'Just now':h<24?`${h}h ago`:`${Math.floor(h/24)}d ago`;};
@@ -314,16 +315,86 @@ function useDraft(key:string,initialValue='') {
 
 export function loader({request}:LoaderFunctionArgs) {
   if(!LOCAL_TESTING_ENABLED&&isLocalPath(new URL(request.url).pathname))throw new Response('Not found',{status:404});
-  return null;
+  if(isLocalPath(new URL(request.url).pathname))return Response.json({});
+  return loadRouteData(request).then(payload=>Response.json(payload,{headers:{'cache-control':'private, no-store'}}));
 }
 
 export default function App() {
   const location=useLocation();
   const local=isLocalPath(location.pathname);
-  return local?<LocalGate><PublicApp key="local" local/></LocalGate>:<PublicApp key="main" local={false}/>;
+  const routeData=useLoaderData<typeof loader>();
+  return local?<LocalGate><PublicApp key="local" local routeData={{}}/></LocalGate>:<PublicApp key="main" local={false} routeData={routeData}/>;
 }
 
-function PublicApp({local}:{local:boolean}) {
+type RouteData={
+  session?:any;sessionError?:{message:string;code?:string};accountState?:any;social?:any;profile?:any;profiles?:any;content?:any;notifications?:any;
+  deletion?:{requestedAt:string;scheduledFor:string}|null;contentKey?:string;
+};
+function hydrateRouteData(current:Data,routeData:RouteData):Data{
+  let next=current;
+  const user=routeData.session?.user;
+  if(routeData.session===null&&current.current){
+    next=emptyData();
+  }
+  if(user){
+    const existing=next.people.find(person=>person.id===user.id);
+    const account:Person={id:user.id,color:'sage',...existing,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:user.bio||'',avatarId:user.avatarId,avatarReview:user.avatarReview};
+    const home=routeData.session.homePreferences;
+    next={...next,people:existing?next.people.map(person=>person.id===account.id?account:person):[...next.people,account],current:account.id,
+      privacy:routeData.session.privacy,personalizationRestricted:routeData.session.privacy?.personalizationRestricted??true,
+      analyticsRestricted:routeData.session.privacy?.analyticsRestricted??true,activityRestricted:routeData.session.privacy?.activityRestricted??true,
+      autoplayRestricted:routeData.session.privacy?.autoplayRestricted??false,
+      preferences:{...next.preferences,[user.id]:home?.homepage==='home'||home?.homepage==='following'?home.homepage:'for-you'},
+      settings:{...next.settings,[user.id]:{...next.settings?.[user.id],followingFeed:home?.followingFeed===true,
+        privateAccount:user.privateAccount,allowCrawling:user.allowCrawling,allowReplies:user.allowReplies,allowMentions:user.allowMentions,postAudience:user.postAudience}}};
+  }
+  if(user&&routeData.accountState){
+    const state=routeData.accountState.state||{},dislikes=Object.fromEntries((state.dislikes||[]).map((id:string)=>[id,[user.id]]));
+    next={...next,privacy:routeData.accountState.privacy||routeData.session.privacy,
+      personalizationRestricted:routeData.accountState.personalizationRestricted===true,
+      analyticsRestricted:routeData.accountState.analyticsRestricted===true,
+      activityRestricted:routeData.accountState.activityRestricted===true,
+      autoplayRestricted:routeData.accountState.autoplayRestricted===true,
+      settings:{...next.settings,[user.id]:{...next.settings?.[user.id],...(state.settings||{})}},
+      preferences:{...next.preferences,[user.id]:state.homepage||next.preferences?.[user.id]||'for-you'},
+      saves:{...next.saves,[user.id]:Array.isArray(state.saves)?state.saves:[]},dislikes,
+      engagement:Array.isArray(state.engagement)?state.engagement:[],
+      notices:[...next.notices.filter(notice=>notice.user!==user.id),...(Array.isArray(state.notices)?state.notices.map((notice:Notice)=>({...notice,user:user.id})):[])]};
+  }
+  if(routeData.social&&user){
+    const follows={...next.follows},blocks={...next.blocks};
+    for(const relation of routeData.social.follows||[])follows[relation.requester]=[...new Set([...(follows[relation.requester]||[]),relation.recipient])];
+    for(const relation of routeData.social.blocks||[])blocks[relation.blocker]=[...new Set([...(blocks[relation.blocker]||[]),relation.blocked])];
+    const people=new Map(next.people.map(person=>[person.id,person]));
+    const followRequests=(routeData.social.requests||[]).map((request:any)=>{
+      if(request.person)people.set(request.person.id,{color:'sage',...people.get(request.person.id),...request.person});
+      return {requester:request.requester,recipient:request.recipient,created:request.created};
+    });
+    next={...next,follows,blocks,people:[...people.values()],followRequests};
+  }
+  const profile=routeData.profile?.profile;
+  if(profile){
+    const person:Person={id:profile.id,name:profile.name,firstName:profile.firstName,lastName:profile.lastName,username:profile.username,bio:profile.bio||'',avatarId:profile.avatarId,avatarReview:profile.avatarReview,color:'sage',followers:profile.followers,followingCount:profile.following,postCount:profile.posts};
+    next={...next,people:[...next.people.filter(item=>item.id!==person.id),person],
+      settings:{...next.settings,[person.id]:{...next.settings?.[person.id],privateAccount:profile.privateAccount,allowCrawling:profile.allowCrawling,allowReplies:profile.allowReplies,allowMentions:profile.allowMentions,postAudience:profile.postAudience}}};
+    if(routeData.profile.relation?.following&&user)next={...next,follows:{...next.follows,[user.id]:[...new Set([...(next.follows[user.id]||[]),person.id])]}};
+  }
+  if(routeData.profiles?.profiles){
+    const people=new Map(next.people.map(person=>[person.id,person]));
+    for(const remote of routeData.profiles.profiles)people.set(remote.id,{color:'sage',...people.get(remote.id),id:remote.id,name:remote.name,username:remote.username,bio:remote.bio||'',avatarId:remote.avatarId,followers:remote.followers,followingCount:remote.following,postCount:remote.posts});
+    next={...next,people:[...people.values()]};
+  }
+  if(routeData.content)next=mergePublicContent(next,routeData.content);
+  if(routeData.notifications?.notices&&user){
+    const people=new Map(next.people.map(person=>[person.id,person]));
+    for(const notice of routeData.notifications.notices)if(notice.person)people.set(notice.person.id,{bio:'',color:'sage',...people.get(notice.person.id),...notice.person});
+    const ids=new Set<string>(routeData.notifications.notices.map((notice:any)=>notice.id));
+    next={...next,people:[...people.values()],notices:[...next.notices.filter(notice=>notice.user!==user.id||!ids.has(notice.id)),...routeData.notifications.notices]};
+  }
+  return next;
+}
+
+function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const navigationType=useNavigationType();
   const routerLocation=useLocation();
   const navigate=useNavigate();
@@ -333,22 +404,23 @@ function PublicApp({local}:{local:boolean}) {
       try{for(const key of Object.keys(localStorage))if(key.startsWith('rebur.')&&key!==LOCAL_DATA_KEY)localStorage.removeItem(key);}catch{/* The live app does not restore browser account data. */}
       void purgeLegacyMedia();
     }
-    return {data:emptyData(),warning:undefined};
+    return {data:local?emptyData():hydrateRouteData(emptyData(),routeData),warning:undefined};
   });
   const [data,setData,actions]=useOptimisticData(initial.data);
-  const [twoStepEnabled,setTwoStepEnabled]=useState(false);
+  const [twoStepEnabled,setTwoStepEnabled]=useState(()=>routeData.session?.user?.twoStepEnabled===true);
   const signingOut=useRef(false);
-  const [termsAcceptanceRequired,setTermsAcceptanceRequired]=useState(false);
+  const [termsAcceptanceRequired,setTermsAcceptanceRequired]=useState(()=>!!routeData.session?.user&&!routeData.session.user.termsAccepted);
   const [termsConsentChecked,setTermsConsentChecked]=useState(false);
   const [termsAcceptanceError,setTermsAcceptanceError]=useState('');
   const [storageError,setStorageError]=useState(initial.warning||'');
+  const firstProfileRefresh=useRef(true);
   useEffect(()=>{
     if(!local||initial.warning)return;
     try{localStorage.setItem(LOCAL_DATA_KEY,JSON.stringify(data));setStorageError('');}
     catch{setStorageError('Local storage is full or unavailable. Your latest changes have not been saved.');}
   },[data,local,initial.warning]);
-  const [accountStateReady,setAccountStateReady]=useState(false);
-  const [sessionResolved,setSessionResolved]=useState(local);
+  const [accountStateReady,setAccountStateReady]=useState(()=>local||!!routeData.accountState);
+  const [sessionResolved,setSessionResolved]=useState(()=>local||routeData.session!==undefined);
   const route=parseRoute(data,routerLocation);
   const renamingProfile=useRef<{id:string;pathname:string}|null>(null);
   useEffect(()=>{
@@ -364,7 +436,7 @@ function PublicApp({local}:{local:boolean}) {
   const [feedSearchOpen,setFeedSearchOpen]=useState(false);
   const [surpriseQuiet,setSurpriseQuiet]=useState(false);
   const [modal,setModal]=useState<Modal>(null);
-  const [waitlistSession,setWaitlistSession]=useState(false);
+  const [waitlistSession,setWaitlistSession]=useState(()=>routeData.session?.waitlisted===true);
   const [signupReferral]=useState(()=>new URLSearchParams(routerLocation.search).get('ref')||'');
   useEffect(()=>{
     if(local)return;
@@ -484,45 +556,21 @@ function PublicApp({local}:{local:boolean}) {
     if(!enabled){setModal({kind:'disableTwoStep'});return;}
     void setTwoStep(true).catch(error=>setToast(error.message||'Could not update sign-in security.'));
   };
-  useEffect(()=>{if(!isPublicServer())return;let cancelled=false;fetch('/api/posts?limit=100',{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(payload=>{if(!cancelled)setData(current=>mergePublicContent(current,payload));}).catch(()=>undefined);return()=>{cancelled=true;};},[]);
   useEffect(()=>{
     if(local)return;
-    let cancelled=false;
-    fetch('/api/auth/session',{credentials:'same-origin'}).then(async response=>{
-      const payload=await response.json();
-      if(cancelled||signingOut.current)return;
-      if(!response.ok){
-        if(['region_unavailable','region_unconfirmed','region_check_unavailable','region_age_restricted'].includes(payload.code))setToast(payload.error);
-        return;
-      }
-      const user=payload.user;
-      setWaitlistSession(payload.waitlisted===true);
-      if(!user)return;
-      setTwoStepEnabled(user.twoStepEnabled===true);
-      setTermsAcceptanceRequired(user.termsAccepted!==true);
+    setData(current=>hydrateRouteData(current,routeData));
+    setWaitlistSession(routeData.session?.waitlisted===true);
+    if(routeData.session?.user){
+      setTwoStepEnabled(routeData.session.user.twoStepEnabled===true);
+      setTermsAcceptanceRequired(routeData.session.user.termsAccepted!==true);
       setTermsConsentChecked(false);
-      const home=payload.homePreferences;
-      const homepage=home?.homepage==='home'||home?.homepage==='following'?home.homepage:'for-you';
-      setData(current=>{
-        const existing=current.people.find(person=>person.id===user.id);
-        const account:Person={id:user.id,color:'sage',...existing,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:user.bio||'',avatarId:user.avatarId,avatarReview:user.avatarReview};
-        return {
-          ...current,
-          people:existing?current.people.map(person=>person.id===account.id?account:person):[...current.people,account],
-          current:account.id,privacy:payload.privacy,personalizationRestricted:payload.privacy?.personalizationRestricted??true,analyticsRestricted:payload.privacy?.analyticsRestricted??true,activityRestricted:payload.privacy?.activityRestricted??true,autoplayRestricted:payload.privacy?.autoplayRestricted??false,
-          preferences:{...current.preferences,[user.id]:homepage},
-          settings:{...current.settings,[user.id]:{
-            ...current.settings?.[user.id],personalizeInterests:false,followingFeed:home?.followingFeed===true,
-            privateAccount:user.privateAccount,allowCrawling:user.allowCrawling,allowReplies:user.allowReplies,allowMentions:user.allowMentions,postAudience:user.postAudience,
-          }},
-        };
-      });
-      void fetch('/api/posts?limit=100',{credentials:'same-origin'}).then(posts=>posts.ok?posts.json():null)
-        .then(content=>{if(!cancelled)setData(current=>mergePublicContent(current,content));}).catch(()=>undefined);
-    }).catch(()=>undefined).finally(()=>{if(!cancelled)setSessionResolved(true);});
-    return()=>{cancelled=true;};
-  },[]);
+    }
+    if(routeData.sessionError)setToast(routeData.sessionError.message);
+    setAccountStateReady(!!routeData.accountState);
+    setSessionResolved(true);
+  },[routeData,local]);
   useEffect(()=>{
+    if(firstProfileRefresh.current){firstProfileRefresh.current=false;return;}
     if(!data.current||!isPublicServer())return;
     const controller=new AbortController();
     const accountId=data.current;
@@ -537,17 +585,6 @@ function PublicApp({local}:{local:boolean}) {
     }).catch(()=>{});
     return ()=>controller.abort();
   },[data.current,modal?.kind==='editProfile']);
-  useEffect(()=>{if(!isPublicServer()||route.page!=='profile'||!route.value)return;let cancelled=false;fetch(`/api/profiles/${encodeURIComponent(route.value)}`,{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(payload=>{if(cancelled||!payload?.profile)return;const remote=payload.profile;setData(current=>{const account:Person={id:remote.id,name:remote.name,firstName:remote.firstName,lastName:remote.lastName,username:remote.username,bio:remote.bio||'',avatarId:remote.avatarId,avatarReview:remote.avatarReview,color:'sage',followers:remote.followers,followingCount:remote.following,postCount:remote.posts};return {...current,people:[...current.people.filter(item=>item.id!==account.id),account],settings:{...current.settings,[account.id]:{...current.settings?.[account.id],privateAccount:remote.privateAccount,allowCrawling:remote.allowCrawling,allowReplies:remote.allowReplies,allowMentions:remote.allowMentions,postAudience:remote.postAudience}}};});}).catch(()=>undefined);return()=>{cancelled=true;};},[route.page,route.value]);
-  useEffect(()=>{if(!isPublicServer()||route.page!=='search'||!route.value.startsWith('@'))return;let cancelled=false;fetch(`/api/profiles?q=${encodeURIComponent(route.value.slice(1))}`,{credentials:'same-origin'}).then(response=>response.ok?response.json():null).then(payload=>{if(cancelled||!payload?.profiles)return;setData(current=>{const people=new Map(current.people.map(person=>[person.id,person]));for(const remote of payload.profiles)people.set(remote.id,{...people.get(remote.id),id:remote.id,name:remote.name,username:remote.username,bio:remote.bio||'',avatarId:remote.avatarId,avatarReview:remote.avatarReview,color:'sage',followers:remote.followers,followingCount:remote.following,postCount:remote.posts});return {...current,people:[...people.values()]};});}).catch(()=>undefined);return()=>{cancelled=true;};},[route.page,route.value]);
-  useEffect(()=>{
-    if(!isPublicServer()||route.page!=='post'||!/^[0-9a-f-]{36}$/i.test(route.value))return;
-    const revision=actions.getRevision();
-    if(actions.getSnapshot().posts.find(item=>item.id===route.value)?.delivery)return;
-    const controller=new AbortController();
-    fetch('/api/posts?'+new URLSearchParams({post:route.value,limit:'1'}),{credentials:'same-origin',signal:controller.signal}).then(response=>response.ok?response.json():null)
-      .then(payload=>{if(!controller.signal.aborted&&actions.getRevision()===revision)setData(current=>payload&&Array.isArray(payload.posts)&&!payload.posts.some((post:{id:string})=>post.id===route.value)?removePost(current,route.value):mergePublicContent(current,payload));}).catch(()=>undefined);
-    return()=>controller.abort();
-  },[route.page,route.value,data.current,data.posts.find(item=>item.id===route.value)?.delivery]);
   const person=(id:string)=>data.people.find(p=>p.id===id);
   const latestData=useRef(data);
   latestData.current=data;
@@ -559,7 +596,7 @@ function PublicApp({local}:{local:boolean}) {
   const unread=notices.filter(n=>!n.read).length;
   const profile=data.people.find(p=>p.username===route.value.toLowerCase().replace(/^@/,''))||
     (renamingProfile.current?.pathname===routerLocation.pathname&&renamingProfile.current.id===me?.id?me:undefined);
-  const discovery=useDiscovery({page:route.page,query:route.value,viewer:data.current,authorId:route.page==='profile'?profile?.id:undefined,readRevision:actions.getRevision,onContent:payload=>setData(current=>mergePublicContent(current,payload))});
+  const discovery=useDiscovery({page:route.page,query:route.value,viewer:data.current,authorId:route.page==='profile'?profile?.id:undefined,initialPayload:routeData.content,initialKey:routeData.contentKey,readRevision:actions.getRevision,onContent:payload=>setData(current=>mergePublicContent(current,payload))});
   const searchPostCandidates=useMemo(()=>route.page==='search'&&discovery.ids?visibleRows.posts.filter(post=>discovery.ids!.includes(post.id)||post.delivery||submittedPostIds.includes(post.id)):visibleRows.posts,[visibleRows.posts,route.page,discovery.ids,submittedPostIds]);
   const searchData={...data,posts:searchPostCandidates,replies:visibleRows.replies};
   const searchIndex=useMemo(()=>buildConversationIndex(searchData),[searchData.posts,searchData.replies,searchData.blocks,searchData.current]);
@@ -605,11 +642,12 @@ function PublicApp({local}:{local:boolean}) {
     return()=>media.removeEventListener('change',apply);
   },[preferences.theme,preferences.readingSize,preferences.reducedMotion]);
   useEffect(()=>{
+    if(routeData.accountState){setAccountStateReady(true);return;}
     if(!isPublicServer()||!data.current||termsAcceptanceRequired){setAccountStateReady(false);return;}
     let cancelled=false;setAccountStateReady(false);
     fetch('/api/account/state',{credentials:'same-origin'}).then(async response=>{const payload=response.ok?await response.json():null;if(!response.ok)throw new Error('Could not load account preferences.');if(cancelled||!payload)return;const state=payload.state||{};setData(current=>{if(current.current!==data.current)return current;const user=data.current!,previous=current.notices.filter(item=>item.user!==user),noticeRows=Array.isArray(state.notices)?state.notices.map((item:Notice)=>({...item,user})):[],dislikes=Object.fromEntries((state.dislikes||[]).map((id:string)=>[id,[user]])),reposts=isPublicServer()?[]:(Array.isArray(state.reposts)?state.reposts.map((item:any)=>({...item,user})):[]),repostPosts=reposts.filter((item:any)=>!current.posts.some(post=>post.id===item.id)).map((item:any)=>({id:item.id,author:user,text:item.comment||'',topic:'',created:item.created,quotedPost:item.post}));return {...current,privacy:payload.privacy,personalizationRestricted:payload.personalizationRestricted===true,analyticsRestricted:payload.analyticsRestricted===true,activityRestricted:payload.activityRestricted===true,autoplayRestricted:payload.autoplayRestricted===true,settings:{...current.settings,[user]:{...current.settings?.[user],...(state.settings||{})}},preferences:{...current.preferences,[user]:state.homepage||homepagePreference(current,user)},saves:{...current.saves,[user]:Array.isArray(state.saves)?state.saves:[]},dislikes,engagement:Array.isArray(state.engagement)?state.engagement:[],notices:[...previous,...noticeRows],reposts,posts:[...repostPosts,...current.posts]};});setAccountStateReady(true);}).catch(()=>{if(!cancelled){setStorageError('Could not load account data from Rebur. Your changes will not be saved until the connection is restored.');setAccountStateReady(false);}});
     return()=>{cancelled=true;};
-  },[data.current,termsAcceptanceRequired]);
+  },[data.current,termsAcceptanceRequired,routeData.accountState]);
   useEffect(()=>{
     if(!isPublicServer()||!data.current||!accountStateReady||data.privacy?.locationKnown)return;
     const owner=data.current,controller=new AbortController();
@@ -635,9 +673,9 @@ function PublicApp({local}:{local:boolean}) {
           return {...current,people:[...people.values()],notices:[...current.notices.filter(notice=>notice.user!==user||!remoteIds.has(notice.id)),...notices]};
         });
       }).catch(()=>undefined);};
-    void load();const timer=window.setInterval(()=>void load(),60_000);
+    if(!routeData.notifications)void load();const timer=window.setInterval(()=>void load(),60_000);
     return()=>{cancelled=true;window.clearInterval(timer);};
-  },[data.current]);
+  },[data.current,routeData.notifications]);
   const accountStateWriter=useRef<ReturnType<typeof createStateWriter>|null>(null);
   useEffect(()=>{
     if(!accountStateReady||termsAcceptanceRequired||!isPublicServer()||!data.current)return;
@@ -826,7 +864,7 @@ function PublicApp({local}:{local:boolean}) {
         blob=await response.blob();
       }
       const url=URL.createObjectURL(blob),anchor=document.createElement('a');
-      anchor.href=url;anchor.download=`rebur-${local?'local':'account'}-export-${new Date().toISOString().slice(0,10)}.json`;anchor.click();
+      anchor.href=url;anchor.download=`rebur-${local?'local':'account'}-export-${new Date().toISOString().slice(0,10)}.${local?'json':'zip'}`;anchor.click();
       setTimeout(()=>URL.revokeObjectURL(url),1000);setToast(local?'Your local test data export is ready.':'Your account export is ready.');
     }catch(error){setToast(error instanceof Error?error.message:'Could not export your data.');}
   };
@@ -928,7 +966,7 @@ function PublicApp({local}:{local:boolean}) {
   };
   const save=(id:string)=>{if(!needAccount())return;setData(d=>({...d,saves:toggle(d.saves,me!.id,id)}));};
   const syncSocial=async()=>{if(local)return;const owner=actions.getSnapshot().current,revision=actions.getRevision();const response=await fetch('/api/social',{credentials:'same-origin'});if(!response.ok)return;const payload=await response.json();if(actions.getSnapshot().current!==owner||actions.getRevision()!==revision)return;setData(current=>{const follows:Record<string,string[]>={};for(const edge of payload.follows||[])(follows[edge.requester]||=[]).push(edge.recipient);const blocks:Record<string,string[]>={};for(const edge of payload.blocks||[])if(edge.blocker===current.current)(blocks[edge.blocker]||=[]).push(edge.blocked);const requests=(payload.requests||[]).map((request:{requester:string;recipient:string;created:number;person:Person})=>({requester:request.requester,recipient:request.recipient,created:request.created}));const people=new Map(current.people.map(person=>[person.id,person]));for(const request of payload.requests||[])people.set(request.person.id,{...people.get(request.person.id),...request.person,color:'sage'});return {...current,follows,blocks,followRequests:requests,people:[...people.values()]};});};
-  useEffect(()=>{if(!isPublicServer()||!data.current)return;void syncSocial().catch(()=>undefined);},[data.current]);
+  useEffect(()=>{if(!isPublicServer()||!data.current||routeData.social)return;void syncSocial().catch(()=>undefined);},[data.current,routeData.social]);
   const refreshPublicPosts=async(postIds:string[]=[])=>{
     if(local)return;
     const paths=['/api/posts?limit=100',...[...new Set(postIds)].map(id=>`/api/posts?post=${encodeURIComponent(id)}`)];
@@ -1485,7 +1523,7 @@ function PublicApp({local}:{local:boolean}) {
         onContent={payload=>setData(current=>mergePublicContent(current,payload))}
         postCard={postCard} replyCard={(post,reply)=>renderPostCard(post,{reply})} libraryReplyCard={libraryReplyCard} empty={empty}/></>}</div>:<div className="narrow-content">{empty('Profile not found','Try searching for another username.')}</div>)}
       {route.page==='saved'&&<div className="profile-shell"><h1 className="sr-only">Saved</h1><p className="page-subtitle">Posts and replies you saved.</p>{me?savedContributions(visibleContentData,me.id).length?savedContributions(visibleContentData,me.id).map(item=>item.kind==='post'?postCard(item.post):libraryReplyCard(item.post,item.reply,'saved')):!discovery.loading&&!discovery.error&&empty('Nothing saved yet','Save a post or reply to find it here.',<Bookmark size={26}/>):<>{empty('Save for later','Create an account to save posts and replies across devices.')}<button className="button primary centered" onClick={()=>setModal({kind:'account'})}>Create account</button></>}{me&&discoveryControls}</div>}
-      {route.page==='settings'&&<SettingsPage data={data} actionStore={actions} onActionError={failed} section={route.value} onSupportTicket={ticket=>setData(current=>({...current,supportTickets:[ticket,...(current.supportTickets||[]).filter(item=>item.id!==ticket.id)]}))} storageError={storageError} onSection={openSettingsSection} onUpdate={updatePreferences} onHomepage={setHomepage} onEdit={()=>setModal({kind:'editProfile'})} onJoin={()=>setModal({kind:'account'})} onSwitchProfile={()=>setModal({kind:'account'})} onSignOut={()=>void signOut()} onUnblock={id=>setProfileBlock(id,false)} onResolveFollow={resolveRequest} onExport={exportAccount} onMarkRead={()=>void markNotificationsRead()} onResetFeedActivity={resetFeed} onPrivacyChange={(privacy,purpose,enabled)=>{setData(current=>current.current===data.current?({...current,privacy,personalizationRestricted:privacy.personalizationRestricted,analyticsRestricted:privacy.analyticsRestricted,activityRestricted:privacy.activityRestricted,autoplayRestricted:privacy.autoplayRestricted,engagement:purpose==='personalization'||privacy.activityRestricted?[]:current.engagement,settings:{...current.settings,[current.current!]:{...current.settings?.[current.current!],...(purpose==='personalization'?{personalizeInterests:enabled}:{})}}}):current);}} onAgeRestrictionsChange={(activityRestricted,autoplayRestricted,privacy)=>setData(current=>current.current===data.current?{...current,privacy,personalizationRestricted:privacy?.personalizationRestricted,analyticsRestricted:privacy?.analyticsRestricted,activityRestricted,autoplayRestricted,engagement:privacy?.personalizationRestricted||activityRestricted?[]:current.engagement}:current)} onInfo={kind=>setModal({kind})} twoStepEnabled={twoStepEnabled} onSetTwoStep={requestTwoStepChange} onSetPush={(enabled,send)=>{if(me)void actions.run({key:'push:'+me.id,apply:current=>updateSettings(current,{notifyPush:enabled}),send,failure:error=>failed(error)});}}/>}
+      {route.page==='settings'&&<SettingsPage data={data} accountAccessEnabled={!local} accountEmail={routeData.session?.user?.email} accountDeletion={routeData.deletion} actionStore={actions} onActionError={failed} section={route.value} onSupportTicket={ticket=>setData(current=>({...current,supportTickets:[ticket,...(current.supportTickets||[]).filter(item=>item.id!==ticket.id)]}))} storageError={storageError} onSection={openSettingsSection} onUpdate={updatePreferences} onHomepage={setHomepage} onEdit={()=>setModal({kind:'editProfile'})} onJoin={()=>setModal({kind:'account'})} onSwitchProfile={()=>setModal({kind:'account'})} onSignOut={()=>void signOut()} onUnblock={id=>setProfileBlock(id,false)} onResolveFollow={resolveRequest} onExport={exportAccount} onMarkRead={()=>void markNotificationsRead()} onResetFeedActivity={resetFeed} onPrivacyChange={(privacy,purpose,enabled)=>{setData(current=>current.current===data.current?({...current,privacy,personalizationRestricted:privacy.personalizationRestricted,analyticsRestricted:privacy.analyticsRestricted,activityRestricted:privacy.activityRestricted,autoplayRestricted:privacy.autoplayRestricted,engagement:purpose==='personalization'||privacy.activityRestricted?[]:current.engagement,settings:{...current.settings,[current.current!]:{...current.settings?.[current.current!],...(purpose==='personalization'?{personalizeInterests:enabled}:{})}}}):current);}} onAgeRestrictionsChange={(activityRestricted,autoplayRestricted,privacy)=>setData(current=>current.current===data.current?{...current,privacy,personalizationRestricted:privacy?.personalizationRestricted,analyticsRestricted:privacy?.analyticsRestricted,activityRestricted,autoplayRestricted,engagement:privacy?.personalizationRestricted||activityRestricted?[]:current.engagement}:current)} onInfo={kind=>setModal({kind})} twoStepEnabled={twoStepEnabled} onSetTwoStep={requestTwoStepChange} onSetPush={(enabled,send)=>{if(me)void actions.run({key:'push:'+me.id,apply:current=>updateSettings(current,{notifyPush:enabled}),send,failure:error=>failed(error)});}}/>}
       {!['home','search','for-you','following','post','profile','notifications','saved','settings','analytics'].includes(route.page)&&<div className="narrow-content">{empty('Page not found','This page doesn’t exist.')}</div>}
       {route.page==='analytics'&&<div className="narrow-content"><h1 className="sr-only">Post analytics</h1><AnalyticsPage data={data} id={route.value} local={local} onBack={back} onBoost={startBoost} onToggle={id=>setData(d=>toggleBoost(d,id))}/></div>}
     </main>

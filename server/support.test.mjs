@@ -75,7 +75,15 @@ test('in-app support keeps account and guest conversations private and accepts a
   assert.notEqual(Buffer.from(stored[0].guest_key_hash).toString(),authCookie.split('=')[1]);
   await sql`insert into public_sessions(token_hash,account_id,expires_at) values (${createHash('sha256').update('alice-session').digest()},${alice},now()+interval '1 hour')`;
   const exportUrl=new URL('https://rebur.test/api/account/export');
-  const exported=await (await handlePublicAccount(new Request(exportUrl,{headers:{cookie:'rebur_public_session=alice-session'}}),exportUrl)).json();
+  const exportResponse=await handlePublicAccount(new Request(exportUrl,{headers:{cookie:'rebur_public_session=alice-session'}}),exportUrl);
+  assert.equal(exportResponse.headers.get('content-type'),'application/zip');
+  const archive=Buffer.from(await exportResponse.arrayBuffer()),files=new Map();
+  for(let offset=archive.indexOf(Buffer.from([0x50,0x4b,0x01,0x02]));offset>=0&&archive.readUInt32LE(offset)===0x02014b50;){
+    const size=archive.readUInt32LE(offset+20),nameLength=archive.readUInt16LE(offset+28),extraLength=archive.readUInt16LE(offset+30),commentLength=archive.readUInt16LE(offset+32),localOffset=archive.readUInt32LE(offset+42);
+    const name=archive.toString('utf8',offset+46,offset+46+nameLength),localNameLength=archive.readUInt16LE(localOffset+26),localExtraLength=archive.readUInt16LE(localOffset+28),start=localOffset+30+localNameLength+localExtraLength;
+    files.set(name,archive.toString('utf8',start,start+size));offset+=46+nameLength+extraLength+commentLength;
+  }
+  const exported=JSON.parse(files.get('rebur-account.json'));
   assert.deepEqual(exported.supportRequests.map(item=>item.id),[aliceId]);
   assert.ok(!JSON.stringify(exported.supportRequests).includes('guest_key_hash'));
   const audit=await sql`select reason,new_value from audit_events where entity_type='support_ticket'`;

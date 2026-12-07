@@ -1,17 +1,46 @@
+import {ZipArchive} from 'archiver';
+import {PassThrough,Readable} from 'node:stream';
 import { database } from './db.mjs';
-import { publicSession, publicSessionHash, rateLimit } from './public-auth.mjs';
+import { publicSession, publicSessionHash, rateLimit, verifyAccountPassword } from './public-auth.mjs';
 import { publicVapidKey } from './notification-delivery.mjs';
 import {accountSupportExport} from './support.mjs';
 import {clearAccountActivity} from './account-activity.mjs';
 import {privacyState,privacyConsentVersion} from './privacy-policy.mjs';
+import {readApprovedObject,readQuarantinedObject} from './storage.mjs';
 
 const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
 const bad=(message,status=400)=>Object.assign(new Error(message),{status,code:'invalid_input'});
+async function jsonInput(request){try{const value=await request.json();if(!value||typeof value!=='object'||Array.isArray(value))throw 0;return value;}catch{throw bad('Expected a JSON object.');}}
+const mediaExtension=type=>({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/avif':'avif','video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm'})[type]||'bin';
 
-export async function handlePublicAccount(request,url){
+export async function handlePublicAccount(request,url,dependencies={}){
   const path=url.pathname;
   const dataRequest=path==='/api/account/export'&&request.method==='GET';
-  const user=await publicSession(request,{allowRestrictedRegion:dataRequest,allowUnacceptedTerms:dataRequest}),sql=database();
+  const session=dependencies.session||publicSession,sql=dependencies.sql||database();
+  const user=await session(request,{allowRestrictedRegion:dataRequest,allowUnacceptedTerms:dataRequest});
+  if(path==='/api/account/deletion'&&request.method==='GET'){
+    const [deletion]=await sql`select requested_at,scheduled_for from account_deletion_requests where account_id=${user.id} and status='pending'`;
+    return json({deletion:deletion?{requestedAt:deletion.requested_at,scheduledFor:deletion.scheduled_for}:null});
+  }
+  if(path==='/api/account/deletion'&&['POST','DELETE'].includes(request.method)){
+    const data=await jsonInput(request),password=typeof data.password==='string'?data.password:'';
+    await rateLimit(request,`${user.id}:account-deletion`,5,{accountWide:true});
+    const [account]=await sql`select password_hash from user_accounts where id=${user.id} and status in ('active','warned') and beta_access='approved'`;
+    if(!password||password.length>128||!account||!await verifyAccountPassword(password,account.password_hash))
+      return json({error:'Your current password is incorrect.'},403);
+    if(request.method==='POST'){
+      const [created]=await sql`insert into account_deletion_requests(account_id,requested_at,scheduled_for,status,processing_at,completed_at)
+        values (${user.id},now(),now()+interval '30 days','pending',null,null)
+        on conflict(account_id) do nothing
+        returning requested_at,scheduled_for`;
+      const [deletion]=created?[created]:await sql`select requested_at,scheduled_for,status from account_deletion_requests where account_id=${user.id}`;
+      if(!deletion||deletion.status==='processing'||deletion.status==='completed')return json({error:'Account deletion is already being processed and can no longer be cancelled.'},409);
+      return json({deletion:{requestedAt:deletion.requested_at,scheduledFor:deletion.scheduled_for}});
+    }
+    const removed=await sql`delete from account_deletion_requests where account_id=${user.id} and status='pending' returning account_id`;
+    if(!removed.length)return json({error:'There is no cancellable account deletion request.'},409);
+    return json({deletion:null});
+  }
   if(path==='/api/account/privacy'&&request.method==='GET')return json(user.privacy);
   if(path==='/api/account/privacy'&&request.method==='PATCH'){
     await rateLimit(request,`${user.id}:privacy`,30,{windowSeconds:60});
@@ -60,7 +89,7 @@ export async function handlePublicAccount(request,url){
   }
   if(path==='/api/account/export'&&request.method==='GET'){
     await rateLimit(request,`${user.id}:export`,4);
-    const [account,profile,posts,replies,follows,blocks,postLikes,replyLikes,notifications,reports,state,media,supportRequests]=await Promise.all([
+    const [account,profile,posts,replies,follows,blocks,postLikes,replyLikes,notifications,reports,state,media,supportRequests,mediaFiles]=await Promise.all([
       sql`select id,username,display_name,email,email_verified_at,created_at,terms_accepted_at,terms_version,two_step_enabled,status,birth_date::text birth_date,birth_date_corrected_at,username_changed_at,privacy_choices::text privacy_choices from user_accounts where id=${user.id}`,
       sql`select bio,private_account,allow_crawling,allow_replies,allow_mentions,post_audience,allow_messages,show_activity_status,show_profile_in_recommendations,avatar_media_id,updated_at from public_profiles where account_id=${user.id}`,
       sql`select id,body,audience,publication_state,created_at,published_at,quoted_post_id from public_posts where account_id=${user.id} order by created_at`,
@@ -73,10 +102,37 @@ export async function handlePublicAccount(request,url){
       sql`select r.id,r.group_id,r.description,r.created_at,g.target_kind,g.target_id,g.category,g.status from user_reports r join grouped_reports g on g.id=r.group_id where r.reporter_account_id=${user.id} order by r.created_at`,
       sql`select state,updated_at from public_account_state where account_id=${user.id}`,
       sql`select id,content_type,byte_size,state,purpose,created_at,updated_at,fast_start_verified_at,processing_version from media_assets where account_id=${user.id} order by created_at`,
-      accountSupportExport(sql,user.id)
+      accountSupportExport(sql,user.id),
+      sql`select id,content_type,state,quarantine_key,approved_key,created_at,
+        coalesce((select display_name from public_post_media where media_id=media_assets.id limit 1),'') display_name
+        from media_assets where account_id=${user.id} and state not in ('rejected','failed','held') order by created_at,id`
     ]);
     const payload={format:'rebur-account-export-v1',exportedAt:new Date().toISOString(),account:account[0]||null,profile:profile[0]||null,posts,replies,follows,blocks,postLikes,replyLikes,notifications,reports,preferences:state[0]?.state||{},preferencesUpdatedAt:state[0]?.updated_at||null,media,supportRequests};
-    return json(payload,200,{'content-disposition':`attachment; filename="rebur-account-export-${new Date().toISOString().slice(0,10)}.json"`});
+    const archive=new ZipArchive({store:true}),output=new PassThrough();
+    archive.on('error',error=>output.destroy(error));
+    archive.on('warning',error=>output.destroy(error));
+    archive.pipe(output);
+    archive.append(JSON.stringify(payload,null,2),{name:'rebur-account.json'});
+    const exportedMedia=[];
+    for(const asset of mediaFiles){
+      const key=asset.quarantine_key||asset.approved_key;
+      if(!key)continue;
+      const object=key===asset.approved_key&&!asset.quarantine_key
+        ?await (dependencies.readApprovedObject||readApprovedObject)(key)
+        :await (dependencies.readQuarantinedObject||readQuarantinedObject)(key);
+      if(!object?.Body)throw Object.assign(new Error(`Uploaded media ${asset.id} could not be read for export.`),{status:503,code:'export_media_unavailable'});
+      const name=`media/${asset.id}.${mediaExtension(asset.content_type)}`;
+      archive.append(object.Body,{name});
+      exportedMedia.push({id:asset.id,file:name,displayName:asset.display_name||null,contentType:asset.content_type,state:asset.state,createdAt:asset.created_at});
+    }
+    archive.append(JSON.stringify(exportedMedia,null,2),{name:'media-manifest.json'});
+    void archive.finalize().catch(error=>output.destroy(error));
+    return new Response(Readable.toWeb(output),{status:200,headers:{
+      'content-type':'application/zip',
+      'content-disposition':`attachment; filename="rebur-account-export-${new Date().toISOString().slice(0,10)}.zip"`,
+      'cache-control':'no-store',
+      'x-content-type-options':'nosniff',
+    }});
   }
   if(path==='/api/account/activity'&&request.method==='DELETE'){
     await rateLimit(request,`${user.id}:activity-reset`,10);
