@@ -27,7 +27,7 @@ import {useEngagement,type EntryContext} from './useEngagement';
 import {SearchPreview} from './SearchPreview';
 import {PreviewText} from './PreviewText';
 import {MediaSet,PostMedia,removeMedia,purgeLegacyMedia,isSupportedMediaFile} from './media';
-import { useLocation, useNavigate, useNavigationType, useLoaderData, type LoaderFunctionArgs } from 'react-router';
+import { redirect, useLocation, useNavigate, useNavigationType, useLoaderData, type LoaderFunctionArgs } from 'react-router';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Bell, BarChart3, TrendingUp, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, EyeOff, ImagePlus, Flag, Heart, LockKeyhole, ThumbsUp, ThumbsDown, Share2, LogOut, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from './model';
@@ -37,7 +37,7 @@ import {AdminDashboard} from './admin/AdminDashboard';
 import {clearComposerDraft,loadComposerDraft,saveComposerDraft} from './draft-storage';
 import {CommunityGuidelines,PrivacyPolicy,TermsOfService} from './LegalDocuments';
 import legalVersion from './legal-version.json';
-import { routeHref as resolveRoute, readRoute as parseRoute, defaultTab, guestSearchHref, homepagePreference, type Route } from './navigation';
+import { routeHref as resolveRoute, readRoute as parseRoute, notFoundHref, defaultTab, guestSearchHref, homepagePreference, type Route } from './navigation';
 import {loadRouteData} from './route-data.server';
 import './account.css';
 type Modal = {kind:'account'|'editProfile'|'about'|'terms'|'privacy'|'guidelines'|'delete'|'edit'|'repost'|'boost'|'disableTwoStep'; id?:string; type?:'post'|'reply'} | {kind:'report';id:string;type:'post'|'reply'|'profile'} | null;
@@ -314,8 +314,12 @@ function useDraft(key:string,initialValue='') {
 }
 
 export function loader({request}:LoaderFunctionArgs) {
-  if(!LOCAL_TESTING_ENABLED&&isLocalPath(new URL(request.url).pathname))throw new Response('Not found',{status:404});
-  if(isLocalPath(new URL(request.url).pathname))return Response.json({});
+  const url=new URL(request.url);
+  if(!LOCAL_TESTING_ENABLED&&isLocalPath(url.pathname))throw new Response('Not found',{status:404});
+  const parsed=parseRoute(emptyData(),{pathname:url.pathname,search:url.search,hash:''});
+  const pathname=isLocalPath(url.pathname)?url.pathname.slice(LOCAL_PREFIX.length)||'/':url.pathname;
+  if(parsed.page==='not-found'&&(pathname.replace(/\/+$/,'')||'/')!=='/404')return redirect(notFoundHref({pathname:url.pathname,search:url.search}));
+  if(isLocalPath(url.pathname)||parsed.page==='not-found')return Response.json({});
   return loadRouteData(request).then(payload=>Response.json(payload,{headers:{'cache-control':'private, no-store'}}));
 }
 
@@ -422,6 +426,11 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const [accountStateReady,setAccountStateReady]=useState(()=>local||!!routeData.accountState);
   const [sessionResolved,setSessionResolved]=useState(()=>local||routeData.session!==undefined);
   const route=parseRoute(data,routerLocation);
+  const localRoutePath=isLocalPath(routerLocation.pathname)?routerLocation.pathname.slice(LOCAL_PREFIX.length)||'/':routerLocation.pathname;
+  const isCanonicalNotFound=(localRoutePath.replace(/\/+$/,'')||'/')==='/404';
+  useEffect(()=>{
+    if(route.page==='not-found'&&!isCanonicalNotFound)navigate(notFoundHref({pathname:routerLocation.pathname,search:routerLocation.search,hash:routerLocation.hash}),{replace:true});
+  },[route.page,isCanonicalNotFound,navigate,routerLocation.pathname,routerLocation.search,routerLocation.hash]);
   const renamingProfile=useRef<{id:string;pathname:string}|null>(null);
   useEffect(()=>{
     if(renamingProfile.current?.pathname!==routerLocation.pathname)renamingProfile.current=null;
@@ -606,10 +615,10 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const rawPost=route.page==='post'?data.posts.find(item=>item.id===route.value):undefined;
   const post=visibleContentData.posts.find(p=>p.id===route.value);
   const repliesPost=repliesPostId?visibleContentData.posts.find(p=>p.id===repliesPostId):route.page==='post'?post:undefined;
-  const privateAppRoute=['search','for-you','following','saved','notifications','analytics','settings'].includes(route.page);
+  const privateAppRoute=['search','for-you','following','notifications','analytics','settings'].includes(route.page);
   const publicContentRoute=['profile','post'].includes(route.page);
   const contentDirective=indexingDirective(data,route.page==='profile'?profile?.id:rawPost?.author,rawPost);
-  const robots=local||privateAppRoute?'noindex, nofollow, noimageindex, noai, noimageai':publicContentRoute?(contentDirective?`${contentDirective}, noai, noimageai`:'noai, noimageai'):'noai, noimageai';
+  const robots=local||privateAppRoute||route.page==='not-found'?'noindex, nofollow, noimageindex, noai, noimageai':publicContentRoute?(contentDirective?`${contentDirective}, noai, noimageai`:'noai, noimageai'):'noai, noimageai';
   const [guestViewer]=useState(guestViewerId);
   const viewer=data.current?`person:${data.current}`:guestViewer;
   const viewedPost=useRef<string|null>(null);
@@ -1466,7 +1475,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   </form>;
   if(route.page==='admin')return <AdminRedirect/>;
   const browsePage=['home','for-you','following','search'].includes(route.page);
-  const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='notifications'?'Notifications':route.page==='saved'?'Saved':route.page==='analytics'?'Post analytics':'Page not found';
+  const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='notifications'?'Notifications':route.page==='analytics'?'Post analytics':'Page not found';
   const profilePageActions=route.page==='profile'&&profile&&profile.id!==me?.id
     ?<details className="more-menu profile-options" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}} onKeyDown={event=>{if(event.key==='Escape'&&event.currentTarget.open){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}}>
       <summary className="icon-button profile-options-trigger" aria-label="Profile options"><MoreHorizontal size={18}/></summary>
@@ -1496,7 +1505,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     <main id="main-content" className={route.page==='settings'?'settings-main':''}>
       {surpriseQuiet&&route.page!=='home'&&<div className="surprise-note" role="status"><Compass size={17} aria-hidden="true"/>Nothing to explore yet.</div>}
       {route.page==='home'&&<section className="home-content"><div className="home-search"><SearchGreeting name={me?.name}/>{searchBox(true)}<div className="search-actions"><button className="button primary" onClick={()=>search()} disabled={!query.trim()}>Search<ArrowRight size={17}/></button><button className="button secondary" onClick={surprise}><Shuffle size={17}/>Surprise me</button></div>{surpriseQuiet&&<p className="surprise-note" role="status"><Compass size={17} aria-hidden="true"/>Nothing to explore yet.</p>}</div></section>}
-      {(route.page==='for-you'||route.page==='following')&&<div className="content-shell results-layout feed-layout"><section className="results-main"><div className="feed-view-controls" role="group" aria-label="Feed view"><button aria-pressed={route.page==='for-you'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:false}));go('for-you');}}>Recommended</button><button aria-pressed={route.page==='following'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:true}));go('following');}}>Following</button></div>{rankedPosts.length?(route.page==='following'?followingPosts.map(feedCard):renderRanked(rankedPosts,'feed')):!discovery.loading&&!discovery.error&&empty(route.page==='following'?'Your Following feed starts with a follow':'No posts yet',route.page==='following'?'Follow people from their profiles to see their latest posts here.':'New posts will show up here.')}{discoveryControls}</section></div>}
+      {(route.page==='for-you'||route.page==='following')&&<div className="content-shell results-layout feed-layout"><section className="results-main"><h1 className="sr-only">{route.page==='following'?'Following':'For You'}</h1><div className="feed-view-controls" role="group" aria-label="Feed view"><button aria-pressed={route.page==='for-you'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:false}));go('for-you');}}>Recommended</button><button aria-pressed={route.page==='following'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:true}));go('following');}}>Following</button></div>{rankedPosts.length?(route.page==='following'?followingPosts.map(feedCard):renderRanked(rankedPosts,'feed')):!discovery.loading&&!discovery.error&&empty(route.page==='following'?'Your Following feed starts with a follow':'No posts yet',route.page==='following'?'Follow people from their profiles to see their latest posts here.':'New posts will show up here.')}{discoveryControls}</section></div>}
 
       {route.page==='search'&&<div className="content-shell results-layout search-layout"><section className="results-main"><div className="results-heading search-results-heading"><h1 className="sr-only">Search results</h1><p className="search-result-count">{discovery.loading&&!resultCount?'Searching…':`${resultCount.toLocaleString()} ${resultCount===1?'result':'results'}${discovery.hasMore?' loaded':''}`}</p><button className="button secondary small-button" onClick={startPost}><Plus size={15}/>Create a post</button></div>{route.value.startsWith('@')?<div className="profile-results">{data.people.filter(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id)).map(p=><button className="person-result" key={p.id} onClick={()=>go('profile',p.username)}><Avatar person={p}/><span className="person-summary"><PersonName person={p}/>{p.bio&&<small>{p.bio}</small>}</span><ChevronRight size={18}/></button>)}{!data.people.some(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id))&&empty('No profiles found','Try searching for another username.')}</div>:results.length?renderRanked(results,'search'):!discovery.loading&&!discovery.error&&empty('Nothing here just yet','Why not be the first to share something?',<Search size={26}/>,!me&&!waitlistSession&&!local?<button type="button" className="button primary small-button" onClick={()=>setModal({kind:'account',id:'signup'})}>Join the waitlist<ArrowRight size={15} aria-hidden="true"/></button>:undefined) }{!route.value.startsWith('@')&&discoveryControls}</section></div>}
       {route.page==='notifications'&&<div className="notifications-page narrow-content"><div className="notifications-page-heading"><div><h1>Notifications</h1><p>Updates about replies, follows, and activity on your account.</p></div>{unread>0&&<button className="button secondary small-button" onClick={()=>void markNotificationsRead()}>Mark all read</button>}</div><section className="notifications-list" aria-label="Notifications">{notificationList}</section></div>}
@@ -1507,6 +1516,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
           {post.author!==me?.id&&followButton(post.author)}
         </div>
       </div><h1 className="sr-only">Post</h1>{postGroups(post).map((group,index)=>group.type==='text'?<div className="post-body" key={index}>{group.text}</div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {renderQuote(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section></div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
+      {route.page==='profile'&&<h1 className="sr-only">{profile?`${profile.name} profile`:'Profile'}</h1>}
       {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-top"><Avatar person={profile} size="large"/><div className="profile-identity">
         <div className="profile-name-line"><h2>{profile.name}</h2><span className="profile-username">@{profile.username}</span></div>
         <div className="profile-counts">
@@ -1522,9 +1532,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
         discovery={discovery} submittedPostIds={submittedPostIds} readRevision={actions.getRevision}
         onContent={payload=>setData(current=>mergePublicContent(current,payload))}
         postCard={postCard} replyCard={(post,reply)=>renderPostCard(post,{reply})} libraryReplyCard={libraryReplyCard} empty={empty}/></>}</div>:<div className="narrow-content">{empty('Profile not found','Try searching for another username.')}</div>)}
-      {route.page==='saved'&&<div className="profile-shell"><h1 className="sr-only">Saved</h1><p className="page-subtitle">Posts and replies you saved.</p>{me?savedContributions(visibleContentData,me.id).length?savedContributions(visibleContentData,me.id).map(item=>item.kind==='post'?postCard(item.post):libraryReplyCard(item.post,item.reply,'saved')):!discovery.loading&&!discovery.error&&empty('Nothing saved yet','Save a post or reply to find it here.',<Bookmark size={26}/>):<>{empty('Save for later','Create an account to save posts and replies across devices.')}<button className="button primary centered" onClick={()=>setModal({kind:'account'})}>Create account</button></>}{me&&discoveryControls}</div>}
       {route.page==='settings'&&<SettingsPage data={data} accountAccessEnabled={!local} accountEmail={routeData.session?.user?.email} accountDeletion={routeData.deletion} actionStore={actions} onActionError={failed} section={route.value} onSupportTicket={ticket=>setData(current=>({...current,supportTickets:[ticket,...(current.supportTickets||[]).filter(item=>item.id!==ticket.id)]}))} storageError={storageError} onSection={openSettingsSection} onUpdate={updatePreferences} onHomepage={setHomepage} onEdit={()=>setModal({kind:'editProfile'})} onJoin={()=>setModal({kind:'account'})} onSignOut={()=>void signOut()} onUnblock={id=>setProfileBlock(id,false)} onResolveFollow={resolveRequest} onExport={exportAccount} onMarkRead={()=>void markNotificationsRead()} onResetFeedActivity={resetFeed} onPrivacyChange={(privacy,purpose,enabled)=>{setData(current=>current.current===data.current?({...current,privacy,personalizationRestricted:privacy.personalizationRestricted,analyticsRestricted:privacy.analyticsRestricted,activityRestricted:privacy.activityRestricted,autoplayRestricted:privacy.autoplayRestricted,engagement:purpose==='personalization'||privacy.activityRestricted?[]:current.engagement,settings:{...current.settings,[current.current!]:{...current.settings?.[current.current!],...(purpose==='personalization'?{personalizeInterests:enabled}:{})}}}):current);}} onAgeRestrictionsChange={(activityRestricted,autoplayRestricted,privacy)=>setData(current=>current.current===data.current?{...current,privacy,personalizationRestricted:privacy?.personalizationRestricted,analyticsRestricted:privacy?.analyticsRestricted,activityRestricted,autoplayRestricted,engagement:privacy?.personalizationRestricted||activityRestricted?[]:current.engagement}:current)} onInfo={kind=>setModal({kind})} twoStepEnabled={twoStepEnabled} onSetTwoStep={requestTwoStepChange} onSetPush={(enabled,send)=>{if(me)void actions.run({key:'push:'+me.id,apply:current=>updateSettings(current,{notifyPush:enabled}),send,failure:error=>failed(error)});}}/>}
-      {!['home','search','for-you','following','post','profile','notifications','saved','settings','analytics'].includes(route.page)&&<div className="narrow-content">{empty('Page not found','This page doesn’t exist.')}</div>}
+      {!['home','search','for-you','following','post','profile','notifications','settings','analytics'].includes(route.page)&&<div className="narrow-content"><h1 className="sr-only">Page not found</h1>{empty('Page not found','This page doesn’t exist.')}{route.page==='not-found'&&route.value&&<p>You were sent here from <code>{route.value}</code>.</p>}</div>}
       {route.page==='analytics'&&<div className="narrow-content"><h1 className="sr-only">Post analytics</h1><AnalyticsPage data={data} id={route.value} local={local} onBack={back} onBoost={startBoost} onToggle={id=>setData(d=>toggleBoost(d,id))}/></div>}
     </main>
     {repliesOpen&&repliesPost&&repliesSheet(repliesPost)}

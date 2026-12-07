@@ -3,6 +3,7 @@ import { migratePostId, type Data } from './model';
 import {getSettings} from './settings';
 
 export type Route = { page: string; value: string; username?: string; replyId?:string };
+const routePages=new Set(['home','for-you','following','search','profile','post','notifications','settings','analytics']);
 
 export function homepagePreference(data: Data, account = data.current) {
   return account ? data.preferences?.[account] || 'for-you' : 'home';
@@ -25,11 +26,13 @@ export function readRoute(data: Data, location: { pathname: string; search: stri
   try {
     if (location.hash) {
       const [page = 'home', ...rest] = location.hash.slice(1).split('/');
-      return { page: page === 'p' ? 'post' : page === 'post' ? 'not-found' : page || 'home', value: decodeURIComponent(rest.join('/')) };
+      const target=page==='p'?'post':page||'home';
+      return { page: page==='post'||!routePages.has(target)?'not-found':target, value: decodeURIComponent(rest.join('/')) };
     }
     const pathname = isLocalPath(location.pathname) ? location.pathname.slice(LOCAL_PREFIX.length) || '/' : location.pathname;
     const path = pathname.replace(/\/+$/, '') || '/';
     if (path === '/') return { page: defaultTab(data), value: '' };
+    if (path === '/404') return { page: 'not-found', value: new URLSearchParams(location.search).get('from') || '' };
     if (path === '/search') {
       const value = new URLSearchParams(location.search).get('q') || '';
       return { page: value.trim() ? 'search' : 'home', value };
@@ -41,15 +44,23 @@ export function readRoute(data: Data, location: { pathname: string; search: stri
       if (!parts.length) return { page: 'profile', value: username };
       return parts[0] === 'p' && parts[1] ? { page: 'post', value: parts[1], username, ...(replyId?{replyId}:{}) } : { page: 'not-found', value: '' };
     }
-    return { page: page === 'p' ? 'post' : page === 'post' || page === 'admin' ? 'not-found' : page, value: parts.join('/'),...(page==='p'&&replyId?{replyId}:{}) };
+    const target=page==='p'?'post':page;
+    return { page: page==='post'||!routePages.has(target)?'not-found':target, value: parts.join('/'),...(page==='p'&&replyId?{replyId}:{}) };
   } catch {
-    return { page: defaultTab(data), value: '' };
+    return { page: 'not-found', value: '' };
   }
 }
 
 export function routeHref(data: Data, target: Route, basePath = ''): string {
+  if(target.page==='saved')return notFoundHref({pathname:basePath?`${basePath}/saved`:'/saved'});
   const href = publicRouteHref(data, target);
   return basePath + (href === '/' ? '' : href) || '/';
+}
+
+export function notFoundHref(location:{pathname:string;search?:string;hash?:string}){
+  const prefix=isLocalPath(location.pathname)?LOCAL_PREFIX:'';
+  const from=`${location.pathname}${location.search||''}${location.hash||''}`;
+  return `${prefix}/404?from=${encodeURIComponent(from)}`;
 }
 
 function publicRouteHref(data: Data, target: Route): string {

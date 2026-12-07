@@ -38,38 +38,55 @@ export function ContactSupport({accountId,localTickets,onLocalTicket,actionStore
   const ticketId=(id:string)=>aliases.current.get(id)||id;
   const ticketKey=(id:string)=>[...aliases.current].find(([,value])=>value===id)?.[0]||id;
   const failure=(reason:Error,retry:()=>void)=>onActionError(reason,retry);
-  const [subject,setSubject]=useState(''),[category,setCategory]=useState('help'),[message,setMessage]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy]=useState(false),[loading,setLoading]=useState(!local);
+  const [subject,setSubject]=useState(''),[category,setCategory]=useState('help'),[message,setMessage]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(!local);
+  const busyRef=useRef(false);
+  const whileBusy=async<T,>(operation:()=>Promise<T>):Promise<T|null>=>{
+    if(busyRef.current)return null;
+    busyRef.current=true;setBusy(true);
+    try{return await operation();}
+    finally{busyRef.current=false;setBusy(false);}
+  };
   const rows=local?localTickets.filter(ticket=>ticket.localOwner===owner):remote;
   const chosen=rows.find(ticket=>ticket.id===selected);
   const load=useCallback(async(signal?:AbortSignal)=>{if(local)return;setLoading(true);const revision=supportActions.getRevision();try{const result=await request('/api/support',{signal});if(!signal?.aborted&&supportActions.getRevision()===revision){setRemote(result.tickets||[]);setError('');}}catch(reason){if(!signal?.aborted)setError(reason instanceof Error?reason.message:'Could not load support requests.');}finally{if(!signal?.aborted)setLoading(false);}},[local,accountId]);
   useEffect(()=>{const controller=new AbortController();void load(controller.signal);return()=>controller.abort();},[load]);
   const send=async(event:FormEvent)=>{
-    event.preventDefault();if(busy)return;setError('');setNotice('');
+    event.preventDefault();if(busyRef.current)return;setError('');setNotice('');
     const now=new Date().toISOString(),ticket:SupportTicket={id:crypto.randomUUID(),localOwner:owner,subject:subject.trim(),category,...(category==='intimate_image'?{removalNotice,responseDueAt:new Date(Date.now()+48*60*60*1000).toISOString()}:{}),status:'open',createdAt:now,updatedAt:now,messages:[{id:crypto.randomUUID(),sender:'user',body:message.trim(),createdAt:now}]};
     const payload={id:ticket.id,messageId:ticket.messages[0].id,subject:ticket.subject,category,message:message.trim(),...(category==='intimate_image'?{removalNotice}:{})};
-    if(local){onLocalTicket(ticket);setNotice('Test request saved in this browser. It was not sent to Rebur.');}
-    else{
-      const attempt=()=>{
-
-        void supportActions.run({key:accountId?'support:'+ticket.id:'support:guest',apply:current=>[ticket,...current.filter(item=>item.id!==ticket.id)],send:async signal=>{const result=await request('/api/support',{method:'POST',body:JSON.stringify(payload),signal});if(!result.tickets?.some((item:SupportTicket)=>item.id===result.ticketId))throw new Error('Could not confirm your request.');return result;},
-          commit:(current,result)=>{aliases.current.set(ticket.id,result.ticketId);const saved=(result.tickets as SupportTicket[]).find(item=>item.id===result.ticketId);return [saved!,...current.filter(item=>item.id!==ticket.id&&item.id!==result.ticketId)];},
-          success:result=>setSelected(current=>current===ticket.id?result.ticketId:current),failure:error=>failure(error,attempt)});
-      };attempt();
+    const attempt=()=>supportActions.run({key:accountId?'support:'+ticket.id:'support:guest',apply:current=>[ticket,...current.filter(item=>item.id!==ticket.id)],send:async signal=>{const result=await request('/api/support',{method:'POST',body:JSON.stringify(payload),signal});if(!result.tickets?.some((item:SupportTicket)=>item.id===result.ticketId))throw new Error('Could not confirm your request.');return result;},
+      commit:(current,result)=>{aliases.current.set(ticket.id,result.ticketId);const saved=(result.tickets as SupportTicket[]).find(item=>item.id===result.ticketId);return [saved!,...current.filter(item=>item.id!==ticket.id&&item.id!==result.ticketId)];},
+      success:result=>setSelected(current=>current===ticket.id?result.ticketId:current),failure:error=>failure(error,()=>{setComposing(false);void whileBusy(attempt).then(result=>{if(!result?.ok)setComposing(true);});})});
+    try{
+      const result=await whileBusy(async()=>{
+        setSelected(ticket.id);setComposing(false);
+        if(local){onLocalTicket(ticket);setNotice('Test request saved in this browser. It was not sent to Rebur.');return {ok:true as const};}
+        return attempt();
+      });
+      if(!result)return;
+      if(!result.ok){setComposing(true);setError(result.error.message);return;}
+      setSubject('');setMessage('');setRemovalNotice({...emptyNotice});
+    }catch(reason){
+      setComposing(true);setError(reason instanceof Error?reason.message:'Could not send your support request.');
     }
-    setSelected(ticket.id);setComposing(false);setSubject('');setMessage('');setRemovalNotice({...emptyNotice});
   };
   const reply=async(body:string)=>{
-    if(!chosen)return;setError('');
+    if(!chosen)return;if(busyRef.current)throw new Error('A support message is already being sent.');setError('');
     const now=new Date().toISOString(),id=crypto.randomUUID(),target=chosen.id;
     const add=(ticket:SupportTicket):SupportTicket=>({...ticket,status:'open',updatedAt:now,messages:[...ticket.messages,{id,sender:'user',body,createdAt:now}]});
-    if(local){onLocalTicket(add(chosen));return;}
-    const attempt=()=>{
-
-      void supportActions.run({key:'support:'+ticketKey(target),after:accountId?[]:['support:guest'],apply:current=>current.map(ticket=>ticket.id===ticketId(target)?add(ticket):ticket),
-        send:signal=>request('/api/support/'+ticketId(target),{method:'POST',body:JSON.stringify({message:body,messageId:id}),signal}),
-        commit:(current,result)=>{const updated=(result.tickets as SupportTicket[]).find(ticket=>ticket.id===ticketId(target));return current.map(ticket=>ticket.id===ticketId(target)&&updated?updated:ticket);},
-        failure:error=>failure(error,attempt)});
-    };attempt();
+    if(local){await whileBusy(async()=>{onLocalTicket(add(chosen));});return;}
+    const attempt=()=>supportActions.run({key:'support:'+ticketKey(target),after:accountId?[]:['support:guest'],apply:current=>current.map(ticket=>ticket.id===ticketId(target)?add(ticket):ticket),
+      send:signal=>request('/api/support/'+ticketId(target),{method:'POST',body:JSON.stringify({message:body,messageId:id}),signal}),
+      commit:(current,result)=>{const updated=(result.tickets as SupportTicket[]).find(ticket=>ticket.id===ticketId(target));return current.map(ticket=>ticket.id===ticketId(target)&&updated?updated:ticket);},
+      failure:error=>failure(error,()=>{void whileBusy(attempt);})});
+    try{
+      const result=await whileBusy(attempt);
+      if(!result)throw new Error('A support message is already being sent.');
+      if(!result.ok)throw result.error;
+    }catch(reason){
+      const failureReason=reason instanceof Error?reason:new Error('Could not send your support message.');
+      setError(failureReason.message);throw failureReason;
+    }
   };
   return <div className="support-contact">
     <p className="settings-section-intro">Contact Rebur about your account, privacy, safety, or a question about our Terms. Send a request and read replies here in the app.</p>

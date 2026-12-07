@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { matchRoutes, type RouteObject } from 'react-router';
 import routes from './routes';
-import { readRoute, routeHref } from './navigation';
+import { notFoundHref, readRoute, routeHref } from './navigation';
 import { seed } from './model';
 
 test('framework routes render the app at the root and every existing deep link', () => {
@@ -10,7 +10,7 @@ test('framework routes render the app at the root and every existing deep link',
     id: 'root', path: '',
     children: routes.map(({ id, path, index }) => index ? { id, index: true } : { id, path }),
   }];
-  for (const path of ['/', '/search', '/for-you', '/following', '/saved', '/@maya', '/@maya/p/example', '/p/example', '/profile/maya', '/unknown', '/local', '/local/search', '/local/@maya/p/example', '/local/settings/security']) {
+  for (const path of ['/', '/search', '/for-you', '/following', '/@maya', '/@maya/p/example', '/p/example', '/profile/maya', '/unknown', '/local', '/local/search', '/local/@maya/p/example', '/local/settings/security']) {
     const matches = matchRoutes(frameworkRoutes, path);
     assert.equal(routes.find(route => route.id === matches?.at(-1)?.route.id)?.file, 'App.tsx', path);
     assert.equal(matches?.at(-1)?.route.id, path === '/' ? 'home' : 'app', path);
@@ -33,4 +33,19 @@ test('admin URLs are not part of the public product routes',()=>{
   const at=(pathname:string)=>readRoute(seed,{pathname,search:'',hash:''});
   assert.deepEqual(at('/admin'),{page:'not-found',value:''});
   assert.deepEqual(at('/admin/queue'),{page:'not-found',value:'queue'});
+});
+
+test('the retired standalone saved route resolves to not found',()=>{
+  const at=(pathname:string,hash='')=>readRoute(seed,{pathname,search:'',hash});
+  assert.deepEqual(at('/saved'),{page:'not-found',value:''});
+  assert.deepEqual(at('/','#saved'),{page:'not-found',value:''});
+  assert.equal(routeHref(seed,{page:'saved',value:''}),'/404?from=%2Fsaved');
+});
+
+test('not-found routes use the canonical URL and retain the attempted address',()=>{
+  assert.deepEqual(readRoute(seed,{pathname:'/missing',search:'',hash:''}),{page:'not-found',value:''});
+  assert.deepEqual(readRoute(seed,{pathname:'/bad%ZZ',search:'',hash:''}),{page:'not-found',value:''});
+  assert.equal(notFoundHref({pathname:'/missing/page',search:'?q=repair'}),'/404?from=%2Fmissing%2Fpage%3Fq%3Drepair');
+  assert.equal(notFoundHref({pathname:'/local/missing',search:'?q=repair'}),'/local/404?from=%2Flocal%2Fmissing%3Fq%3Drepair');
+  assert.deepEqual(readRoute(seed,{pathname:'/404',search:'?from=%2Fmissing%2Fpage%3Fq%3Drepair',hash:''}),{page:'not-found',value:'/missing/page?q=repair'});
 });

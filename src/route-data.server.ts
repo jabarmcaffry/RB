@@ -72,13 +72,13 @@ export async function loadRouteData(request:Request):Promise<RoutePayload>{
   }
   if(route.page==='search'&&route.value.startsWith('@')){
     tasks.push(invoke(request,`/api/profiles?q=${encodeURIComponent(route.value.slice(1))}`,handlePublicSocial).then(value=>{payload.profiles=value;}) as Promise<void>);
-  }else if(['home','for-you','following','search','post','saved','liked'].includes(route.page)||route.page==='profile'&&payload.profile?.profile?.id){
+  }else if(['home','for-you','following','search','post','liked'].includes(route.page)||route.page==='profile'&&payload.profile?.profile?.id){
     const params=new URLSearchParams({limit:route.page==='search'?'30':'100'});
     if(route.page==='following')params.set('feed','following');
     if(route.page==='search')params.set('q',route.value);
     if(route.page==='profile'&&payload.profile?.profile?.id)params.set('author',payload.profile.profile.id);
     if(route.page==='post')params.set('post',route.value);
-    if(route.page==='saved'||route.page==='liked')params.set(route.page,'1');
+    if(route.page==='liked')params.set(route.page,'1');
     payload.contentKey=JSON.stringify([route.page,route.page==='search'?route.value:'',user?.id||null,route.page==='profile'?payload.profile?.profile?.id:undefined,undefined]);
     tasks.push(invoke(request,`/api/posts?${params}`,async apiRequest=>listPublicPosts(apiRequest),true).then(value=>{payload.content=value||{posts:[],nextCursor:null};}) as Promise<void>);
   }

@@ -6,7 +6,7 @@ import {readRoute,routeHref} from './navigation';
 
 test('local deep links stay under /local, including profiles, search, and canonical post URLs',()=>{
   const data=freshLocalData();
-  for(const target of [{page:'for-you',value:''},{page:'following',value:''},{page:'home',value:''},{page:'search',value:'test words'},{page:'profile',value:'maya'},{page:'post',value:data.posts[0].id},{page:'settings',value:'privacy'},{page:'saved',value:''}]){
+  for(const target of [{page:'for-you',value:''},{page:'following',value:''},{page:'home',value:''},{page:'search',value:'test words'},{page:'profile',value:'maya'},{page:'post',value:data.posts[0].id},{page:'settings',value:'privacy'}]){
     const href=routeHref(data,target,'/local');
     assert.ok(isLocalPath(href.split('?')[0]),href);
     const url=new URL(href,'https://www.rebur.co');
@@ -17,6 +17,8 @@ test('local deep links stay under /local, including profiles, search, and canoni
   assert.equal(isLocalPath('/locality'),false);
   assert.equal(isLocalPath('/local'),true);
   assert.equal(isLocalPath('/local/'),true);
+  assert.deepEqual(readRoute(data,{pathname:'/local/saved',search:'',hash:''}),{page:'not-found',value:''});
+  assert.equal(routeHref(data,{page:'saved',value:''},'/local'),'/local/404?from=%2Flocal%2Fsaved');
   assert.equal(routeHref(data,{page:'for-you',value:''}),'/');
 });
 
