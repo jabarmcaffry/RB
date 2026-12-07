@@ -1,10 +1,10 @@
 import {handlePublicBeta} from './server/beta-invitations.mjs';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import handler from 'serve-handler';
 import { createRequestListener } from '@react-router/node';
@@ -51,19 +51,14 @@ if(process.env.ACCOUNT_DELETION_WORKER_MODE!=='external'){
 }
 
 const publicDirectory = fileURLToPath(new URL('./build/client/', import.meta.url));
-if (!existsSync(`${publicDirectory}/index.html`)) throw new Error('Production build missing. Run npm run build before starting.');
-const appHtml = readFileSync(`${publicDirectory}/index.html`, 'utf8');
-const inlineScriptHashes = [...appHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
-  .filter(([, attributes]) => !/\bsrc\s*=/.test(attributes))
-  .map(([, , source]) => `'sha256-${createHash('sha256').update(source).digest('base64')}'`);
-const scriptPolicy = ["'self'", ...inlineScriptHashes].join(' ');
+const serverBundle = fileURLToPath(new URL('./build/server/index.js', import.meta.url));
+if (!existsSync(publicDirectory) || !existsSync(serverBundle)) throw new Error('Production build missing. Run npm run build before starting.');
 const renderApp=createRequestListener({build:()=>import('./build/server/index.js'),mode:process.env.NODE_ENV});
 const port = Number(process.env.PORT || 3000);
 const localTesting = localTestingEnabled(process.env,process.env.NODE_ENV==='development');
 const adminOrigin = process.env.ADMIN_ORIGIN ? new URL(process.env.ADMIN_ORIGIN).host.toLowerCase() : '';
 const r2ConnectOrigin = (()=>{try{const endpoint=new URL(process.env.R2_ENDPOINT_URL||'');return endpoint.protocol==='https:'?endpoint.origin:'';}catch{return '';}})();
-// React Router's static SPA shell uses inline bootstrap scripts. Allow only those exact build-time scripts by hash.
-const securityHeaders = { 'x-content-type-options':'nosniff', 'referrer-policy':'strict-origin-when-cross-origin', 'x-frame-options':'DENY', 'permissions-policy':'camera=(), microphone=(), geolocation=()', 'content-security-policy':`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src ${scriptPolicy}; connect-src 'self' ${r2ConnectOrigin}; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:` };
+const securityHeaders = { 'x-content-type-options':'nosniff', 'referrer-policy':'strict-origin-when-cross-origin', 'x-frame-options':'DENY', 'permissions-policy':'camera=(), microphone=(), geolocation=()', 'content-security-policy':`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ${r2ConnectOrigin}; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:` };
 const sendError = (response, error, request) => {
   const status = Number(error?.status) || 500;
   if (status >= 500&&error?.code!=='region_check_unavailable') {
@@ -137,7 +132,7 @@ async function handleRequest(request, response) {
   }
   if(isPublic){const directive=await postIndexingDirective(requestUrl.pathname)||await profileIndexingDirective(requestUrl.pathname);response.setHeader('x-robots-tag',directive||crawlerDirective(requestUrl.pathname));}
   if(/\.(?:html|css|js|mjs|json|svg|png|jpe?g|webp|ico|txt|woff2?|map)$/i.test(requestUrl.pathname)){
-    handler(request,response,{ public:publicDirectory, cleanUrls:false, directoryListing:false, rewrites:[{source:'**',destination:'/index.html'}] }).catch(error=>{
+    handler(request,response,{ public:publicDirectory, cleanUrls:false, directoryListing:false }).catch(error=>{
       console.error('Static request failed:',error?.message || error);
       if(!response.headersSent)response.writeHead(500);
       response.end('Internal server error');
