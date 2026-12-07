@@ -31,7 +31,7 @@ test('a late failure restores the most recent confirmed state, not the state bef
   await a;assert.equal(store.getSnapshot().liked,false);second.reject(Error('Failed'));await b;assert.equal(store.getSnapshot().liked,true);
 });
 
-test('switching accounts aborts pending work and discards late responses and errors',async()=>{
+test('changing active accounts aborts pending work and discards late responses and errors',async()=>{
   const store=createOptimisticStore({account:'a',value:0},state=>state.account),response=deferred<number>();let signal:AbortSignal|undefined,errors=0;
   const task=store.run({key:'edit',apply:s=>({...s,value:1}),send:s=>{signal=s;return response.promise;},commit:(s,value)=>({...s,value}),failure:()=>errors++});
   await tick();store.update({account:'b',value:8});assert.equal(signal?.aborted,true);response.resolve(99);await task;

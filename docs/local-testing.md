@@ -5,7 +5,7 @@ Run `npm run dev`, then open http://127.0.0.1:5173/local and enter **0626**. Pro
 For a separate development or preview deployment, set `REBUR_DEPLOY_ENV=preview` (or `development`) at both build time and runtime. Docker builds accept `--build-arg REBUR_DEPLOY_ENV=preview`; the image retains that setting. Standard Docker builds default to `production`. Unknown deployment names disable local testing. `npm run dev` enables it automatically unless `REBUR_DEPLOY_ENV=production` explicitly disables it. Changing a deployed build's runtime setting alone cannot enable its disabled client.
 
 - The passcode is checked before mounting the public app or loading its data. Reloading the page or pressing **Lock** requires it again; internal navigation stays unlocked.
-- A separate set of sample posts and profiles is provided, with Local Tester selected. Use **Switch account** to try another sample profile or create a test profile without an email/password.
+- A separate set of sample posts and profiles is provided, with Local Tester selected. Sign out and choose **Join** to select another sample profile or create a test profile without an email/password.
 - Posts, replies, likes, follows, settings, reports, and activity are saved in this browser under `rebur.sandbox.v1`. Main-app startup does not erase this storage.
 - Images and videos are saved as browser-local files in IndexedDB (`rebur-sandbox-media`) and displayed using temporary object URLs. They are never sent to Neon, R2, moderation providers, or the upload worker.
 - Composer drafts have a separate `local:` account prefix. Main-app drafts use the signed-in account ID and remain separate. Drafts saved during the earlier media pause are restored if no current draft exists.
@@ -29,4 +29,4 @@ Posts and repost comments allow 2,000 characters in both modes, with a shared cl
 
 - `npm test` covers deployment opt-in rules, production 404s before the SPA fallback, local URL generation/parsing, local state separation, blocked service requests, and enabled public media uploads.
 - `npm run build` checks TypeScript and builds the production app.
-- Browser checks cover the wrong/correct passcodes, local publication with an image, refresh persistence, account switching, and settings.
+- Browser checks cover the wrong/correct passcodes, local publication with an image, refresh persistence, choosing local profiles, and settings.

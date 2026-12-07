@@ -4,7 +4,7 @@ Open Settings from the account menu. Use `/settings/<section>` to link directly 
 
 | Section | Available controls |
 | --- | --- |
-| Account | Edit profile, choose the default page, switch account, and sign out. |
+| Account | Edit profile, choose the default page, and sign out. |
 | Security | Require email verification codes at sign-in, receive new-browser login alerts, and review or end active sessions. |
 | Privacy & safety | Control search visibility and private-account access, review follow requests, and manage blocked accounts. |
 | Audience & interactions | Set the default post audience and choose who can reply to or mention the account. |
