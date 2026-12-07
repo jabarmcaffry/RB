@@ -11,11 +11,10 @@ async function submit(path:string,method:string,body:Record<string,string>){
   return result;
 }
 
-export function AccountSecuritySettings({enabled,email,deletion:initialDeletion}:{enabled:boolean;email?:string;deletion?:DeletionRequest|null}){
-  const [emailOpen,setEmailOpen]=useState(false),[passwordOpen,setPasswordOpen]=useState(false),[deletionOpen,setDeletionOpen]=useState(false);
-  const [deletion,setDeletion]=useState<DeletionRequest|null|undefined>(initialDeletion);
-  const [emailFeedback,setEmailFeedback]=useState<Feedback|null>(null),[passwordFeedback,setPasswordFeedback]=useState<Feedback|null>(null),[deletionFeedback,setDeletionFeedback]=useState<Feedback|null>(null);
-  const [emailBusy,setEmailBusy]=useState(false),[passwordBusy,setPasswordBusy]=useState(false),[deletionBusy,setDeletionBusy]=useState(false);
+export function AccountSecuritySettings({enabled,email}:{enabled:boolean;email?:string}){
+  const [emailOpen,setEmailOpen]=useState(false),[passwordOpen,setPasswordOpen]=useState(false);
+  const [emailFeedback,setEmailFeedback]=useState<Feedback|null>(null),[passwordFeedback,setPasswordFeedback]=useState<Feedback|null>(null);
+  const [emailBusy,setEmailBusy]=useState(false),[passwordBusy,setPasswordBusy]=useState(false);
   if(!enabled)return null;
   const changeEmail=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();setEmailFeedback(null);setEmailBusy(true);
@@ -37,18 +36,6 @@ export function AccountSecuritySettings({enabled,email,deletion:initialDeletion}
       event.currentTarget.reset();
     }catch(error){setPasswordFeedback({message:error instanceof Error?error.message:'Could not change your password.',error:true});}
     finally{setPasswordBusy(false);}
-  };
-  const updateDeletion=async(event:FormEvent<HTMLFormElement>,cancel=false)=>{
-    event.preventDefault();setDeletionFeedback(null);setDeletionBusy(true);
-    const form=new FormData(event.currentTarget);
-    try{
-      const result=await submit('/api/account/deletion',cancel?'DELETE':'POST',{password:String(form.get('password')||'')});
-      setDeletion(result.deletion||null);
-      setDeletionFeedback({message:cancel?'Account deletion was cancelled.':'Account deletion is scheduled. You can cancel it before the scheduled date.'});
-      event.currentTarget.reset();
-      setDeletionOpen(false);
-    }catch(error){setDeletionFeedback({message:error instanceof Error?error.message:'Could not update the deletion request.',error:true});}
-    finally{setDeletionBusy(false);}
   };
   return <section className="account-security-settings" aria-label="Account security">
     <h3>Account access</h3>
@@ -75,7 +62,28 @@ export function AccountSecuritySettings({enabled,email,deletion:initialDeletion}
       <button className="button primary small-button" disabled={passwordBusy}>{passwordBusy?'Changing…':'Change password'}</button>
       {passwordFeedback&&<p className={passwordFeedback.error?'settings-note account-security-error':'settings-note'} role={passwordFeedback.error?'alert':'status'}>{passwordFeedback.message}</p>}
     </form>}
-    <div className="settings-danger">
+  </section>;
+}
+
+export function AccountDeletionSettings({enabled,deletion:initialDeletion}:{enabled:boolean;deletion?:DeletionRequest|null}){
+  const [deletionOpen,setDeletionOpen]=useState(false);
+  const [deletion,setDeletion]=useState<DeletionRequest|null|undefined>(initialDeletion);
+  const [deletionFeedback,setDeletionFeedback]=useState<Feedback|null>(null);
+  const [deletionBusy,setDeletionBusy]=useState(false);
+  if(!enabled)return null;
+  const updateDeletion=async(event:FormEvent<HTMLFormElement>,cancel=false)=>{
+    event.preventDefault();setDeletionFeedback(null);setDeletionBusy(true);
+    const form=new FormData(event.currentTarget);
+    try{
+      const result=await submit('/api/account/deletion',cancel?'DELETE':'POST',{password:String(form.get('password')||'')});
+      setDeletion(result.deletion||null);
+      setDeletionFeedback({message:cancel?'Account deletion was cancelled.':'Account deletion is scheduled. You can cancel it before the scheduled date.'});
+      event.currentTarget.reset();
+      setDeletionOpen(false);
+    }catch(error){setDeletionFeedback({message:error instanceof Error?error.message:'Could not update the deletion request.',error:true});}
+    finally{setDeletionBusy(false);}
+  };
+  return <section className="account-security-settings settings-danger" aria-label="Delete account">
       <div className="preference-row">
         <span><strong>Delete account</strong><small>{deletion?.scheduledFor?`Scheduled for ${new Date(deletion.scheduledFor).toISOString().slice(0,16).replace('T',' ')} UTC. Sign in to cancel before then.`:'Permanently remove your account after a 30-day grace period.'}</small></span>
         <button type="button" className="button secondary small-button" aria-expanded={deletionOpen} onClick={()=>{setDeletionOpen(value=>!value);setDeletionFeedback(null);}}>{deletionOpen?'Close':deletion?'Cancel deletion':'Delete account'}</button>
@@ -86,6 +94,5 @@ export function AccountSecuritySettings({enabled,email,deletion:initialDeletion}
         <button className="button secondary small-button" disabled={deletionBusy}>{deletionBusy?'Saving…':deletion?'Cancel scheduled deletion':'Schedule deletion'}</button>
         {deletionFeedback&&<p className={deletionFeedback.error?'settings-note account-security-error':'settings-note'} role={deletionFeedback.error?'alert':'status'}>{deletionFeedback.message}</p>}
       </form>}
-    </div>
   </section>;
 }

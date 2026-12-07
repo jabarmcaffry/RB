@@ -78,7 +78,7 @@ html[data-reading-size="large"] :is(.result .result-body,.quoted-post-body,.post
 html[data-reduced-motion="true"] .settings-detail,html[data-reduced-motion="true"] .settings-home{animation-duration:.01s;transition-duration:.01s}
 html[data-theme="dark"]{--ink:#f5f5f5;--ink-hover:#fff;--muted:#969696;--border:#272727;--paper:#0b0b0b;--soft:#141414;--hover-surface:#171717;--hover-border:#383838;--hover-text:#dedede;--primary-hover:#e7e7e7;background:var(--paper);color:#f2f2f2;color-scheme:dark}
 html[data-theme="dark"] body{background:var(--paper);color:#f2f2f2}
-html[data-theme="dark"] :is(.app,.header,.footer,.search-box,.dropdown,dialog,.composer,.reply-composer,.aside-card,.settings-panel,.settings-shell,.settings-detail){background:var(--paper);border-color:var(--border)}
+html[data-theme="dark"] :is(.app,.header,.footer,.search-box,dialog,.composer,.reply-composer,.aside-card,.settings-panel,.settings-shell,.settings-detail){background:var(--paper);border-color:var(--border)}
 html[data-theme="dark"] :is(h1,h2,h3,.wordmark span,.repost-person strong,.account-info strong,.person-result strong,.result-title,.settings-category strong){color:var(--ink)}
 html[data-theme="dark"] :is(.result-body,.post-body,.reply p,.profile-reply p,.profile-bio,.prose,.dialog-description,.quoted-post-body,.settings-note,.settings-home-intro){color:#d0d0d0}
 html[data-theme="dark"] :is(input,textarea,select){background:var(--soft);border-color:var(--border);color:var(--ink)}
