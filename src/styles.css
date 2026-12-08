@@ -128,4 +128,9 @@ html[data-theme="dark"] .dropdown > button:hover,
 html[data-theme="dark"] .account-notification-panel .notice:hover,
 html[data-theme="dark"] .aside-card button:hover { background: var(--hover-surface); color: var(--hover-text); }
 .button:active:not(:disabled),.icon-button:active:not(:disabled),.action-pill:active:not(:disabled),.post-action:active:not(:disabled){transform:scale(.98)}
+.turnstile-verification-section{display:flex;justify-content:center;margin:12px 0 14px}
+.turnstile-verification-card{width:min(100%,380px);padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--surface,var(--paper,#fff));text-align:center}
+.turnstile-verification-helper{margin:0 0 8px;color:var(--text-muted);font-size:11px;line-height:1.5}
+.turnstile-verification-widget{display:flex;justify-content:center;min-height:65px}
+@media(max-width:440px){.turnstile-verification-section{margin:10px 0 12px}.turnstile-verification-card{padding:10px 8px}}
 html[data-theme="dark"] .storage-warning { background: #121212; color: var(--text-secondary); }

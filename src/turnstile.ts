@@ -4,6 +4,7 @@ type TurnstileApi={
     action:string;
     execution:'execute';
     appearance:'interaction-only';
+    'before-interactive-callback':()=>void;
     callback:(token:string)=>void;
     'error-callback':()=>void;
     'expired-callback':()=>void;
@@ -60,12 +61,24 @@ export async function getTurnstileToken(action:string,signal?:AbortSignal):Promi
     return null;
   }
   const turnstile=await api();
+  const section=document.createElement('section');
+  section.className='turnstile-verification-section';
+  const card=document.createElement('div');
+  card.className='turnstile-verification-card';
+  const helper=document.createElement('p');
+  helper.className='turnstile-verification-helper';
+  helper.setAttribute('aria-live','polite');
   const container=document.createElement('div');
-  container.style.position='fixed';
-  container.style.top='12px';
-  container.style.left='12px';
-  container.style.zIndex='2147483647';
-  document.body.appendChild(container);
+  container.className='turnstile-verification-widget';
+  card.append(helper,container);
+  section.appendChild(card);
+  const active=document.activeElement as (HTMLElement&{closest?:Function;matches?:Function})|undefined;
+  const form=active?.closest?.('form') as (HTMLElement&{querySelector?:Function})|undefined;
+  const actionButton=active?.matches?.('button[type="submit"],button.primary')
+    ? active
+    : form?.querySelector?.('button[type="submit"].primary,button.primary,button[type="submit"]') as HTMLElement|undefined;
+  if(actionButton?.parentElement)actionButton.parentElement.insertBefore(section,actionButton);
+  else document.body.appendChild(section);
 
   return new Promise((resolve,reject)=>{
     let widgetId:string|undefined;
@@ -79,7 +92,7 @@ export async function getTurnstileToken(action:string,signal?:AbortSignal):Promi
       window.clearTimeout(timer);
       signal?.removeEventListener('abort',abort);
       if(widgetId)turnstile.remove(widgetId);
-      container.remove();
+      section.remove();
       if(error)reject(error);
       else resolve(token||null);
     };
@@ -90,6 +103,7 @@ export async function getTurnstileToken(action:string,signal?:AbortSignal):Promi
         action,
         execution:'execute',
         appearance:'interaction-only',
+        'before-interactive-callback':()=>{helper.textContent='Quick security check before continuing.';},
         callback:token=>finish(undefined,token),
         'error-callback':()=>finish(new Error('Verification failed. Check your connection and try again.')),
         'expired-callback':()=>finish(new Error('Verification expired. Try again.')),
