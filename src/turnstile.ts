@@ -37,6 +37,8 @@ async function api(){
   scriptPromise??=new Promise<TurnstileApi>((resolve,reject)=>{
     const script=document.createElement('script');
     script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    const nonce=document.querySelector?.('script[nonce]')?.getAttribute('nonce');
+    if(nonce)script.setAttribute('nonce',nonce);
     script.async=true;
     script.defer=true;
     script.onload=()=>window.turnstile?resolve(window.turnstile):reject(new Error('Verification failed to load.'));
