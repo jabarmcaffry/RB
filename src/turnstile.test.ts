@@ -31,6 +31,7 @@ test('preloads Turnstile and renders without the unsupported size option',async(
     assert.equal(scriptLoads,1);
     assert.ok(options);
     assert.equal('size'in options,false);
+    assert.equal(options?.appearance,'execute');
     assert.equal(mountedSection?.className,'turnstile-verification-section');
     assert.equal(mountedSection?.children[0].className,'turnstile-verification-card');
     assert.equal(mountedSection?.children[0].children[1].className,'turnstile-verification-widget');

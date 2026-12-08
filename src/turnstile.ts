@@ -3,7 +3,7 @@ type TurnstileApi={
     sitekey:string;
     action:string;
     execution:'execute';
-    appearance:'interaction-only';
+    appearance:'execute';
     'before-interactive-callback':()=>void;
     callback:(token:string)=>void;
     'error-callback':()=>void;
@@ -77,7 +77,9 @@ export async function getTurnstileToken(action:string,signal?:AbortSignal):Promi
   const actionButton=active?.matches?.('button[type="submit"],button.primary')
     ? active
     : form?.querySelector?.('button[type="submit"].primary,button.primary,button[type="submit"]') as HTMLElement|undefined;
-  if(actionButton?.parentElement)actionButton.parentElement.insertBefore(section,actionButton);
+  const actionGroup=actionButton?.closest?.('.dialog-actions,.composer-bottom,.search-actions,.edit-composer-bottom,.account-step-actions') as HTMLElement|undefined;
+  const mountBefore=actionGroup||actionButton;
+  if(mountBefore?.parentElement)mountBefore.parentElement.insertBefore(section,mountBefore);
   else document.body.appendChild(section);
 
   return new Promise((resolve,reject)=>{
@@ -102,7 +104,7 @@ export async function getTurnstileToken(action:string,signal?:AbortSignal):Promi
         sitekey:settings.turnstileSiteKey,
         action,
         execution:'execute',
-        appearance:'interaction-only',
+        appearance:'execute',
         'before-interactive-callback':()=>{helper.textContent='Quick security check before continuing.';},
         callback:token=>finish(undefined,token),
         'error-callback':()=>finish(new Error('Verification failed. Check your connection and try again.')),
