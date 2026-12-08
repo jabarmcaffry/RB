@@ -7,7 +7,10 @@ import {PageBar} from './PageBar';
 import {isLocalPath,LOCAL_TESTING_ENABLED} from './app-mode';
 
 export function links() {
-  return [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }];
+  return [
+    { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
+    { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg', sizes: 'any' },
+  ];
 }
 
 export function meta() {
