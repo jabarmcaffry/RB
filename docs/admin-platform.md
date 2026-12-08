@@ -2,11 +2,11 @@
 
 ## Hosts and services
 
-Configure `www.rebur.co` and `admin.rebur.co` as custom domains for the Render Node web service. The Node process serves the public app and selects the admin app by the request host; `/admin` on the public host redirects to `https://admin.rebur.co/`. APIs also enforce the expected host.
+Configure `www.rebur.net` and `admin.rebur.co` as custom domains for the Render Node web service. The Node process serves the public app and selects the admin app by the request host. `/admin` on the public host is not an admin alias; the admin app is available on its configured host only. APIs also enforce the expected host.
 
 ## Render environment variable names
 
-Enter these names exactly in the Render service Environment tab. The web service needs `PUBLIC_APP_ORIGIN`, `ADMIN_ORIGIN`, `DATABASE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_EMAIL_DOMAIN`, `R2_ENDPOINT_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_QUARANTINE_BUCKET`, `R2_APPROVED_BUCKET`, `R2_EVIDENCE_BUCKET`, `R2_EVIDENCE_RETENTION_CONFIRMED`, `R2_EVIDENCE_RETENTION_DAYS`, `OPENAI_API_KEY`, and `OPENAI_MODERATION_MODEL`. Set the two origins to `https://www.rebur.co` and `https://admin.rebur.co`. Set quarantine and approved bucket variables to `rebur-media` for the current bucket. Create a separate private evidence bucket and configure the lock rule described in [the restricted workflow guide](child-safety-workflow.md).
+Enter these names exactly in the Render service Environment tab. The web service needs `PUBLIC_APP_ORIGIN`, `ADMIN_ORIGIN`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `DATABASE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_EMAIL_DOMAIN`, `R2_ENDPOINT_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_QUARANTINE_BUCKET`, `R2_APPROVED_BUCKET`, `R2_EVIDENCE_BUCKET`, `R2_EVIDENCE_RETENTION_CONFIRMED`, `R2_EVIDENCE_RETENTION_DAYS`, `OPENAI_API_KEY`, and `OPENAI_MODERATION_MODEL`. Set the two origins to `https://www.rebur.net` and `https://admin.rebur.co`. Configure the Cloudflare Turnstile widget to allow `www.rebur.net`, `admin.rebur.co`, `localhost`, and `127.0.0.1`; set the site and secret keys here. Keep localhost domains out of production backend origins. Set quarantine and approved bucket variables to `rebur-media` for the current bucket. Create a separate private evidence bucket and configure the lock rule described in [the restricted workflow guide](child-safety-workflow.md).
 
 The web service starts the media worker after database migrations. If you prefer a separate Render Background Worker, set `MEDIA_WORKER_MODE=external` on the web service and set the same `DATABASE_URL` and R2 variables on the worker. Set `FFMPEG_PATH=ffmpeg` and `FFPROBE_PATH=ffprobe` if the Docker image defaults are overridden. Use `DATABASE_MIGRATION_URL` only for the migration command/service; do not keep the DDL credential in the worker runtime environment. Leave `GOOGLE_CONTENT_SAFETY_CREDENTIALS` and `CSAI_MATCH_ENDPOINT` unset until Google approval and the service contract/credentials are available. Never create `VITE_*` copies of server secrets.
 
@@ -27,8 +27,10 @@ Set secrets in Render’s environment manager. Do not place populated secrets in
 
 | Variable | Purpose |
 | --- | --- |
-| `PUBLIC_APP_ORIGIN` | `https://www.rebur.co` |
+| `PUBLIC_APP_ORIGIN` | `https://www.rebur.net` |
 | `ADMIN_ORIGIN` | `https://admin.rebur.co` |
+| `TURNSTILE_SITE_KEY` | Public Turnstile site key for `www.rebur.net` and `admin.rebur.co` |
+| `TURNSTILE_SECRET_KEY` | Server-only Turnstile secret key; production auth and public search fail closed if Turnstile is not configured |
 | `DATABASE_URL` | Neon pooled connection for runtime and worker |
 | `DATABASE_MIGRATION_URL` | Neon direct connection used by the startup migration runner; keep the migration identity limited to this purpose |
 | `ADMIN_EMAIL_DOMAIN` | Allowed email suffix for automatic administrator access; defaults to `rebur.co` |
@@ -54,7 +56,7 @@ Set secrets in Render’s environment manager. Do not place populated secrets in
 
 For public media, set `R2_QUARANTINE_BUCKET` and `R2_APPROVED_BUCKET` to `rebur-media`; these use separate key prefixes. Keep that bucket private and use lifecycle rules to expire abandoned quarantine uploads. Restricted evidence must use a separate private bucket with a `cases/` bucket-lock rule.
 
-For direct browser uploads with the presigned URL, configure the bucket CORS rule to allow origin `https://www.rebur.co`, method `PUT`, and header `Content-Type`. Expose `ETag` only if the client needs it. Keep the bucket private. Approved media is delivered through a short lived signed URL after the API checks post visibility and approved media state.
+For direct browser uploads with the presigned URL, configure the bucket CORS rule to allow origin `https://www.rebur.net`, method `PUT`, and header `Content-Type`. Expose `ETag` only if the client needs it. Keep the bucket private. Approved media is delivered through a short lived signed URL after the API checks post visibility and approved media state.
 
 Admin sign-in uses an existing verified Rebur email/password account. The address must end in the configured `ADMIN_EMAIL_DOMAIN` (default `rebur.co`), and every admin sign-in requires a six-digit email code sent through Resend. The server provisions the administrator role after code verification. To offboard an administrator, set their `admin_principals.active` flag to false and revoke their sessions; inactive principals cannot sign in.
 
@@ -68,9 +70,12 @@ Grant only the roles needed: `moderator`, `restricted_reviewer`, `enforcement`, 
 
 - Admin sign-in checks a verified Rebur account password, requires a single-use email code with a 60-second resend interval, checks the company email suffix, and issues an eight-hour HTTP-only session backed by Neon role grants.
 - Public email/password signup, username-or-email login, logout, email verification, verification resend, and password reset are backed by Neon. New accounts must accept the recorded Terms version. Verification links establish the first session automatically. Optional email two-step sign-in uses one-time six-digit codes with expiry, attempt limits, and a server-enforced 60-second resend interval.
-- Automated account emails use the configured no-reply sender and link to Settings → Contact support. There is no support or legal email inbox. For actual reply auto-responses, configure Resend inbound receiving for the sender domain and an `email.received` webhook at `https://www.rebur.co/api/email/inbound`; store the webhook signing secret as `RESEND_INBOUND_WEBHOOK_SECRET`. Duplicate webhook events are ignored. Its auto-response directs senders back to in-app support.
+- `/sitemaps.xml` lists crawlable public profiles and public posts; private, held, restricted, and search-only content is excluded.
+- Cloudflare Turnstile is server-verified for public search, signup/login, account recovery and verification resends, and administrator sign-in. Production requests fail closed if the Turnstile keys are absent or validation is unavailable; configure the widget for both public and admin hostnames.
+- Automated account emails use the configured no-reply sender and link to Settings → Contact support. There is no support or legal email inbox. For actual reply auto-responses, configure Resend inbound receiving for the sender domain and an `email.received` webhook at `https://www.rebur.net/api/email/inbound`; store the webhook signing secret as `RESEND_INBOUND_WEBHOOK_SECRET`. Duplicate webhook events are ignored. Its auto-response directs senders back to in-app support.
 - Signed-in users can submit reports. Reports are grouped by target/category and sent to the Neon moderation queue with an audit event. Replies and post/reply likes use Neon; reply text remains held until OpenAI Moderation completes.
 - Public post attachments upload to private R2 quarantine. After processing, posts can be visible while awaiting manual review. The queue presents one review item for each complete post, with its text and all images/videos in their original order. Unposted attachments do not appear as separate review items, and attached-media decisions must use the whole-post action.
+- Posts accept at most six media attachments, including no more than one video.
 - The media worker verifies upload size and processes videos for browser playback. Automated text/image results remain available to reviewers; flagged or unavailable checks hold the complete post. Cleared text and images can publish while review stays open; videos require human review because there is no automated video-content check. Restricted material stays private. Profile photos continue through their existing review flow. Set `POST_CONTENT_BEFORE_REVIEW=false` and `POST_MEDIA_BEFORE_REVIEW=false` to restore the previous publication gates for new submissions.
 - Moderators can approve, escalate, or remove visible media posts from the queue. Media delivery uses short-lived links and respects post visibility, private profiles, and blocks. Removing a post disables media access and records the decision.
 - In-app support accepts guest requests without account access. Valid intimate-image notices lead the inbox with an internal 48-hour deadline; validated removals disable complete affected posts and known identical media copies, revoke serving copies, and block matching file hashes. Storage failures leave the request open for retry. Human coverage of the inbox is required.

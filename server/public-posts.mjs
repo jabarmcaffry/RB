@@ -8,6 +8,8 @@ import {hasPausedAttachments,publishPostMediaBeforeReview,publishPostContentBefo
 import {publishPostForReview} from './post-publication.mjs';
 import limits from '../src/content-limits.json' with {type:'json'};
 import {discoveryOptions,discoveryPage} from './discovery.mjs';
+import {postMediaLimitError} from './post-media-limits.mjs';
+import {verifyTurnstile} from './turnstile.mjs';
 
 const MAX_POST_CHARS=limits.publicPostCharacters;
 
@@ -17,6 +19,7 @@ async function notify(sql,recipient,actor,targetId,kind,text,setting){await deli
 
 export async function listPublicPosts(request,dependencies={}){
   const options=discoveryOptions(new URL(request.url)),{limit,tsquery,following,postId,authorId,audience,cursor}=options;
+  if(options.query)await (dependencies.verifyTurnstile||verifyTurnstile)(request,request.headers.get('cf-turnstile-response'),'search');
   const sql=dependencies.sql||database(),session=dependencies.session||publicSession;
   let viewer=null;try{viewer=await session(request);}catch{}
   const rows=await sql`
@@ -168,7 +171,8 @@ export async function createPublicPost(request,dependencies={}){
   if(!['everyone','followers','private'].includes(audience))throw Object.assign(new Error('Select a valid post audience.'),{status:400,code:'invalid_audience'});
   if(!uuid.test(id)||(!text&&!isRepost&&!data.attachments?.length)||text.length>MAX_POST_CHARS||quoteId&&!uuid.test(quoteId)||replyQuoteId&&!uuid.test(replyQuoteId)||(quoteId&&replyQuoteId))throw Object.assign(new Error(`A post needs a valid ID and up to ${MAX_POST_CHARS.toLocaleString('en-US')} characters of text.`),{status:400,code:'invalid_post'});
   const attachments=Array.isArray(data.attachments)?data.attachments:[];
-  if(attachments.length>8||attachments.some(item=>!item||!uuid.test(String(item.id||''))||!['image','video'].includes(item.kind)||typeof item.name!=='string'||item.name.length>255))throw Object.assign(new Error('Post media attachments are invalid.'),{status:400,code:'invalid_attachments'});
+  const mediaLimitError=postMediaLimitError(attachments);
+  if(mediaLimitError||attachments.some(item=>!item||!uuid.test(String(item.id||''))||!['image','video'].includes(item.kind)||typeof item.name!=='string'||item.name.length>255))throw Object.assign(new Error(mediaLimitError||'Post media attachments are invalid.'),{status:400,code:'invalid_attachments'});
   const contentBlocks=Array.isArray(data.contentBlocks)?data.contentBlocks:(text?[{type:'text',text},...attachments.map((_,position)=>({type:'media',position}))]:attachments.map((_,position)=>({type:'media',position})));
   const mediaPositions=contentBlocks.filter(block=>block?.type==='media').map(block=>block.position),blockTextLength=contentBlocks.filter(block=>block?.type==='text').reduce((sum,block)=>sum+(typeof block.text==='string'?block.text.length:Infinity),0);
   if(contentBlocks.length>100||contentBlocks.some(block=>!block||!['text','media'].includes(block.type)||(block.type==='text'&&(typeof block.text!=='string'||block.text.length>MAX_POST_CHARS))||(block.type==='media'&&(!Number.isSafeInteger(block.position)||block.position<0||block.position>=attachments.length)))||blockTextLength>MAX_POST_CHARS||contentBlocks.filter(block=>block.type==='text').map(block=>block.text).join('\n').trim()!==text||mediaPositions.length!==attachments.length||new Set(mediaPositions).size!==attachments.length||mediaPositions.some(position=>!attachments.some(item=>item.position===position)))throw Object.assign(new Error('Ordered post content is invalid.'),{status:400,code:'invalid_content_blocks'});

@@ -6,6 +6,7 @@ import {ConversationSheet} from './ConversationSheet';
 import {conversationAncestors,conversationReplyTarget,replyFeedback,likedContributions,savedContributions,previousReplyView,type ReplyConversationHistory} from './conversation';
 import {mergePublicContent} from './public-content';
 import {useDiscovery} from './useDiscovery';
+import {getTurnstileToken} from './turnstile';
 import {createStateWriter} from './state-writer';
 import {useOptimisticData} from './useOptimisticData';
 import {actionRequest} from './optimistic-actions';
@@ -13,7 +14,7 @@ import {feedback,following,blocking,repostState,putPost,putReply,deleteReply} fr
 import {LocalGate, LocalAccountForm, LOCAL_TEST_PASSCODE} from './LocalGate';
 import {LOCAL_DATA_KEY, loadLocalData} from './local-data';
 import {saveLocalMedia, removeLocalMedia} from './local-media';
-import {appFetch as fetch, isLocalMode, isLocalPath, isPublicServer, LOCAL_PREFIX, LOCAL_TESTING_ENABLED, PUBLIC_MEDIA_UPLOADS_ENABLED, postCharacterLimit} from './app-mode';
+import {appFetch as fetch, isLocalMode, isLocalPath, isPublicServer, LOCAL_PREFIX, LOCAL_TESTING_ENABLED, MAX_POST_MEDIA, MAX_POST_VIDEOS, PUBLIC_MEDIA_UPLOADS_ENABLED, postCharacterLimit} from './app-mode';
 import {AnalyticsPage,BoostForm} from './CreatorTools';
 import {Avatar} from './Avatar';
 import {ProfileForm,type ProfileDetails} from './ProfileForm';
@@ -43,7 +44,6 @@ import './account.css';
 type Modal = {kind:'account'|'editProfile'|'about'|'terms'|'privacy'|'guidelines'|'delete'|'edit'|'repost'|'boost'|'disableTwoStep'; id?:string; type?:'post'|'reply'} | {kind:'report';id:string;type:'post'|'reply'|'profile'} | null;
 const relative=(n:number)=>{const h=Math.max(0,Math.floor((Date.now()-n)/3600000));return h<1?'Just now':h<24?`${h}h ago`:`${Math.floor(h/24)}d ago`;};
 type NoticeKind=NonNullable<Notice['kind']>;
-function AdminRedirect(){useEffect(()=>{window.location.replace('https://admin.rebur.co/');},[]);return <main className="narrow-content">Opening Rebur Admin…</main>;}
 function makeNotices(data:Data,actor:string,post:string,kind:NoticeKind,text:string,recipients:string[],created=Date.now()):Notice[]{
   const target=data.posts.find(item=>item.id===post);
   return [...new Set(recipients)].filter(user=>user!==actor&&(!target||canViewPostAudience(data,target,user))&&
@@ -141,7 +141,6 @@ function ReplyPanel({postId,parentId,roots,originalPost,originalContext,scrollPo
     </>}
   </div>;
 }
-const MAX_POST_MEDIA=8;
 function AutoTextarea({value,onChange,onCaret,placeholder,label,autoFocus,maxLength,rows=1}:{value:string;onChange:(value:string)=>void;onCaret?:(position:number)=>void;placeholder:string;label:string;autoFocus?:boolean;maxLength:number;rows?:number}) {
   const ref=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{
@@ -1466,14 +1465,13 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       ?<div className="composer-text-block" key={block.id}><AutoTextarea value={block.text} label={draftBlocks.length>1?`Post text ${index+1}`:'Post text'} placeholder={draftBlocks.length>1?'Add more text…':'Write a post…'} autoFocus={focusBlock===block.id||(index===0&&draftBlocks.length===1)} rows={index===0&&draftBlocks.length===1?6:1} maxLength={Math.max(block.text.length,MAX_POST_CHARS-(draftTextLength-block.text.length))} onCaret={pos=>{caretRef.current={id:block.id,pos};}} onChange={text=>applyDraft(draftBlocks.map(item=>item.id===block.id?{...item,text}:item))}/>{block.keep&&!block.text&&index!==draftBlocks.length-1&&<button type="button" className="icon-button composer-remove-text" aria-label="Remove text box" onClick={()=>applyDraft(draftBlocks.filter(item=>item.id!==block.id))}><X size={14}/></button>}</div>
       :<Fragment key={block.id}>{(index===0||draftBlocks[index-1].type==='media')&&<button type="button" className="composer-add-text" onClick={()=>addDraftText(index)}>Add text</button>}<ComposerMediaRow name={block.file.name} media={<PostMedia dataSaver={preferences.dataSaver} file={block.file} preview/>}><ComposerMediaControls name={block.file.name} disabled={publishing} canMoveUp={index>0} canMoveDown={draftBlocks.slice(index+1).some(item=>item.type==='media'||item.text.trim())}
         onMove={direction=>moveDraftBlock(index,direction)} onRemove={()=>applyDraft(draftBlocks.filter(item=>item.id!==block.id))}/></ComposerMediaRow></Fragment>)}</div>
-    <div className="composer-toolbar"><div className="composer-options">{mediaUploadsEnabled&&<><input ref={mediaInput} type="file" accept="image/*,video/*" multiple hidden onChange={e=>{const selected=Array.from(e.target.files||[]);e.target.value='';if(!selected.length)return;const supported=selected.filter(isSupportedMediaFile);const accepted=supported.filter(file=>file.size<=100*1024*1024);const messages:string[]=[];if(supported.length!==selected.length)messages.push('Choose image or video files.');if(accepted.length!==supported.length)messages.push('Each file must be under 100 MB.');const room=MAX_POST_MEDIA-draftBlocks.filter(block=>block.type==='media').length;if(accepted.length>room)messages.push('A post can include up to eight photos or videos.');if(messages.length)setToast(messages.join(' '));const take=accepted.slice(0,Math.max(0,room));if(take.length)addDraftMedia(take);}}/><button type="button" className="button secondary small-button" disabled={publishing||draftBlocks.filter(block=>block.type==='media').length>=MAX_POST_MEDIA} onClick={()=>mediaInput.current?.click()}><ImagePlus size={17}/>{draftBlocks.some(block=>block.type==='media')?`Add media (${draftBlocks.filter(block=>block.type==='media').length}/${MAX_POST_MEDIA})`:'Add photos/videos'}</button></>}<label className="checkbox-label"><input type="checkbox" checked={ai} onChange={e=>setAi(e.target.checked)}/>AI-assisted content</label></div>
+    <div className="composer-toolbar"><div className="composer-options">{mediaUploadsEnabled&&<><input ref={mediaInput} type="file" accept="image/*,video/*" multiple hidden onChange={e=>{const selected=Array.from(e.target.files||[]);e.target.value='';if(!selected.length)return;const supported=selected.filter(isSupportedMediaFile);const accepted=supported.filter(file=>file.size<=100*1024*1024);const messages:string[]=[];if(supported.length!==selected.length)messages.push('Choose image or video files.');if(accepted.length!==supported.length)messages.push('Each file must be under 100 MB.');const existingMedia=draftBlocks.filter(block=>block.type==='media');const room=MAX_POST_MEDIA-existingMedia.length;const existingVideos=existingMedia.filter(block=>block.file.type.startsWith('video/')).length;const selectedVideos=accepted.filter(file=>file.type.startsWith('video/')).length;if(existingVideos+selectedVideos>MAX_POST_VIDEOS)messages.push(`A post can include no more than ${MAX_POST_VIDEOS} video.`);if(accepted.length>room)messages.push(`A post can include up to ${MAX_POST_MEDIA} media items.`);let videosAdded=existingVideos;const valid=accepted.filter(file=>{if(!file.type.startsWith('video/'))return true;if(videosAdded>=MAX_POST_VIDEOS)return false;videosAdded++;return true;});const take=valid.slice(0,Math.max(0,room));if(valid.length>room&&accepted.length<=room)messages.push(`A post can include up to ${MAX_POST_MEDIA} media items.`);if(messages.length)setToast(messages.join(' '));if(take.length)addDraftMedia(take);}}/><button type="button" className="button secondary small-button" disabled={publishing||draftBlocks.filter(block=>block.type==='media').length>=MAX_POST_MEDIA} onClick={()=>mediaInput.current?.click()}><ImagePlus size={17}/>{draftBlocks.some(block=>block.type==='media')?`Add media (${draftBlocks.filter(block=>block.type==='media').length}/${MAX_POST_MEDIA})`:'Add photos/videos'}</button></>}<label className="checkbox-label"><input type="checkbox" checked={ai} onChange={e=>setAi(e.target.checked)}/>AI-assisted content</label></div>
     <div className="composer-bottom"><small aria-live="polite">{draftTextLength.toLocaleString()} / {MAX_POST_CHARS.toLocaleString()} characters</small><button className="button primary" disabled={publishing||draftStorageReady.current!==me?.id||draftTextLength>MAX_POST_CHARS||!draftBlocks.some(block=>block.type==='media'||block.text.trim())}>{publishing?'Saving…':'Publish post'}<ArrowRight size={15}/></button></div></div>
   </>;
   const composer=<form className="composer notes-composer create-post-composer" onSubmit={publish}>
     <PostComposerAuthor person={me} audience={<PostAudienceSelect value={postAudience} onChange={selectPostAudience}
       disabled={publishing||draftStorageReady.current!==me?.id}/>}/>{composerContent}
   </form>;
-  if(route.page==='admin')return <AdminRedirect/>;
   const browsePage=['home','for-you','following','search'].includes(route.page);
   const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='notifications'?'Notifications':route.page==='analytics'?'Post analytics':'Page not found';
   const profilePageActions=route.page==='profile'&&profile&&profile.id!==me?.id
@@ -1632,12 +1630,16 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
   const [acceptTerms,setAcceptTerms]=useState(false);const [legal,setLegal]=useState<'terms'|'privacy'|'guidelines'|null>(null);
   const [challenge,setChallenge]=useState<{id:string;resendAt:number;emailHint?:string}|null>(null);const [code,setCode]=useState('');const [seconds,setSeconds]=useState(0);
   const [error,setError]=useState('');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);const [forgotBusy,setForgotBusy]=useState(false);const [showPassword,setShowPassword]=useState(false);const [unverified,setUnverified]=useState(false);
+  const authRequest=async(path:string,data:Record<string,unknown>,action:string)=>{
+    const turnstileToken=await getTurnstileToken(action);
+    return fetch(path,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({...data,turnstileToken})});
+  };
   useEffect(()=>{if(!challenge)return;const tick=()=>setSeconds(Math.max(0,Math.ceil((challenge.resendAt-Date.now())/1000)));tick();const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer);},[challenge]);
   const resend=async()=>{
     if(busy||forgotBusy)return;
     setBusy(true);setError('');setMessage('');
     try{
-      const response=await fetch('/api/auth/verification/resend',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({email})});
+      const response=await authRequest('/api/auth/verification/resend',{email},'verification_resend');
       const result=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(result.error||'Could not resend the verification email.');
       setMessage(result.message||'Check your email.');
@@ -1648,7 +1650,7 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
     if(!challenge||busy||seconds>0)return;
     setBusy(true);setError('');setMessage('');
     try{
-      const response=await fetch('/api/auth/login/resend',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({challengeId:challenge.id})});
+      const response=await authRequest('/api/auth/login/resend',{challengeId:challenge.id},'login_resend');
       const result=await response.json().catch(()=>({}));
       if(typeof result.resendAt==='number')setChallenge({...challenge,resendAt:result.resendAt});
       if(!response.ok)throw new Error(result.error||'Could not resend the sign-in code.');
@@ -1657,10 +1659,10 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
     finally{setBusy(false);}
   };
   const submit=async(event:FormEvent)=>{event.preventDefault();if(busy||forgotBusy)return;const normalizedEmail=email.trim().toLowerCase();if(email!==normalizedEmail)setEmail(normalizedEmail);setBusy(true);setError('');setMessage('');setUnverified(false);try{
-    if(challenge){const response=await fetch('/api/auth/login/verify-code',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({challengeId:challenge.id,code})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not verify the sign-in code.');const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage'},user.twoStepEnabled===true,user.postAudience);return;}
+    if(challenge){const response=await authRequest('/api/auth/login/verify-code',{challengeId:challenge.id,code},'login_verify');const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not verify the sign-in code.');const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage'},user.twoStepEnabled===true,user.postAudience);return;}
     if(mode==='signup'&&signupStep===0){
       if(ageIneligible)return;
-      const response=await fetch('/api/auth/signup/eligibility',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({birthday})});
+      const response=await authRequest('/api/auth/signup/eligibility',{birthday},'signup_eligibility');
       const result=await response.json().catch(()=>({}));
       if(result.code==='signup_age_ineligible'){setAgeIneligible(true);setBirthday('');}
       if(!response.ok)throw new Error(result.error||'Could not check your birthday. Try again.');
@@ -1670,13 +1672,13 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
     const name=[firstName.trim(),lastName.trim()].filter(Boolean).join(' ');
     if(mode==='signup'&&!firstName.trim())throw new Error('Enter your first name.');
     if(mode==='signup'&&name.length>50)throw new Error('Your full name can be up to 50 characters.');
-    const response=await fetch(mode==='signup'?'/api/auth/signup':'/api/auth/login',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(mode==='signup'?{firstName,lastName,username,email:normalizedEmail,password,birthday,acceptTerms,termsVersion:legalVersion.version,referral}:{identifier:normalizedEmail,password})});const result=await response.json().catch(()=>({}));if(!response.ok){const deliveryFailed=result.code==='verification_delivery_failed';setUnverified(result.code==='email_not_verified'||deliveryFailed);if(deliveryFailed){setMode('login');setPassword('');setBirthday('');}if(result.code==='signup_age_ineligible'||result.code==='invalid_birthday'){setSignupStep(0);setAgeIneligible(result.code==='signup_age_ineligible');setBirthday('');setPassword('');}throw new Error(result.error||'Account request failed.');}
+    const response=await authRequest(mode==='signup'?'/api/auth/signup':'/api/auth/login',mode==='signup'?{firstName,lastName,username,email:normalizedEmail,password,birthday,acceptTerms,termsVersion:legalVersion.version,referral}:{identifier:normalizedEmail,password},mode==='signup'?'signup':'login');const result=await response.json().catch(()=>({}));if(!response.ok){const deliveryFailed=result.code==='verification_delivery_failed';setUnverified(result.code==='email_not_verified'||deliveryFailed);if(deliveryFailed){setMode('login');setPassword('');setBirthday('');}if(result.code==='signup_age_ineligible'||result.code==='invalid_birthday'){setSignupStep(0);setAgeIneligible(result.code==='signup_age_ineligible');setBirthday('');setPassword('');}throw new Error(result.error||'Account request failed.');}
     if(mode==='signup'){setPassword('');setBirthday('');setWaitlist({verified:false});setMessage('');return;}
     if(result.waitlisted){onWaitlisted();setPassword('');setWaitlist({verified:true,username:result.username});return;}
     if(result.twoStepRequired){setChallenge({id:result.challengeId,resendAt:result.resendAt,emailHint:result.emailHint});setPassword('');setCode('');return;}
     const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage'},user.twoStepEnabled===true,user.postAudience);
   }catch(e){setError(e instanceof Error?e.message:'Account request failed.');}finally{setBusy(false);}};
-  const forgot=async()=>{const normalizedEmail=email.trim().toLowerCase();if(!normalizedEmail){setError('Enter your email first.');return;}setForgotBusy(true);setError('');setMessage('');try{const response=await fetch('/api/auth/password/forgot',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({email:normalizedEmail})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not request a password reset.');setMessage(result.message||'If an account exists, a reset link is on its way.');}catch(error){setError(error instanceof Error?error.message:'Could not request a password reset.');}finally{setForgotBusy(false);}};
+  const forgot=async()=>{const normalizedEmail=email.trim().toLowerCase();if(!normalizedEmail){setError('Enter your email first.');return;}setForgotBusy(true);setError('');setMessage('');try{const response=await authRequest('/api/auth/password/forgot',{email:normalizedEmail},'password_forgot');const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not request a password reset.');setMessage(result.message||'If an account exists, a reset link is on its way.');}catch(error){setError(error instanceof Error?error.message:'Could not request a password reset.');}finally{setForgotBusy(false);}};
   const switchMode=()=>{
     setMode(mode==='signup'?'login':'signup');
     setSignupStep(0);

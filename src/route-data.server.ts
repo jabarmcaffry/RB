@@ -72,7 +72,7 @@ export async function loadRouteData(request:Request):Promise<RoutePayload>{
   }
   if(route.page==='search'&&route.value.startsWith('@')){
     tasks.push(invoke(request,`/api/profiles?q=${encodeURIComponent(route.value.slice(1))}`,handlePublicSocial).then(value=>{payload.profiles=value;}) as Promise<void>);
-  }else if(['home','for-you','following','search','post','liked'].includes(route.page)||route.page==='profile'&&payload.profile?.profile?.id){
+  }else if(['home','for-you','following','post','liked'].includes(route.page)||route.page==='profile'&&payload.profile?.profile?.id){
     const params=new URLSearchParams({limit:route.page==='search'?'30':'100'});
     if(route.page==='following')params.set('feed','following');
     if(route.page==='search')params.set('q',route.value);

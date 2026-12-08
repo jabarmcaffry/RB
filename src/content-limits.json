@@ -1,5 +1,7 @@
 {
   "publicPostCharacters": 2048,
   "localPostCharacters": 2048,
-  "profileBioCharacters": 256
+  "profileBioCharacters": 256,
+  "publicPostMediaItems": 6,
+  "publicPostVideos": 1
 }

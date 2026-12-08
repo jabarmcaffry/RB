@@ -9,6 +9,7 @@ import {assertAccountRegion,assertRegionalAccountAge,regionalBirthDateCutoff} fr
 import {checkBirthday,defaultMinimumAge} from './birthday.mjs';
 import {clearAccountActivity} from './account-activity.mjs';
 import {privacyState} from './privacy-policy.mjs';
+import {verifyTurnstile} from './turnstile.mjs';
 const scrypt=promisify(scryptCallback);
 const cookieName='rebur_public_session';
 const termsVersion=legalVersion.version;
@@ -261,12 +262,15 @@ async function notifyNewDevice(account,userAgent,token){if(!userAgent||!process.
 export async function handlePublicAuth(request,url){assertPublicHost(request);const {pathname}=url;
   if(request.method==='POST'&&accountEntryRoutes.has(pathname))assertAccountRegion();
   if(pathname==='/api/auth/signup/eligibility'&&request.method==='POST'){
-    const {birthday}=await input(request);
+    const data=await input(request);
+    await verifyTurnstile(request,data.turnstileToken,'signup_eligibility');
+    const {birthday}=data;
     return signupBirthdayError(request,birthday)||json({eligible:true});
   }
   if(pathname==='/api/auth/birthday'&&['GET','POST'].includes(request.method))return handleBirthday(request);
   if(pathname==='/api/auth/signup'&&request.method==='POST'){
     const data=await input(request);
+    await verifyTurnstile(request,data.turnstileToken,'signup');
     const birthdayError=signupBirthdayError(request,data.birthday);
     if(birthdayError)return birthdayError;
     const email=emailKey(data.email);const username=String(data.username||'').trim().toLowerCase();const parts=profileNameParts(data);const name=parts?.name??String(data.name||'').trim();const password=String(data.password||'');await rateLimit(request,email||'signup',5);
@@ -284,10 +288,11 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
     return reply({message:'If those account details are available, a verification email is on its way. Confirm your email to reserve your place on the Rebur beta waitlist. Full account access requires approval.'},202);
   }
   if(pathname==='/api/auth/verification/resend'&&request.method==='POST'){
-    const data=await input(request);const identifier=emailKey(data.identifier??data.email).replace(/^@/,'');await rateLimit(request,identifier.slice(0,254)||'resend',4);mailConfig();const rows=await database()`select id,email from user_accounts where (lower(email)=${identifier} or lower(username)=${identifier}) and email_verified_at is null limit 1`;if(rows.length){await rateLimit(request,`verification:${rows[0].id}`,4,{accountWide:true});try{await issueEmailToken(rows[0],'verify_email');}catch{}}return json({message:'If verification is needed, a new message is on its way.'},202);
+    const data=await input(request);await verifyTurnstile(request,data.turnstileToken,'verification_resend');const identifier=emailKey(data.identifier??data.email).replace(/^@/,'');await rateLimit(request,identifier.slice(0,254)||'resend',4);mailConfig();const rows=await database()`select id,email from user_accounts where (lower(email)=${identifier} or lower(username)=${identifier}) and email_verified_at is null limit 1`;if(rows.length){await rateLimit(request,`verification:${rows[0].id}`,4,{accountWide:true});try{await issueEmailToken(rows[0],'verify_email');}catch{}}return json({message:'If verification is needed, a new message is on its way.'},202);
   }
   if(pathname==='/api/auth/login'&&request.method==='POST'){
     const data=await input(request);
+    await verifyTurnstile(request,data.turnstileToken,'login');
     const supplied=emailKey(data.identifier??data.email),identifier=supplied.startsWith('@')?supplied.slice(1):supplied,password=typeof data.password==='string'?data.password:'';
     await rateLimit(request,identifier.slice(0,254)||'login',10);
     if(!identifier||identifier.length>254||!password||password.length>128)return json({error:'Username, email, or password is incorrect.'},401);
@@ -327,6 +332,7 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
   }
   if(pathname==='/api/auth/login/verify-code'&&request.method==='POST'){
     const data=await input(request);
+    await verifyTurnstile(request,data.turnstileToken,'login_verify');
     const challengeId=String(data.challengeId||''),code=String(data.code||'');
     if(!/^[A-Za-z0-9_-]{40,60}$/.test(challengeId)||!/^\d{6}$/.test(code))return json({error:'Enter the six-digit code we emailed you.'},400);
     await rateLimit(request,`login-code:${challengeId}`,10);
@@ -365,6 +371,7 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
   }
   if(pathname==='/api/auth/login/resend'&&request.method==='POST'){
     const data=await input(request);
+    await verifyTurnstile(request,data.turnstileToken,'login_resend');
     const challengeId=String(data.challengeId||'');
     if(!/^[A-Za-z0-9_-]{40,60}$/.test(challengeId))return json({error:'Sign in again to request a new code.'},400);
     await rateLimit(request,`login-resend:${challengeId}`,8);
@@ -643,6 +650,6 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
       buttonLabel:'Continue to Rebur',
     });
   }
-  if(pathname==='/api/auth/password/forgot'&&request.method==='POST'){const data=await input(request);const identifier=emailKey(data.identifier??data.email).replace(/^@/,'');await rateLimit(request,identifier.slice(0,254)||'password-reset',4);mailConfig();const rows=await database()`select id,email from user_accounts where (lower(email)=${identifier} or lower(username)=${identifier}) and email_verified_at is not null limit 1`;if(rows.length){await rateLimit(request,`password-reset:${rows[0].id}`,4,{accountWide:true});try{await issueEmailToken(rows[0],'reset_password');}catch{}}return json({message:'If an account matches, a reset link is on its way to its verified email.'},202);}
+  if(pathname==='/api/auth/password/forgot'&&request.method==='POST'){const data=await input(request);await verifyTurnstile(request,data.turnstileToken,'password_forgot');const identifier=emailKey(data.identifier??data.email).replace(/^@/,'');await rateLimit(request,identifier.slice(0,254)||'password-reset',4);mailConfig();const rows=await database()`select id,email from user_accounts where (lower(email)=${identifier} or lower(username)=${identifier}) and email_verified_at is not null limit 1`;if(rows.length){await rateLimit(request,`password-reset:${rows[0].id}`,4,{accountWide:true});try{await issueEmailToken(rows[0],'reset_password');}catch{}}return json({message:'If an account matches, a reset link is on its way to its verified email.'},202);}
   return json({error:'Not found'},404);
 }

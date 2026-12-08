@@ -1,6 +1,7 @@
 # Rebur's robots.txt
 # Approved crawlers may access public pages directly.
 # Search-result pages are not available for crawler collection.
+Sitemap: https://www.rebur.net/sitemaps.xml
 
 User-agent: Googlebot
 Allow: /

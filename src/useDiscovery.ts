@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {appFetch,isPublicServer} from './app-mode';
 import type {PostAudience} from './settings';
+import {getTurnstileToken} from './turnstile';
 
 type PageState={key:string;ids:string[];nextCursor:string|null;loading:boolean;error:string};
 
@@ -32,7 +33,8 @@ export function useDiscovery({page,query,viewer,authorId,audience,onContent,read
       if(page==='profile'&&audience)params.set('audience',audience);
       if(cursor)params.set('cursor',cursor);
       const revision=revisionRef.current?.();
-      const response=await appFetch(`/api/posts?${params}`,{credentials:'same-origin',signal:active.controller.signal});
+      const token=page==='search'&&query.trim()?await getTurnstileToken('search',active.controller.signal):null;
+      const response=await appFetch(`/api/posts?${params}`,{credentials:'same-origin',signal:active.controller.signal,headers:token?{'cf-turnstile-response':token}:undefined});
       const payload=await response.json();
       // A missing discovery route is an empty search result to the person using
       // Search. Do not mask actual feed, profile, or library loading failures.

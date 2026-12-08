@@ -5,6 +5,8 @@ export const LOCAL_PREFIX = '/local';
 declare const __REBUR_LOCAL_TESTING_ENABLED__:boolean;
 export const LOCAL_TESTING_ENABLED = typeof __REBUR_LOCAL_TESTING_ENABLED__ !== 'undefined' && __REBUR_LOCAL_TESTING_ENABLED__;
 export const PUBLIC_MEDIA_UPLOADS_ENABLED = features.publicMediaUploads;
+export const MAX_POST_MEDIA = limits.publicPostMediaItems;
+export const MAX_POST_VIDEOS = limits.publicPostVideos;
 
 export function isLocalPath(pathname: string): boolean {
   return pathname === LOCAL_PREFIX || pathname.startsWith(`${LOCAL_PREFIX}/`);

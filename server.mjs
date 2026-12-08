@@ -28,6 +28,7 @@ import {localTestingEnabled,rejectLocalTesting} from './server/local-testing.mjs
 import {handlePublicSupport} from './server/support.mjs';
 import {configureRegionPolicy} from './server/region-policy.mjs';
 import {crawlerDirective} from './server/crawler-policy.mjs';
+import {handlePublicSitemap} from './server/sitemaps.mjs';
 
 
 // Apply versioned schema changes before accepting requests. This also supports
@@ -58,7 +59,7 @@ const port = Number(process.env.PORT || 3000);
 const localTesting = localTestingEnabled(process.env,process.env.NODE_ENV==='development');
 const adminOrigin = process.env.ADMIN_ORIGIN ? new URL(process.env.ADMIN_ORIGIN).host.toLowerCase() : '';
 const r2ConnectOrigin = (()=>{try{const endpoint=new URL(process.env.R2_ENDPOINT_URL||'');return endpoint.protocol==='https:'?endpoint.origin:'';}catch{return '';}})();
-const securityHeaders = { 'x-content-type-options':'nosniff', 'referrer-policy':'strict-origin-when-cross-origin', 'x-frame-options':'DENY', 'permissions-policy':'camera=(), microphone=(), geolocation=()', 'content-security-policy':`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ${r2ConnectOrigin}; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:` };
+const securityHeaders = { 'x-content-type-options':'nosniff', 'referrer-policy':'strict-origin-when-cross-origin', 'x-frame-options':'DENY', 'permissions-policy':'camera=(), microphone=(), geolocation=()', 'content-security-policy':`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' ${r2ConnectOrigin} https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:` };
 const sendError = (response, error, request) => {
   const status = Number(error?.status) || 500;
   if (status >= 500&&error?.code!=='region_check_unavailable') {
@@ -90,6 +91,7 @@ async function handleRequest(request, response) {
       let result;
       const pausedUpload=isPublic?publicUploadPause(requestUrl.pathname,request.method):null;
       if (pausedUpload) result=pausedUpload;
+      else if ((isPublic||isAdmin)&&requestUrl.pathname==='/api/config'&&request.method==='GET') result=Response.json({turnstileSiteKey:process.env.TURNSTILE_SITE_KEY||'',turnstileRequired:process.env.NODE_ENV==='production'},{headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
       else if (requestUrl.pathname === '/api/health' && request.method === 'GET') result = Response.json({ ok:true });
       else if (isPublic&&requestUrl.pathname==='/api/email/inbound') result=await handleInboundEmail(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,1_000_000),duplex:'half'}));
       else if(isPublic&&requestUrl.pathname.startsWith('/api/beta/')) result=await handlePublicBeta(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
@@ -127,10 +129,16 @@ async function handleRequest(request, response) {
     } catch (error) { if(!response.destroyed){if(response.headersSent)response.destroy(error);else sendError(response,error,request);} }
     return;
   }
-  if (!isAdmin && (requestUrl.pathname === '/admin'||requestUrl.pathname.startsWith('/admin/'))) {
-    response.writeHead(302,{location:'https://admin.rebur.co/','cache-control':'no-store'});response.end();return;
-  }
   if(isPublic){const directive=await postIndexingDirective(requestUrl.pathname)||await profileIndexingDirective(requestUrl.pathname);response.setHeader('x-robots-tag',directive||crawlerDirective(requestUrl.pathname));}
+  if(isPublic&&requestUrl.pathname==='/sitemaps.xml'){
+    try{
+      const result=await handlePublicSitemap(new Request(requestUrl,{method:request.method}));
+      response.statusCode=result.status;
+      for(const [name,value] of result.headers)response.setHeader(name,value);
+      response.end(Buffer.from(await result.arrayBuffer()));
+    }catch(error){sendError(response,error,request);}
+    return;
+  }
   if(/\.(?:html|css|js|mjs|json|svg|png|jpe?g|webp|ico|txt|woff2?|map)$/i.test(requestUrl.pathname)){
     handler(request,response,{ public:publicDirectory, cleanUrls:false, directoryListing:false }).catch(error=>{
       console.error('Static request failed:',error?.message || error);
@@ -140,7 +148,7 @@ async function handleRequest(request, response) {
     return;
   }
   const nonce=randomBytes(18).toString('base64url');
-  response.setHeader('content-security-policy',`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-${nonce}'; connect-src 'self' ${r2ConnectOrigin}; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:`);
+  response.setHeader('content-security-policy',`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-${nonce}' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' ${r2ConnectOrigin} https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:`);
   request.headers['x-rebur-csp-nonce']=nonce;
   renderApp(request,response);
 }

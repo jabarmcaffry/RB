@@ -1,0 +1,100 @@
+type TurnstileApi={
+  render:(container:HTMLElement,options:{
+    sitekey:string;
+    action:string;
+    execution:'execute';
+    appearance:'interaction-only';
+    size:'invisible';
+    callback:(token:string)=>void;
+    'error-callback':()=>void;
+    'expired-callback':()=>void;
+    'timeout-callback':()=>void;
+  })=>string;
+  execute:(widgetId:string)=>void;
+  remove:(widgetId:string)=>void;
+};
+
+declare global {
+  interface Window {turnstile?:TurnstileApi}
+}
+
+type TurnstileConfig={turnstileSiteKey:string;turnstileRequired:boolean};
+let configPromise:Promise<TurnstileConfig>|undefined;
+let scriptPromise:Promise<TurnstileApi>|undefined;
+
+async function config(){
+  configPromise??=fetch('/api/config',{credentials:'same-origin',cache:'no-store'})
+    .then(async response=>{
+      if(!response.ok)throw new Error('Verification settings could not be loaded.');
+      return await response.json() as TurnstileConfig;
+    });
+  try{return await configPromise;}
+  catch(error){configPromise=undefined;throw error;}
+}
+
+async function api(){
+  if(window.turnstile)return window.turnstile;
+  scriptPromise??=new Promise<TurnstileApi>((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.async=true;
+    script.defer=true;
+    script.onload=()=>window.turnstile?resolve(window.turnstile):reject(new Error('Verification failed to load.'));
+    script.onerror=()=>reject(new Error('Verification failed to load. Check your connection and try again.'));
+    document.head.appendChild(script);
+  });
+  try{return await scriptPromise;}
+  catch(error){scriptPromise=undefined;throw error;}
+}
+
+export async function getTurnstileToken(action:string,signal?:AbortSignal):Promise<string|null>{
+  if(signal?.aborted)throw new DOMException('The operation was aborted.','AbortError');
+  const settings=await config();
+  if(signal?.aborted)throw new DOMException('The operation was aborted.','AbortError');
+  if(!settings.turnstileSiteKey){
+    if(settings.turnstileRequired)throw new Error('Verification is temporarily unavailable. Try again later.');
+    return null;
+  }
+  const turnstile=await api();
+  const container=document.createElement('div');
+  container.style.position='fixed';
+  container.style.top='12px';
+  container.style.left='12px';
+  container.style.zIndex='2147483647';
+  document.body.appendChild(container);
+
+  return new Promise((resolve,reject)=>{
+    let widgetId:string|undefined;
+    let settled=false;
+    const timer=window.setTimeout(()=>finish(new Error('Verification took too long. Try again.')),120_000);
+    const abort=()=>finish(new DOMException('The operation was aborted.','AbortError'));
+    signal?.addEventListener('abort',abort,{once:true});
+    const finish=(error?:Error,token?:string)=>{
+      if(settled)return;
+      settled=true;
+      window.clearTimeout(timer);
+      signal?.removeEventListener('abort',abort);
+      if(widgetId)turnstile.remove(widgetId);
+      container.remove();
+      if(error)reject(error);
+      else resolve(token||null);
+    };
+    if(signal?.aborted){abort();return;}
+    try{
+      widgetId=turnstile.render(container,{
+        sitekey:settings.turnstileSiteKey,
+        action,
+        execution:'execute',
+        appearance:'interaction-only',
+        size:'invisible',
+        callback:token=>finish(undefined,token),
+        'error-callback':()=>finish(new Error('Verification failed. Check your connection and try again.')),
+        'expired-callback':()=>finish(new Error('Verification expired. Try again.')),
+        'timeout-callback':()=>finish(new Error('Verification timed out. Try again.')),
+      });
+      turnstile.execute(widgetId);
+    }catch(error){
+      finish(error instanceof Error?error:new Error('Verification failed. Try again.'));
+    }
+  });
+}

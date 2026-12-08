@@ -23,6 +23,19 @@ test('discovery input validates query, post, page size, and scoped microsecond c
   for(const query of ['limit=NaN','limit=-1','post=wrong','cursor=bad','audience=followers','q='+('a'.repeat(201))])assert.throws(()=>discoveryOptions(new URL('https://rebur.test/api/posts?'+query)));
 });
 
+test('public text search verifies a Turnstile token before querying posts',async()=>{
+  let verified;
+  await assert.rejects(listPublicPosts(new Request('https://rebur.test/api/posts?q=orchid',{
+    headers:{'cf-turnstile-response':'turnstile-token'},
+  }),{
+    verifyTurnstile:async(request,token,action)=>{
+      verified={host:new URL(request.url).hostname,token,action};
+      throw new Error('test completed before database access');
+    },
+  }),/test completed before database access/);
+  assert.deepEqual(verified,{host:'rebur.test',token:'turnstile-token',action:'search'});
+});
+
 test('real PostgreSQL search covers old posts and replies, respects visibility, and paginates safely',async t=>{
   const db=await PGlite.create();t.after(()=>db.close());
   const directory=new URL('./migrations/',import.meta.url);

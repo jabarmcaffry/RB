@@ -20,7 +20,7 @@ For You includes a remembered Following filter, and search can surface replies a
 
 ## Deploy
 
-Use the repository `Dockerfile` for the Render web service and background worker. Point `www.rebur.co` and `admin.rebur.co` to the web service. The web service applies Neon migrations at startup and runs the media worker unless `MEDIA_WORKER_MODE=external`; for a separate worker, use `npm run media-worker`. Configure Neon, Resend, R2, and OpenAI through Render environment settings. Admin access uses a verified Rebur company email and an emailed sign-in code. See [deployment instructions](docs/admin-platform.md) and [.env.example](.env.example).
+Use the repository `Dockerfile` for the Render web service and background worker. Point `www.rebur.net` and `admin.rebur.co` to the web service. The web service applies Neon migrations at startup and runs the media worker unless `MEDIA_WORKER_MODE=external`; for a separate worker, use `npm run media-worker`. Configure Neon, Resend, R2, and OpenAI through Render environment settings. Admin access uses a verified Rebur company email and an emailed sign-in code. See [deployment instructions](docs/admin-platform.md) and [.env.example](.env.example).
 
 ## What is implemented
 

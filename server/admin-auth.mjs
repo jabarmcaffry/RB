@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { database } from './db.mjs';
 import { issueLoginCode, loginCodeError, loginCodeHash, rateLimit, requireAuthOrigin, verifyAccountPassword } from './public-auth.mjs';
+import {verifyTurnstile} from './turnstile.mjs';
 
 const cookieName='rebur_admin_session';
 const hash=value=>createHash('sha256').update(value).digest();
@@ -21,7 +22,7 @@ async function denied(request,subject,action,reason){try{await database()`insert
 export async function beginLogin(request){
   requireAdminHost(request);
   if(request.method!=='POST')return json({error:'Use password sign-in to continue.'},405);
-  const data=await input(request),email=String(data.email||'').trim().toLowerCase(),password=typeof data.password==='string'?data.password:'';
+  const data=await input(request);await verifyTurnstile(request,data.turnstileToken,'admin_login');const email=String(data.email||'').trim().toLowerCase(),password=typeof data.password==='string'?data.password:'';
   await rateLimit(request,`admin-login:${email||'unknown'}`,8);
   const rows=await database()`select id,email,password_hash,email_verified_at,status from user_accounts where lower(email)=${email} limit 1`;
   if(!rows.length||!password||password.length>128||!await verifyAccountPassword(password,rows[0].password_hash))return json({error:'Email or password is incorrect.'},401);
@@ -35,7 +36,7 @@ export async function beginLogin(request){
 
 export async function resendAdminLoginCode(request){
   requireAdminHost(request);
-  const data=await input(request),challengeId=String(data.challengeId||'');
+  const data=await input(request);await verifyTurnstile(request,data.turnstileToken,'admin_login_resend');const challengeId=String(data.challengeId||'');
   if(!/^[A-Za-z0-9_-]{40,60}$/.test(challengeId))return json({error:'Sign in again to request a new code.'},400);
   await rateLimit(request,`admin-resend:${challengeId}`,6);
   const [account]=await database()`select a.id,a.email from login_email_challenges c join user_accounts a on a.id=c.account_id where c.id=${challengeId} and c.audience='admin' and c.used_at is null and c.expires_at>now() and c.resend_after<=now() and c.attempts<5 and a.status='active' and a.email_verified_at is not null limit 1`;
@@ -46,7 +47,7 @@ export async function resendAdminLoginCode(request){
 
 export async function verifyAdminLoginCode(request){
   requireAdminHost(request);
-  const data=await input(request),challengeId=String(data.challengeId||''),code=String(data.code||'');
+  const data=await input(request);await verifyTurnstile(request,data.turnstileToken,'admin_login_verify');const challengeId=String(data.challengeId||''),code=String(data.code||'');
   if(!/^[A-Za-z0-9_-]{40,60}$/.test(challengeId)||!/^\d{6}$/.test(code))return json({error:'Enter the six-digit code we emailed you.'},400);
   await rateLimit(request,`admin-code:${challengeId}`,8);
   const challenges=await database()`update login_email_challenges set attempts=attempts+1 where id=${challengeId} and audience='admin' and used_at is null and expires_at>now() and attempts<5 returning account_id,code_hash`;
