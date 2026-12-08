@@ -72,4 +72,7 @@ test('React Router data URLs resolve to their matching application routes',()=>{
   assert.equal(url.search,'?q=test');
   assert.deepEqual(readRoute(seed,{pathname:url.pathname,search:url.search,hash:''}),{page:'search',value:'test'});
   assert.equal(normalizeRouteDataUrl(new URL('https://www.rebur.net/404.data')).pathname,'/404');
+  const rootUrl=normalizeRouteDataUrl(new URL('https://www.rebur.net/_.data?_routes=root'));
+  assert.equal(rootUrl.pathname,'/');
+  assert.equal(rootUrl.search,'');
 });

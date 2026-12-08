@@ -66,7 +66,11 @@ export function notFoundHref(location:{pathname:string;search?:string;hash?:stri
 
 export function normalizeRouteDataUrl(url:URL){
   const normalized=new URL(url);
-  if(normalized.pathname.endsWith('.data'))normalized.pathname=normalized.pathname.slice(0,-5)||'/';
+  if(normalized.pathname.endsWith('/_.data'))normalized.pathname=normalized.pathname.slice(0,-6);
+  else if(normalized.pathname.endsWith('.data'))normalized.pathname=normalized.pathname.slice(0,-5)||'/';
+  const searchParams=new URLSearchParams(normalized.search);
+  searchParams.delete('_routes');
+  normalized.search=searchParams.size?`?${searchParams}`:'';
   return normalized;
 }
 
