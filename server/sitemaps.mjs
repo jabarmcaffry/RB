@@ -15,7 +15,7 @@ export async function buildPublicSitemap({origin=process.env.PUBLIC_APP_ORIGIN}=
     throw Object.assign(new Error('Public app origin is not configured.'),{status:503,code:'sitemap_unavailable'});
   }
 
-  const locations=[`${base.origin}/`];
+  const locations=[`${base.origin}/`,`${base.origin}/terms`,`${base.origin}/privacy`,`${base.origin}/guidelines`];
   const body=`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${locations.map(location=>`  <url><loc>${xmlEscape(location)}</loc></url>`).join('\n')}\n</urlset>\n`;
   return body;
 }

@@ -22,6 +22,7 @@ import {ProfileConnections,type ConnectionList} from './ProfileConnections';
 import {createBoost,toggleBoost,sponsoredEntries,boostContext,type Boost} from './boosts';
 import {SettingsPage,settingsPageTitle} from './SettingsPage';
 import {PageBar} from './PageBar';
+import {ContactSupport,HelpFaq} from './Support';
 import {getSettings,indexingDirective,updateSettings,clearFeedActivity,filterMutedContent,canMentionUser,canReplyToPost,canViewPostAudience,mentionsInText,notificationsEnabled,type PostAudience} from './settings';
 import {personalizedFeed,recordEngagement,votePost,searchContext,readingThresholdMs} from './ranking';
 import {useEngagement,type EntryContext} from './useEngagement';
@@ -41,7 +42,7 @@ import legalVersion from './legal-version.json';
 import { routeHref as resolveRoute, readRoute as parseRoute, notFoundHref, defaultTab, guestSearchHref, homepagePreference, type Route } from './navigation';
 import {loadRouteData} from './route-data.server';
 import './account.css';
-type Modal = {kind:'account'|'editProfile'|'about'|'terms'|'privacy'|'guidelines'|'delete'|'edit'|'repost'|'boost'|'disableTwoStep'; id?:string; type?:'post'|'reply'} | {kind:'report';id:string;type:'post'|'reply'|'profile'} | null;
+type Modal = {kind:'account'|'editProfile'|'about'|'delete'|'edit'|'repost'|'boost'|'disableTwoStep'; id?:string; type?:'post'|'reply'} | {kind:'report';id:string;type:'post'|'reply'|'profile'} | null;
 const relative=(n:number)=>{const h=Math.max(0,Math.floor((Date.now()-n)/3600000));return h<1?'Just now':h<24?`${h}h ago`:`${Math.floor(h/24)}d ago`;};
 type NoticeKind=NonNullable<Notice['kind']>;
 function makeNotices(data:Data,actor:string,post:string,kind:NoticeKind,text:string,recipients:string[],created=Date.now()):Notice[]{
@@ -312,14 +313,18 @@ function useDraft(key:string,initialValue='') {
   return [draft.key===key?draft.value:'',(value:string)=>setDraft({key,value})] as const;
 }
 
-export function loader({request}:LoaderFunctionArgs) {
+export async function loader({request}:LoaderFunctionArgs) {
   const url=new URL(request.url);
   if(!LOCAL_TESTING_ENABLED&&isLocalPath(url.pathname))throw new Response('Not found',{status:404});
   const parsed=parseRoute(emptyData(),{pathname:url.pathname,search:url.search,hash:''});
   const pathname=isLocalPath(url.pathname)?url.pathname.slice(LOCAL_PREFIX.length)||'/':url.pathname;
-  if(parsed.page==='not-found'&&(pathname.replace(/\/+$/,'')||'/')!=='/404')return redirect(notFoundHref({pathname:url.pathname,search:url.search}));
+  const normalizedPath=pathname.replace(/\/+$/,'')||'/';
+  if(normalizedPath==='/settings/support')return Response.json({},{status:404});
+  if(parsed.page==='not-found'&&normalizedPath!=='/404')return redirect(notFoundHref({pathname:url.pathname,search:url.search}));
   if(isLocalPath(url.pathname)||parsed.page==='not-found')return Response.json({});
-  return loadRouteData(request).then(payload=>Response.json(payload,{headers:{'cache-control':'private, no-store'}}));
+  const payload=await loadRouteData(request);
+  if(parsed.page==='settings'&&!payload.session?.user)return redirect('/?login=1');
+  return Response.json(payload,{headers:{'cache-control':'private, no-store'}});
 }
 
 export default function App() {
@@ -450,6 +455,12 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     if(local)return;
     const params=new URLSearchParams(window.location.search);
     if(params.get('waitlist')==='1')setModal({kind:'account',id:'waitlist'});
+    else if(params.get('login')==='1'){
+      setModal({kind:'account',id:'login'});
+      params.delete('login');
+      const search=params.toString();
+      void navigate({pathname:routerLocation.pathname,search:search?`?${search}`:''},{replace:true,state:routerLocation.state});
+    }
   },[local]);
   const [connectionList,setConnectionList]=useState<ConnectionList|null>(null);
   const [analyticsOpenId,setAnalyticsOpenId]=useState<string|null>(null);
@@ -614,7 +625,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const rawPost=route.page==='post'?data.posts.find(item=>item.id===route.value):undefined;
   const post=visibleContentData.posts.find(p=>p.id===route.value);
   const repliesPost=repliesPostId?visibleContentData.posts.find(p=>p.id===repliesPostId):route.page==='post'?post:undefined;
-  const privateAppRoute=['search','for-you','following','notifications','analytics','settings'].includes(route.page);
+  const privateAppRoute=['search','for-you','following','notifications','analytics','settings','help'].includes(route.page);
   const publicContentRoute=['profile','post'].includes(route.page);
   const contentDirective=indexingDirective(data,route.page==='profile'?profile?.id:rawPost?.author,rawPost);
   const robots=local||privateAppRoute||route.page==='not-found'?'noindex, nofollow, noimageindex, noai, noimageai':publicContentRoute?(contentDirective?`${contentDirective}, noai, noimageai`:'noai, noimageai'):'noai, noimageai';
@@ -724,7 +735,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(''),4000);return()=>clearTimeout(timer);},[toast]);
   useEffect(()=>{if(!surpriseQuiet)return;const timer=setTimeout(()=>setSurpriseQuiet(false),5000);return()=>clearTimeout(timer);},[surpriseQuiet]);
   useEffect(()=>{function close(e:PointerEvent){if(menuRef.current&&!menuRef.current.contains(e.target as Node))setMenu(null);}function escape(e:KeyboardEvent){if(e.key==='Escape')setMenu(null);}document.addEventListener('pointerdown',close);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',escape);};},[]);
-  useEffect(()=>{document.title=route.page==='post'&&post?`${excerptOf(post)} — Rebur`:route.page==='search'?`${route.value} — Rebur`:route.page==='settings'?'Settings — Rebur':'Rebur';},[route,post]);
+  useEffect(()=>{document.title=route.page==='post'&&post?`${excerptOf(post)} — Rebur`:route.page==='search'?`${route.value} — Rebur`:route.page==='settings'?'Settings — Rebur':route.page==='terms'?'Terms of Service — Rebur':route.page==='privacy'?'Privacy Policy — Rebur':route.page==='guidelines'?'Community Guidelines — Rebur':route.page==='help'?'Help center — Rebur':'Rebur';},[route,post]);
   const noteClick=(id:string):EntryContext|undefined=>{
     if(!listContext)return;
     const placement=clickedPlacement.current?.post===id?clickedPlacement.current:null;
@@ -1473,7 +1484,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       disabled={publishing||draftStorageReady.current!==me?.id}/>}/>{composerContent}
   </form>;
   const browsePage=['home','for-you','following','search'].includes(route.page);
-  const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='notifications'?'Notifications':route.page==='analytics'?'Post analytics':'Page not found';
+  const officialPage=['terms','privacy','guidelines','help'].includes(route.page);
+  const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='notifications'?'Notifications':route.page==='analytics'?'Post analytics':route.page==='terms'?'Terms of Service':route.page==='privacy'?'Privacy Policy':route.page==='guidelines'?'Community Guidelines':route.page==='help'?'Help center':'Page not found';
   const profilePageActions=route.page==='profile'&&profile&&profile.id!==me?.id
     ?<details className="more-menu profile-options" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}} onKeyDown={event=>{if(event.key==='Escape'&&event.currentTarget.open){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}}>
       <summary className="icon-button profile-options-trigger" aria-label="Profile options"><MoreHorizontal size={18}/></summary>
@@ -1530,8 +1542,12 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
         discovery={discovery} submittedPostIds={submittedPostIds} readRevision={actions.getRevision}
         onContent={payload=>setData(current=>mergePublicContent(current,payload))}
         postCard={postCard} replyCard={(post,reply)=>renderPostCard(post,{reply})} libraryReplyCard={libraryReplyCard} empty={empty}/></>}</div>:<div className="narrow-content">{empty('Profile not found','Try searching for another username.')}</div>)}
-      {route.page==='settings'&&<SettingsPage data={data} accountAccessEnabled={!local} accountEmail={routeData.session?.user?.email} accountDeletion={routeData.deletion} actionStore={actions} onActionError={failed} section={route.value} onSupportTicket={ticket=>setData(current=>({...current,supportTickets:[ticket,...(current.supportTickets||[]).filter(item=>item.id!==ticket.id)]}))} storageError={storageError} onSection={openSettingsSection} onUpdate={updatePreferences} onHomepage={setHomepage} onEdit={()=>setModal({kind:'editProfile'})} onJoin={()=>setModal({kind:'account'})} onSignOut={()=>void signOut()} onUnblock={id=>setProfileBlock(id,false)} onResolveFollow={resolveRequest} onExport={exportAccount} onMarkRead={()=>void markNotificationsRead()} onResetFeedActivity={resetFeed} onPrivacyChange={(privacy,purpose,enabled)=>{setData(current=>current.current===data.current?({...current,privacy,personalizationRestricted:privacy.personalizationRestricted,analyticsRestricted:privacy.analyticsRestricted,activityRestricted:privacy.activityRestricted,autoplayRestricted:privacy.autoplayRestricted,engagement:purpose==='personalization'||privacy.activityRestricted?[]:current.engagement,settings:{...current.settings,[current.current!]:{...current.settings?.[current.current!],...(purpose==='personalization'?{personalizeInterests:enabled}:{})}}}):current);}} onAgeRestrictionsChange={(activityRestricted,autoplayRestricted,privacy)=>setData(current=>current.current===data.current?{...current,privacy,personalizationRestricted:privacy?.personalizationRestricted,analyticsRestricted:privacy?.analyticsRestricted,activityRestricted,autoplayRestricted,engagement:privacy?.personalizationRestricted||activityRestricted?[]:current.engagement}:current)} onInfo={kind=>setModal({kind})} twoStepEnabled={twoStepEnabled} onSetTwoStep={requestTwoStepChange} onSetPush={(enabled,send)=>{if(me)void actions.run({key:'push:'+me.id,apply:current=>updateSettings(current,{notifyPush:enabled}),send,failure:error=>failed(error)});}}/>}
-      {!['home','search','for-you','following','post','profile','notifications','settings','analytics'].includes(route.page)&&<div className="narrow-content not-found-content"><h1 className="sr-only">Page not found</h1>{empty('Page not found','This page doesn’t exist.',undefined,<a className="button primary" href={routeHref({page:defaultTab(data),value:''})}>Return home</a>)}</div>}
+      {route.page==='settings'&&<SettingsPage data={data} section={route.value} accountAccessEnabled={!local} accountEmail={routeData.session?.user?.email} accountDeletion={routeData.deletion} storageError={storageError} onSection={openSettingsSection} onUpdate={updatePreferences} onHomepage={setHomepage} onEdit={()=>setModal({kind:'editProfile'})} onJoin={()=>setModal({kind:'account'})} onSignOut={()=>void signOut()} onUnblock={id=>setProfileBlock(id,false)} onResolveFollow={resolveRequest} onExport={exportAccount} onMarkRead={()=>void markNotificationsRead()} onResetFeedActivity={resetFeed} onPrivacyChange={(privacy,purpose,enabled)=>{setData(current=>current.current===data.current?({...current,privacy,personalizationRestricted:privacy.personalizationRestricted,analyticsRestricted:privacy.analyticsRestricted,activityRestricted:privacy.activityRestricted,autoplayRestricted:privacy.autoplayRestricted,engagement:purpose==='personalization'||privacy.activityRestricted?[]:current.engagement,settings:{...current.settings,[current.current!]:{...current.settings?.[current.current!],...(purpose==='personalization'?{personalizeInterests:enabled}:{})}}}):current);}} onAgeRestrictionsChange={(activityRestricted,autoplayRestricted,privacy)=>setData(current=>current.current===data.current?{...current,privacy,personalizationRestricted:privacy?.personalizationRestricted,analyticsRestricted:privacy?.analyticsRestricted,activityRestricted,autoplayRestricted,engagement:privacy?.personalizationRestricted||activityRestricted?[]:current.engagement}:current)} onInfo={kind=>setModal({kind})} twoStepEnabled={twoStepEnabled} onSetTwoStep={requestTwoStepChange} onSetPush={(enabled,send)=>{if(me)void actions.run({key:'push:'+me.id,apply:current=>updateSettings(current,{notifyPush:enabled}),send,failure:error=>failed(error)});}}/>}
+      {route.page==='terms'&&<div className="narrow-content legal-page"><TermsOfService onContact={()=>{void go('help');}}/></div>}
+      {route.page==='privacy'&&<div className="narrow-content legal-page"><PrivacyPolicy onContact={()=>{void go('help');}}/></div>}
+      {route.page==='guidelines'&&<div className="narrow-content legal-page"><CommunityGuidelines onContact={()=>{void go('help');}}/></div>}
+      {route.page==='help'&&<div className="narrow-content support-page">{!me&&new URLSearchParams(routerLocation.search).get('account')==='age-restricted'&&<p className="account-feedback error" role="alert">Your account is restricted because it does not meet Rebur’s minimum age. Contact us here if this was a mistake.</p>}<HelpFaq/><ContactSupport key={data.current||'guest'} accountId={data.current} localTickets={data.supportTickets||[]} onLocalTicket={ticket=>setData(current=>({...current,supportTickets:[ticket,...(current.supportTickets||[]).filter(item=>item.id!==ticket.id)]}))} actionStore={actions} onActionError={failed}/></div>}
+      {!['home','search','for-you','following','post','profile','notifications','settings','analytics','terms','privacy','guidelines','help'].includes(route.page)&&<div className="narrow-content not-found-content"><h1 className="sr-only">Page not found</h1>{empty('Page not found','This page doesn’t exist.',undefined,<a className="button primary" href={routeHref({page:defaultTab(data),value:''})}>Return home</a>)}</div>}
       {route.page==='analytics'&&<div className="narrow-content"><h1 className="sr-only">Post analytics</h1><AnalyticsPage data={data} id={route.value} local={local} onBack={back} onBoost={startBoost} onToggle={id=>setData(d=>toggleBoost(d,id))}/></div>}
     </main>
     {repliesOpen&&repliesPost&&repliesSheet(repliesPost)}
@@ -1539,12 +1555,12 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       <ProfileConnections key={profile.id+connectionList} data={data} profile={profile} list={connectionList} onOpen={username=>{setConnectionList(null);go('profile',username);}} onFollow={follow}/>
     </Dialog>}
     {analyticsOpenId&&<Dialog title="Post analytics" close={()=>setAnalyticsOpenId(null)}><AnalyticsPage data={data} id={analyticsOpenId} local={local} onBack={()=>setAnalyticsOpenId(null)} onBoost={id=>{setAnalyticsOpenId(null);startBoost(id);}} onToggle={id=>setData(d=>toggleBoost(d,id))}/></Dialog>}
-    {browsePage&&<Footer local={local} onContact={()=>go('settings','support')} onTerms={()=>setModal({kind:'terms'})} onPrivacy={()=>setModal({kind:'privacy'})} onGuidelines={()=>setModal({kind:'guidelines'})}/>}
+    {(browsePage||officialPage)&&<Footer local={local}/>}
     {actionErrors.length>0&&<div className="action-errors" aria-label="Unsaved actions">{actionErrors.filter(error=>route.page!=='post'||error.target!==post?.id).map(error=><div key={error.id} className="action-error" role="alert"><span>{error.message}</span>{error.retry&&<button type="button" className="text-action" onClick={()=>{setActionErrors(items=>items.filter(item=>item.id!==error.id));error.retry?.();}}>Try again</button>}<button type="button" className="icon-button" aria-label="Dismiss error" onClick={()=>setActionErrors(items=>items.filter(item=>item.id!==error.id))}><X size={16}/></button></div>)}</div>}
     {toast&&<div className="toast" role="status"><Check size={16}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={15}/></button></div>}
     {composing&&<Dialog close={()=>setComposing(false)}>{composer}</Dialog>}
-    {termsAcceptanceRequired&&me&&!(route.page==='settings'&&route.value==='support')&&<Dialog wide close={()=>{}} title="Please review Rebur’s updated terms"><p className="dialog-description">Review the updated policies to continue using Rebur.</p><div className="legal-consent"><label><input type="checkbox" checked={termsConsentChecked} onChange={event=>setTermsConsentChecked(event.target.checked)}/>I agree to the Terms of Service and Community Guidelines. I’ve read the Privacy Policy.</label><div><button type="button" className="link" onClick={()=>setModal({kind:'terms'})}>Read Terms</button><button type="button" className="link" onClick={()=>setModal({kind:'privacy'})}>Read Privacy Policy</button><button type="button" className="link" onClick={()=>setModal({kind:'guidelines'})}>Read Guidelines</button></div></div>{termsAcceptanceError&&<p className="form-error" role="alert">{termsAcceptanceError}</p>}<button className="button primary full-width" disabled={!termsConsentChecked} onClick={async()=>{setTermsAcceptanceError('');try{const response=await fetch('/api/auth/terms/accept',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({acceptTerms:true,termsVersion:legalVersion.version})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not save your acceptance.');setTermsAcceptanceRequired(false);setTermsConsentChecked(false);void syncSocial().catch(()=>undefined);void refreshPublicPosts().catch(()=>undefined);setToast('Thank you for reviewing Rebur’s updated terms.');}catch(error){setTermsAcceptanceError(error instanceof Error?error.message:'Could not save your acceptance.');}}}>Accept and continue</button></Dialog>}
-    {modal&&<Dialog account={modal.kind==='account'&&!local} wide={['terms','privacy','guidelines'].includes(modal.kind)} label={editPost?'Edit post':undefined} title={editPost?undefined:modal.kind==='account'?'Rebur Beta':modal.kind==='editProfile'?'Edit profile':modal.kind==='boost'?'Boost post':modal.kind==='disableTwoStep'?'Turn off two-step verification':modal.kind==='edit'?`Edit your ${modal.type}`:modal.kind==='delete'?`Delete this ${modal.type}?`:modal.kind==='report'?(modal.type==='profile'?'Report profile':'Report a contribution'):modal.kind==='repost'?'Repost':modal.kind==='about'?'About Rebur':modal.kind==='terms'?'Terms of Service':modal.kind==='privacy'?'Privacy Policy':'Community Guidelines'} close={()=>{if(modal.kind==='account'){setComposeAfterAccount(false);}setModal(null);}}>
+    {termsAcceptanceRequired&&me&&!['terms','privacy','guidelines','help'].includes(route.page)&&<Dialog wide close={()=>{}} title="Please review Rebur’s updated terms"><p className="dialog-description">Review the updated policies to continue using Rebur.</p><div className="legal-consent"><label><input type="checkbox" checked={termsConsentChecked} onChange={event=>setTermsConsentChecked(event.target.checked)}/>I agree to the Terms of Service and Community Guidelines. I’ve read the Privacy Policy.</label><div><a className="link" href={`${local?'/local':''}/terms`} target="_blank" rel="noreferrer">Read Terms</a><a className="link" href={`${local?'/local':''}/privacy`} target="_blank" rel="noreferrer">Read Privacy Policy</a><a className="link" href={`${local?'/local':''}/guidelines`} target="_blank" rel="noreferrer">Read Guidelines</a></div></div>{termsAcceptanceError&&<p className="form-error" role="alert">{termsAcceptanceError}</p>}<button className="button primary full-width" disabled={!termsConsentChecked} onClick={async()=>{setTermsAcceptanceError('');try{const response=await fetch('/api/auth/terms/accept',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({acceptTerms:true,termsVersion:legalVersion.version})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not save your acceptance.');setTermsAcceptanceRequired(false);setTermsConsentChecked(false);void syncSocial().catch(()=>undefined);void refreshPublicPosts().catch(()=>undefined);setToast('Thank you for reviewing Rebur’s updated terms.');}catch(error){setTermsAcceptanceError(error instanceof Error?error.message:'Could not save your acceptance.');}}}>Accept and continue</button></Dialog>}
+    {modal&&<Dialog account={modal.kind==='account'&&!local} label={editPost?'Edit post':undefined} title={editPost?undefined:modal.kind==='account'?'Rebur Beta':modal.kind==='editProfile'?'Edit profile':modal.kind==='boost'?'Boost post':modal.kind==='disableTwoStep'?'Turn off two-step verification':modal.kind==='edit'?`Edit your ${modal.type}`:modal.kind==='delete'?`Delete this ${modal.type}?`:modal.kind==='report'?(modal.type==='profile'?'Report profile':'Report a contribution'):modal.kind==='repost'?'Repost':'About Rebur'} close={()=>{if(modal.kind==='account'){setComposeAfterAccount(false);}setModal(null);}}>
       {modal.kind==='disableTwoStep'&&<DisableTwoStepForm local={local} onCancel={()=>setModal(null)} onConfirm={async password=>{
         await setTwoStep(false,password);
         setModal(current=>current?.kind==='disableTwoStep'?null:current);
@@ -1576,9 +1592,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
 
       {modal.kind==='boost'&&data.posts.find(p=>p.id===modal.id&&p.author===me?.id)&&<BoostForm data={data} post={data.posts.find(p=>p.id===modal.id)!} onAnalytics={()=>{setModal(null);setAnalyticsOpenId(modal.id!);}} onCreate={(plan,placements,keywords)=>{const id=modal.id!;setData(d=>createBoost(d,id,plan,placements,keywords));setModal(null);setAnalyticsOpenId(id);setToast('Boost preview created. No payment was taken.');}}/>}
       {modal.kind==='about'&&<div className="prose"><p>Find posts and profiles, follow accounts, and share updates with text, images, and video. Reply to posts, save them for later, and decide who can follow you.</p><div className="about-principles"><span><Search/>Search public posts and profiles.</span><span><Users/>Follow accounts and join conversations.</span><span><Compass/>Set your account to public or private.</span></div><p>Search results are ordered by relevance. Follower counts do not affect search ranking.</p></div>}
-      {modal.kind==='terms'&&<TermsOfService onContact={()=>{setModal(null);go('settings','support');}}/>}
-      {modal.kind==='privacy'&&<PrivacyPolicy onContact={()=>{setModal(null);go('settings','support');}}/>}
-      {modal.kind==='guidelines'&&<CommunityGuidelines onContact={()=>{setModal(null);go('settings','support');}}/>}
     </Dialog>}
   </div>;
 }
@@ -1627,7 +1640,7 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
   const [signupStep,setSignupStep]=useState<0|1|2>(0);
   const [ageIneligible,setAgeIneligible]=useState(false);
   const [username,setUsername]=useState('');const [email,setEmail]=useState('');const [password,setPassword]=useState('');
-  const [acceptTerms,setAcceptTerms]=useState(false);const [legal,setLegal]=useState<'terms'|'privacy'|'guidelines'|null>(null);
+  const [acceptTerms,setAcceptTerms]=useState(false);
   const [challenge,setChallenge]=useState<{id:string;resendAt:number;emailHint?:string}|null>(null);const [code,setCode]=useState('');const [seconds,setSeconds]=useState(0);
   const [error,setError]=useState('');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);const [forgotBusy,setForgotBusy]=useState(false);const [showPassword,setShowPassword]=useState(false);const [unverified,setUnverified]=useState(false);
   const authRequest=async(path:string,data:Record<string,unknown>,action:string)=>{
@@ -1789,9 +1802,9 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
         <input id="account-consent" type="checkbox" aria-labelledby="account-consent-copy" checked={acceptTerms} onChange={event=>setAcceptTerms(event.target.checked)} required/>
         <span id="account-consent-copy">
           <label htmlFor="account-consent">I agree to the </label>
-          <button type="button" className="link" onClick={()=>setLegal('terms')}>Terms</button> and{' '}
-          <button type="button" className="link" onClick={()=>setLegal('guidelines')}>Community Guidelines</button>. I’ve read the{' '}
-          <button type="button" className="link" onClick={()=>setLegal('privacy')}>Privacy Policy</button>.
+          <a className="link" href="/terms" target="_blank" rel="noreferrer">Terms</a> and{' '}
+          <a className="link" href="/guidelines" target="_blank" rel="noreferrer">Community Guidelines</a>. I’ve read the{' '}
+          <a className="link" href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.
         </span>
       </div>}
       </fieldset>
@@ -1809,9 +1822,6 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
       <span>{signingUp?'Already have an account?':'New to Rebur?'}</span>
       <button type="button" className="link" disabled={busy||forgotBusy} onClick={switchMode}>{signingUp?'Sign in':'Sign up'}</button>
     </div>
-    {legal&&<Dialog wide title={legal==='terms'?'Terms of Service':legal==='privacy'?'Privacy Policy':'Community Guidelines'} close={()=>setLegal(null)}>
-      {legal==='terms'?<TermsOfService/>:legal==='privacy'?<PrivacyPolicy/>:<CommunityGuidelines/>}
-    </Dialog>}
   </section>;
 }
 function EditReplyForm({text,onSave}:{text:string;onSave:(text:string)=>void}) {

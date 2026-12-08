@@ -1,6 +1,6 @@
 import type {PrivacyState} from './privacy';
 import {useEffect,useId,useState,type FormEvent} from 'react';
-import {appFetch as fetch} from './app-mode';
+import {appFetch as fetch,isLocalMode} from './app-mode';
 
 type BirthdayDetails={birthday:string|null;canCorrect:boolean;activityRestricted:boolean;autoplayRestricted:boolean};
 
@@ -38,7 +38,7 @@ export function BirthdaySettings({onAgeRestrictionsChange}:{onAgeRestrictionsCha
       });
       const result=await response.json();
       if(result.code==='account_age_restricted'){
-        window.location.replace('/settings/support?account=age-restricted');
+        window.location.replace(`${isLocalMode()?'/local':''}/help?account=age-restricted`);
         return;
       }
       if(!response.ok){
@@ -57,7 +57,7 @@ export function BirthdaySettings({onAgeRestrictionsChange}:{onAgeRestrictionsCha
       <div className="account-field">
         <label htmlFor={`${id}-birthday`}>Birthday</label>
         <input id={`${id}-birthday`} type="date" autoComplete="bday" value={birthday} readOnly={!details.canCorrect} disabled={busy} required onChange={event=>{setBirthday(event.target.value);setSaved(false);}}/>
-        <small>{details.canCorrect?'Your birthday is private. You can correct it once after it’s first saved.':<>Need to change it again? <a href="/settings/support">Contact support</a>.</>}</small>
+        <small>{details.canCorrect?'Your birthday is private. You can correct it once after it’s first saved.':<>Need to change it again? <a href={`${isLocalMode()?'/local':''}/help`}>Contact support</a>.</>}</small>
       </div>
       {details.canCorrect&&<>
         <div className="account-field">

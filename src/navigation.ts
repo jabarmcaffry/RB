@@ -3,7 +3,7 @@ import { migratePostId, type Data } from './model';
 import {getSettings} from './settings';
 
 export type Route = { page: string; value: string; username?: string; replyId?:string };
-const routePages=new Set(['home','for-you','following','search','profile','post','notifications','settings','analytics']);
+const routePages=new Set(['home','for-you','following','search','profile','post','notifications','settings','analytics','terms','privacy','guidelines','help']);
 
 export function homepagePreference(data: Data, account = data.current) {
   return account ? data.preferences?.[account] || 'for-you' : 'home';
@@ -39,6 +39,7 @@ export function readRoute(data: Data, location: { pathname: string; search: stri
     }
     const [page, ...parts] = path.slice(1).split('/').map(part => decodeURIComponent(part));
     const replyId=new URLSearchParams(location.search).get('reply')||undefined;
+    if(page==='settings'&&parts[0]==='support')return {page:'not-found',value:''};
     if (page.startsWith('@')) {
       const username = page.slice(1);
       if (!parts.length) return { page: 'profile', value: username };

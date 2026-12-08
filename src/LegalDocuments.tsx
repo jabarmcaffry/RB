@@ -2,13 +2,13 @@ import type {ReactNode} from 'react';
 import {isLocalMode} from './app-mode';
 import legalVersion from './legal-version.json';
 type ContactProps={onContact?:()=>void};
-function SupportLink({onContact}:ContactProps){return <a href={(isLocalMode()?'/local':'')+'/settings/support'} onClick={event=>{if(onContact&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onContact();}}}>Contact support</a>;}
+function SupportLink({onContact}:ContactProps){return <a href={(isLocalMode()?'/local':'')+'/help'} onClick={event=>{if(onContact&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onContact();}}}>Help center</a>;}
 function LegalSection({title,children}:{title:string;children:ReactNode}){return <section className="legal-section"><h3>{title}</h3>{children}</section>;}
 
 export function TermsOfService({onContact}:ContactProps={}){
   return <article className="legal-document">
     <p className="legal-updated">Effective date: {legalVersion.date}</p>
-    <p>These Terms govern your use of the Rebur website and its features, including guest browsing. “Rebur,” “we,” and “us” mean the operator of Rebur. The Community Guidelines are part of these Terms. The Privacy Policy explains how we handle your information.</p>
+    <p>These Terms govern your use of the Rebur website and its features, including guest browsing. “Rebur,” “we,” and “us” mean the operator of Rebur. The <a href={`${isLocalMode()?'/local':''}/guidelines`}>Community Guidelines</a> are part of these Terms. The <a href={`${isLocalMode()?'/local':''}/privacy`}>Privacy Policy</a> explains how we handle your information.</p>
     <LegalSection title="1. Eligibility and accounts">
       <p>To join the waitlist or use a Rebur account, you must be at least 13 and meet any higher minimum age required where you use Rebur. Enter your real birthday and verify your email. You can browse public content as a guest where account access is unavailable.</p>
       <p>You must be legally permitted to use Rebur and able to agree to these Terms. Where the law requires a parent or guardian’s permission, you must have it before using an account. If you agree to these Terms for another person or an organization, you must have authority to do so.</p>

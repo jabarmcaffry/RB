@@ -24,3 +24,9 @@
 .support-removal-notice p{margin:8px 0;color:var(--muted);line-height:1.5}
 .support-form .support-confirmation{display:flex;flex-direction:row;align-items:flex-start;gap:10px;line-height:1.5}
 .support-form .support-confirmation input{width:18px;height:18px;flex:0 0 18px;margin-top:3px}
+.help-faq{margin-bottom:28px}
+.help-faq h2{margin-bottom:12px;font-size:18px}
+.help-faq details{padding:14px 0;border-top:1px solid var(--border)}
+.help-faq summary{font-weight:600;cursor:pointer}
+.help-faq p{margin:10px 0 0;color:var(--muted);line-height:1.6}
+.help-faq a{color:var(--ink);text-underline-offset:2px}

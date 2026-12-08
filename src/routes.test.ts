@@ -10,11 +10,27 @@ test('framework routes render the app at the root and every existing deep link',
     id: 'root', path: '',
     children: routes.map(({ id, path, index }) => index ? { id, index: true } : { id, path }),
   }];
-  for (const path of ['/', '/search', '/for-you', '/following', '/@maya', '/@maya/p/example', '/p/example', '/profile/maya', '/unknown', '/local', '/local/search', '/local/@maya/p/example', '/local/settings/security']) {
+  for (const path of ['/', '/search', '/for-you', '/following', '/@maya', '/@maya/p/example', '/p/example', '/profile/maya', '/help', '/guidelines', '/terms', '/privacy', '/unknown', '/local', '/local/search', '/local/@maya/p/example', '/local/settings/security', '/local/help']) {
     const matches = matchRoutes(frameworkRoutes, path);
     assert.equal(routes.find(route => route.id === matches?.at(-1)?.route.id)?.file, 'App.tsx', path);
     assert.equal(matches?.at(-1)?.route.id, path === '/' ? 'home' : 'app', path);
   }
+});
+
+test('the public information pages use the short canonical URLs',()=>{
+  const at=(pathname:string)=>readRoute(seed,{pathname,search:'',hash:''});
+  assert.deepEqual(at('/terms'),{page:'terms',value:''});
+  assert.deepEqual(at('/privacy'),{page:'privacy',value:''});
+  assert.deepEqual(at('/guidelines'),{page:'guidelines',value:''});
+  assert.deepEqual(at('/help'),{page:'help',value:''});
+  for(const oldPath of ['/terms-of-service','/privacy-policy','/community-guidelines','/support','/contact','/settings/support']){
+    assert.equal(at(oldPath).page,'not-found',oldPath);
+  }
+  assert.equal(routeHref(seed,{page:'terms',value:''}),'/terms');
+  assert.equal(routeHref(seed,{page:'privacy',value:''}),'/privacy');
+  assert.equal(routeHref(seed,{page:'guidelines',value:''}),'/guidelines');
+  assert.equal(routeHref(seed,{page:'help',value:''},'/local'),'/local/help');
+  assert.equal(routeHref(seed,{page:'guidelines',value:''},'/local'),'/local/guidelines');
 });
 
 

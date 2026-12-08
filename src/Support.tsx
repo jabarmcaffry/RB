@@ -104,6 +104,19 @@ export function ContactSupport({accountId,localTickets,onLocalTicket,actionStore
   </div>;
 }
 
+export function HelpFaq(){
+  const href=(path:string)=>`${isLocalMode()?'/local':''}${path}`;
+  return <section className="help-faq" aria-labelledby="help-faq-heading">
+    <h2 id="help-faq-heading">Frequently asked questions</h2>
+    <details><summary>How do I join or reset my password?</summary><p>Use Join to request account access. If you already have an account, choose Forgot password? on the sign-in form and follow the email instructions.</p></details>
+    <details><summary>How do I contact Rebur and read replies?</summary><p>Send a request using the form below. You can sign in or submit as a guest. Guest requests can be reopened in this browser for 30 days; clearing its cookies removes access.</p></details>
+    <details><summary>How do I make a privacy or account-deletion request?</summary><p>Choose the privacy or deletion topic in the form below and describe your request. See the <a href={href('/privacy')}>Privacy Policy</a> for information about your choices.</p></details>
+    <details><summary>How do I report a safety issue or request image removal?</summary><p>Choose the matching topic in the form below. You can submit an intimate-image removal request without signing in; do not upload the image again.</p></details>
+    <details><summary>Where can I read Rebur’s rules and terms?</summary><p>Read the <a href={href('/guidelines')}>Community Guidelines</a>, <a href={href('/terms')}>Terms of Service</a>, and <a href={href('/privacy')}>Privacy Policy</a>.</p></details>
+    <details><summary>Why can’t I open Settings?</summary><p>Settings are available after you sign in. Public information and help are available without an account.</p></details>
+  </section>;
+}
+
 export function AdminSupport({refreshToken}:{refreshToken:number}){
   const [contentId,setContentId]=useState(''),[validRequest,setValidRequest]=useState(false);
   const [rows,setRows]=useState<SupportTicket[]>([]),[selected,setSelected]=useState<string|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);

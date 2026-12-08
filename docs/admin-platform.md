@@ -36,7 +36,7 @@ Set secrets in Render’s environment manager. Do not place populated secrets in
 | `ADMIN_EMAIL_DOMAIN` | Allowed email suffix for automatic administrator access; defaults to `rebur.co` |
 | `RESEND_API_KEY` | Resend API key for transactional account messages |
 | `EMAIL_FROM` | Verified no-reply Resend sender, such as `Rebur <no-reply@mail.rebur.co>` |
-| In-app support | `/settings/support` for help, account, privacy, and legal requests; responses appear in the app |
+| In-app help | `/help` for FAQs and account, privacy, safety, and legal requests; responses appear in the app |
 | `EMAIL_CODE_SECRET` | Optional 32-byte-plus secret for email two-step codes; defaults to the Resend API key if unset |
 | `RESEND_INBOUND_WEBHOOK_SECRET` | Resend webhook signing secret for replies sent to the automated sender address |
 | `R2_ENDPOINT_URL` | `https://df2d9b54a0a92fe5f19d4c1b41117de3.r2.cloudflarestorage.com` |
@@ -70,9 +70,11 @@ Grant only the roles needed: `moderator`, `restricted_reviewer`, `enforcement`, 
 
 - Admin sign-in checks a verified Rebur account password, requires a single-use email code with a 60-second resend interval, checks the company email suffix, and issues an eight-hour HTTP-only session backed by Neon role grants.
 - Public email/password signup, username-or-email login, logout, email verification, verification resend, and password reset are backed by Neon. New accounts must accept the recorded Terms version. Verification links establish the first session automatically. Optional email two-step sign-in uses one-time six-digit codes with expiry, attempt limits, and a server-enforced 60-second resend interval.
-- `/sitemaps.xml` lists official Rebur pages only. It currently contains the homepage; user profiles and posts are not listed.
+- `/terms`, `/privacy`, and `/guidelines` are public legal pages. `/help` combines FAQs with guest or signed-in requests and is not indexed because it can show private conversations. `/sitemaps.xml` lists the homepage and public legal pages only; user profiles and posts are not listed.
+- `/settings` is available only to signed-in accounts. Guests are sent to the homepage with the sign-in dialog.
+- Former long legal and support URLs are retired without aliases; use `/terms`, `/privacy`, `/guidelines`, and `/help`.
 - Cloudflare Turnstile is server-verified for public search, signup/login, account recovery and verification resends, and administrator sign-in. Production requests fail closed if the Turnstile keys are absent or validation is unavailable; configure the widget for both public and admin hostnames.
-- Automated account emails use the configured no-reply sender and link to Settings → Contact support. There is no support or legal email inbox. For actual reply auto-responses, configure Resend inbound receiving for the sender domain and an `email.received` webhook at `https://www.rebur.net/api/email/inbound`; store the webhook signing secret as `RESEND_INBOUND_WEBHOOK_SECRET`. Duplicate webhook events are ignored. Its auto-response directs senders back to in-app support.
+- Automated account emails use the configured no-reply sender and link directly to `/help`. There is no support or legal email inbox. For actual reply auto-responses, configure Resend inbound receiving for the sender domain and an `email.received` webhook at `https://www.rebur.net/api/email/inbound`; store the webhook signing secret as `RESEND_INBOUND_WEBHOOK_SECRET`. Duplicate webhook events are ignored. Its auto-response directs senders back to help.
 - Signed-in users can submit reports. Reports are grouped by target/category and sent to the Neon moderation queue with an audit event. Replies and post/reply likes use Neon; reply text remains held until OpenAI Moderation completes.
 - Public post attachments upload to private R2 quarantine. After processing, posts can be visible while awaiting manual review. The queue presents one review item for each complete post, with its text and all images/videos in their original order. Unposted attachments do not appear as separate review items, and attached-media decisions must use the whole-post action.
 - Posts accept at most six media attachments, including no more than one video.
@@ -94,6 +96,6 @@ Neon, R2, Resend, custom-domain DNS, and Render services require account-side co
 
 ## In-app support
 
-`/settings/support` accepts support, privacy, account-access, and legal requests, including while signed out. Signed-in requests are account-scoped. Guest requests use a random HttpOnly, SameSite=Lax cookie; only its hash is stored, and guest access stays in that browser. Clearing cookies removes access to guest conversations. No support email address is advertised or required.
+`/help` combines FAQs with support, privacy, account-access, and legal requests, including while signed out. Signed-in requests are account-scoped. Guest requests use a random HttpOnly, SameSite=Lax cookie; only its hash is stored, and guest access stays in that browser. Clearing cookies removes access to guest conversations. No support email address is advertised or required.
 
 Requests and messages are stored in `support_tickets` and `support_messages`. Only administrators can read and respond through Admin → Support inbox. Responses stay inside the app; guest requests are labeled as guests and do not establish verified account ownership. Creation and replies are rate-limited; changes are audited without logging message bodies. Local-mode support requests stay in the sandbox browser data and never contact the API.

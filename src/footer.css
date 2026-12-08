@@ -8,8 +8,8 @@
 .footer-more-trigger svg { transition: transform .15s ease; }
 .footer-more-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
 .footer-more-panel { position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 20; display: grid; min-width: 190px; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 28px rgb(0 0 0 / 12%); }
-.compact-footer .footer-more-panel button { padding: 11px 12px; border-radius: 6px; color: var(--ink); font-size: 12px; text-align: left; white-space: nowrap; }
-.compact-footer .footer-more-panel button:hover { background: var(--surface-subtle); }
+.compact-footer .footer-more-panel :is(button,a) { display: block; padding: 11px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 12px; text-align: left; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.compact-footer .footer-more-panel :is(button,a):hover { background: var(--surface-subtle); }
 .compact-footer :is(button,a):focus-visible { outline: 2px solid var(--text-muted); outline-offset: 4px; border-radius: 3px; }
 @media (max-width: 520px) {
   .compact-footer.footer { flex-wrap: nowrap; gap: 16px; padding: 18px 20px; }
