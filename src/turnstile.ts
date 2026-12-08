@@ -46,6 +46,11 @@ async function api(){
   catch(error){scriptPromise=undefined;throw error;}
 }
 
+export async function prepareTurnstile():Promise<void>{
+  const settings=await config();
+  if(settings.turnstileSiteKey)await api();
+}
+
 export async function getTurnstileToken(action:string,signal?:AbortSignal):Promise<string|null>{
   if(signal?.aborted)throw new DOMException('The operation was aborted.','AbortError');
   const settings=await config();

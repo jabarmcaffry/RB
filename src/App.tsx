@@ -6,7 +6,7 @@ import {ConversationSheet} from './ConversationSheet';
 import {conversationAncestors,conversationReplyTarget,replyFeedback,likedContributions,savedContributions,previousReplyView,type ReplyConversationHistory} from './conversation';
 import {mergePublicContent} from './public-content';
 import {useDiscovery} from './useDiscovery';
-import {getTurnstileToken} from './turnstile';
+import {getTurnstileToken,prepareTurnstile} from './turnstile';
 import {createStateWriter} from './state-writer';
 import {useOptimisticData} from './useOptimisticData';
 import {actionRequest} from './optimistic-actions';
@@ -1233,7 +1233,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     return <button className={`${type==='reply'?'text-action reply-repost':'post-action'} ${active?'active':''}`} title={active?'Undo repost':'Repost'} aria-label={type==='reply'?(active?'Undo reply repost':'Repost reply'):(active?'Undo repost':'Repost')} aria-pressed={active} onClick={()=>repost(p.id,type)}><Repeat2 size={type==='reply'?15:17}/>{count>0&&<span className="action-count">{compactNumber(count)}</span>}<span className={type==='reply'?'':'action-label'}>{active?'Reposted':'Repost'}</span></button>;
   };
   const replyRepostButton=(reply:Reply)=>repostButton(reply,'reply');
-  const searchBox=(home=false,closeOnSearch=false)=><form className={`search-box ${home?'large':''}`} onSubmit={e=>{search(e);if(closeOnSearch&&query.trim())setFeedSearchOpen(false);}}><Search size={home?21:19} strokeWidth={1.7}/><input autoFocus={closeOnSearch} aria-label="Search posts, replies, or profiles" placeholder="Search anything" value={query} onChange={e=>setQuery(e.target.value)} maxLength={200}/>{query&&<button type="button" className="icon-button clear-search" aria-label="Clear search" onClick={()=>setQuery('')}><X size={16}/></button>}{!home&&<button className="search-submit" aria-label="Search"><ArrowRight size={18}/></button>}</form>;
+  const searchBox=(home=false,closeOnSearch=false)=><form className={`search-box ${home?'large':''}`} onSubmit={e=>{search(e);if(closeOnSearch&&query.trim())setFeedSearchOpen(false);}}><Search size={home?21:19} strokeWidth={1.7}/><input autoFocus={closeOnSearch} aria-label="Search posts, replies, or profiles" placeholder="Search anything" value={query} onFocus={()=>{if(!local)void prepareTurnstile().catch(error=>console.warn('Turnstile preload failed; search will retry on submission.',error));}} onChange={e=>setQuery(e.target.value)} maxLength={200}/>{query&&<button type="button" className="icon-button clear-search" aria-label="Clear search" onClick={()=>setQuery('')}><X size={16}/></button>}{!home&&<button className="search-submit" aria-label="Search"><ArrowRight size={18}/></button>}</form>;
   const setProfileBlock=(id:string,blocked:boolean)=>{
     if(!needAccount()||!me)return;
     const apply=(current:Data)=>blocking(current,me.id,id,blocked);
