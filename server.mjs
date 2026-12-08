@@ -148,7 +148,7 @@ async function handleRequest(request, response) {
     return;
   }
   const nonce=randomBytes(18).toString('base64url');
-  response.setHeader('content-security-policy',`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-${nonce}' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' ${r2ConnectOrigin} https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:`);
+  response.setHeader('content-security-policy',`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-${nonce}' 'unsafe-eval' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' ${r2ConnectOrigin} https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:`);
   request.headers['x-rebur-csp-nonce']=nonce;
   renderApp(request,response);
 }
