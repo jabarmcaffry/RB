@@ -68,7 +68,7 @@ export function useDiscovery({page,query,viewer,authorId,audience,onContent,read
     return()=>{requestRef.current?.controller.abort();requestRef.current=null;};
   },[enabled,key,request,initialMatches,initialPayload]);
 
-  const current=state.key===key?state:{key,ids:[],nextCursor:null,loading:enabled,error:''};
+  const current=state.key===key?state:{key,ids:[],nextCursor:null,loading:false,error:''};
   return {ids:enabled?current.ids:null,loading:enabled&&current.loading,error:enabled?current.error:'',hasMore:enabled&&!!current.nextCursor,
     loadMore:()=>void request(current.nextCursor),retry:()=>void request(current.ids.length?current.nextCursor:null)};
 }

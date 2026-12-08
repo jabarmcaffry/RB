@@ -4,7 +4,6 @@ type TurnstileApi={
     action:string;
     execution:'execute';
     appearance:'interaction-only';
-    size:'invisible';
     callback:(token:string)=>void;
     'error-callback':()=>void;
     'expired-callback':()=>void;
@@ -86,7 +85,6 @@ export async function getTurnstileToken(action:string,signal?:AbortSignal):Promi
         action,
         execution:'execute',
         appearance:'interaction-only',
-        size:'invisible',
         callback:token=>finish(undefined,token),
         'error-callback':()=>finish(new Error('Verification failed. Check your connection and try again.')),
         'expired-callback':()=>finish(new Error('Verification expired. Try again.')),
