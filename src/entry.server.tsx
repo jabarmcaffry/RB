@@ -24,6 +24,7 @@ export default function handleRequest(
     const {pipe,abort}=renderToPipeableStream(
       <ServerRouter context={routerContext} url={request.url} nonce={nonce}/>,
       {
+        nonce,
         [readyOption](){
           shellRendered=true;
           const body=new PassThrough({
