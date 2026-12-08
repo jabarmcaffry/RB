@@ -39,7 +39,7 @@ import {AdminDashboard} from './admin/AdminDashboard';
 import {clearComposerDraft,loadComposerDraft,saveComposerDraft} from './draft-storage';
 import {CommunityGuidelines,PrivacyPolicy,TermsOfService} from './LegalDocuments';
 import legalVersion from './legal-version.json';
-import { routeHref as resolveRoute, readRoute as parseRoute, notFoundHref, defaultTab, guestSearchHref, homepagePreference, type Route } from './navigation';
+import { routeHref as resolveRoute, readRoute as parseRoute, notFoundHref, normalizeRouteDataUrl, defaultTab, guestSearchHref, homepagePreference, type Route } from './navigation';
 import {loadRouteData} from './route-data.server';
 import './account.css';
 type Modal = {kind:'account'|'editProfile'|'about'|'delete'|'edit'|'repost'|'boost'|'disableTwoStep'; id?:string; type?:'post'|'reply'} | {kind:'report';id:string;type:'post'|'reply'|'profile'} | null;
@@ -314,7 +314,9 @@ function useDraft(key:string,initialValue='') {
 }
 
 export async function loader({request}:LoaderFunctionArgs) {
-  const url=new URL(request.url);
+  const requestUrl=new URL(request.url);
+  const url=normalizeRouteDataUrl(requestUrl);
+  const routeRequest=url.pathname===requestUrl.pathname?request:new Request(url,request);
   if(!LOCAL_TESTING_ENABLED&&isLocalPath(url.pathname))throw new Response('Not found',{status:404});
   const parsed=parseRoute(emptyData(),{pathname:url.pathname,search:url.search,hash:''});
   const pathname=isLocalPath(url.pathname)?url.pathname.slice(LOCAL_PREFIX.length)||'/':url.pathname;
@@ -322,7 +324,7 @@ export async function loader({request}:LoaderFunctionArgs) {
   if(normalizedPath==='/settings/support')return Response.json({},{status:404});
   if(parsed.page==='not-found'&&normalizedPath!=='/404')return redirect(notFoundHref({pathname:url.pathname,search:url.search}));
   if(isLocalPath(url.pathname)||parsed.page==='not-found')return Response.json({});
-  const payload=await loadRouteData(request);
+  const payload=await loadRouteData(routeRequest);
   if(parsed.page==='settings'&&!payload.session?.user)return redirect('/?login=1');
   return Response.json(payload,{headers:{'cache-control':'private, no-store'}});
 }

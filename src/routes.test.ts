@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { matchRoutes, type RouteObject } from 'react-router';
 import routes from './routes';
-import { notFoundHref, readRoute, routeHref } from './navigation';
+import { notFoundHref, normalizeRouteDataUrl, readRoute, routeHref } from './navigation';
 import { seed } from './model';
 
 test('framework routes render the app at the root and every existing deep link', () => {
@@ -64,4 +64,12 @@ test('not-found routes use the canonical URL and retain the attempted address',(
   assert.equal(notFoundHref({pathname:'/missing/page',search:'?q=repair'}),'/404?from=%2Fmissing%2Fpage%3Fq%3Drepair');
   assert.equal(notFoundHref({pathname:'/local/missing',search:'?q=repair'}),'/local/404?from=%2Flocal%2Fmissing%3Fq%3Drepair');
   assert.deepEqual(readRoute(seed,{pathname:'/404',search:'?from=%2Fmissing%2Fpage%3Fq%3Drepair',hash:''}),{page:'not-found',value:'/missing/page?q=repair'});
+});
+
+test('React Router data URLs resolve to their matching application routes',()=>{
+  const url=normalizeRouteDataUrl(new URL('https://www.rebur.net/search.data?q=test'));
+  assert.equal(url.pathname,'/search');
+  assert.equal(url.search,'?q=test');
+  assert.deepEqual(readRoute(seed,{pathname:url.pathname,search:url.search,hash:''}),{page:'search',value:'test'});
+  assert.equal(normalizeRouteDataUrl(new URL('https://www.rebur.net/404.data')).pathname,'/404');
 });

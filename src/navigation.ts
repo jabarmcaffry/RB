@@ -64,6 +64,12 @@ export function notFoundHref(location:{pathname:string;search?:string;hash?:stri
   return `${prefix}/404?from=${encodeURIComponent(from)}`;
 }
 
+export function normalizeRouteDataUrl(url:URL){
+  const normalized=new URL(url);
+  if(normalized.pathname.endsWith('.data'))normalized.pathname=normalized.pathname.slice(0,-5)||'/';
+  return normalized;
+}
+
 function publicRouteHref(data: Data, target: Route): string {
   const { value } = target;
   const page=target.page;
