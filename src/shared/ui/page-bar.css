@@ -1,0 +1,28 @@
+.page-bar{position:sticky;top:0;z-index:20;flex-shrink:0;width:100%;border-bottom:1px solid var(--border);background:var(--paper);color:var(--ink)}
+.page-bar-inner{display:flex;align-items:center;gap:12px;width:100%;max-width:780px;min-height:72px;margin:0 auto;padding:12px 24px}
+.page-back{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;margin-left:-10px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--ink);transition:background .15s}
+.page-back:hover{background:var(--soft)}
+.page-bar-actions button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.page-bar-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px;font-weight:600;letter-spacing:-.35px;line-height:1.4}
+.page-bar-actions{display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:auto}
+.page-bar-actions button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:44px;min-height:44px;padding:0 10px;border-radius:999px;font-size:12px;color:var(--muted)}
+.page-bar-actions button:hover{background:var(--soft);color:var(--ink)}
+.page-bar-actions .profile-options-trigger{min-width:36px;min-height:36px;width:36px;height:36px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--ink)}
+.page-bar-actions .profile-options-trigger:hover{background:transparent;color:var(--ink)}
+.focus-app>main{flex:1;width:100%;min-width:0}
+.focus-app .discussion-shell,.focus-app .profile-shell,.focus-app .narrow-content{width:100%;max-width:780px;margin:28px auto 64px;padding:0 24px}
+.not-found-app>main{display:flex;align-items:center;justify-content:center}
+.not-found-app>main .not-found-content{width:100%;margin:0 auto;padding:24px}
+.not-found-content .not-found-url{display:block;max-width:100%;margin:12px 0 0;padding:10px 12px;border-radius:12px;background:var(--soft);color:var(--muted);font:inherit;font-size:12px;line-height:1.5;text-align:left;overflow-wrap:anywhere;word-break:break-word}
+.focus-app .profile-page>.profile-top{margin-top:0}
+.focus-app .page-subtitle{margin:0 0 24px;font-size:13px;line-height:1.6}
+.browse-app .header{min-height:80px}
+@media(max-width:600px){
+  .page-bar-inner{min-height:64px;padding:10px 20px;gap:10px}
+  .page-bar-title{font-size:16px}
+  .focus-app .discussion-shell,.focus-app .profile-shell,.focus-app .narrow-content{margin-top:24px;margin-bottom:40px;padding-right:20px;padding-left:20px}
+  .page-bar-actions .page-action-label{display:none}
+  .page-bar-actions button{padding:0}
+}
+@media(prefers-reduced-motion:reduce){.page-back{transition:none}}
+html[data-reduced-motion="true"] .page-back{transition:none}

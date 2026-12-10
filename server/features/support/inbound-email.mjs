@@ -1,0 +1,36 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { database } from '../../infrastructure/database.mjs';
+import {sendEmail} from '../../infrastructure/email.mjs';
+import {automatedEmailNotice} from './contact.mjs';
+
+const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
+const emailAddress=value=>{const text=String(value||'').trim();const match=text.match(/<([^<>]+)>/);return (match?.[1]||text).trim().toLowerCase();};
+
+function validSignature(request,body){
+  const secret=process.env.RESEND_INBOUND_WEBHOOK_SECRET||'';const id=request.headers.get('svix-id')||'';const timestamp=request.headers.get('svix-timestamp')||'';const signatures=request.headers.get('svix-signature')||'';
+  if(!secret.startsWith('whsec_')||!id||!timestamp||!signatures)return false;
+  const seconds=Number(timestamp);if(!Number.isFinite(seconds)||Math.abs(Date.now()/1000-seconds)>300)return false;
+  let key;try{key=Buffer.from(secret.slice(6),'base64');}catch{return false;}if(!key.length)return false;
+  const expected=createHmac('sha256',key).update(`${id}.${timestamp}.${body}`).digest();
+  return signatures.split(' ').some(entry=>{const [version,value]=entry.split(',',2);if(version!=='v1'||!value)return false;try{const actual=Buffer.from(value,'base64');return actual.length===expected.length&&timingSafeEqual(actual,expected);}catch{return false;}});
+}
+
+export async function handleInboundEmail(request){
+  if(request.method!=='POST')return json({error:'Method not allowed'},405);
+  const raw=await request.text();if(raw.length>1_000_000)return json({error:'Webhook payload too large'},413);
+  if(!validSignature(request,raw))return json({error:'Invalid webhook signature'},401);
+  let event;try{event=JSON.parse(raw);}catch{return json({error:'Invalid webhook payload'},400);}
+  if(event.type!=='email.received')return json({received:true});
+  const data=event.data||{};const emailId=String(data.email_id||'');const sender=emailAddress(data.from);const from=String(process.env.EMAIL_FROM||'');const automatedAddress=emailAddress(process.env.EMAIL_AUTOREPLY_ADDRESS||from);const senderLocal=sender.split('@')[0]||'';const headers=Object.fromEntries(Object.entries(data.headers||{}).map(([key,value])=>[key.toLowerCase(),String(value)]));
+  const recipients=Array.isArray(data.to)?data.to.map(emailAddress):[];
+  if(!emailId||!sender||!automatedAddress||!recipients.includes(automatedAddress)||sender===automatedAddress||['no-reply','noreply','mailer-daemon','postmaster'].includes(senderLocal)||headers['auto-submitted'])return json({received:true});
+  const sql=database();const claimed=await sql`insert into inbound_email_auto_replies(email_id) values (${emailId}) on conflict do nothing returning email_id`;if(!claimed.length)return json({received:true,duplicate:true});
+  try{
+    const notice=automatedEmailNotice();
+    const text='Thanks for your message.'+notice.text;
+    const html='<p>Thanks for your message.</p>'+notice.html;
+    await sendEmail(sender,'Re: Your message to Rebur',text,html,from||automatedAddress);
+    await sql`update inbound_email_auto_replies set replied_at=now() where email_id=${emailId}`;
+    return json({received:true,replied:true});
+  }catch(error){await sql`delete from inbound_email_auto_replies where email_id=${emailId} and replied_at is null`;throw error;}
+}

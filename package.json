@@ -9,8 +9,8 @@
     "build": "npm run typecheck && react-router build",
     "preview": "vite preview --host 127.0.0.1 --outDir build/client",
     "test": "node --import tsx --test \"src/**/*.test.ts\" \"server/**/*.test.ts\" \"server/**/*.test.mjs\"",
-    "migrate": "node scripts/migrate.mjs",
-    "media-worker": "node --import tsx scripts/media-worker.mjs",
+    "migrate": "node scripts/database/migrate.mjs",
+    "media-worker": "node --import tsx scripts/workers/media-worker.mjs",
     "production": "node server.mjs",
     "start": "npm run production"
   },

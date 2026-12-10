@@ -1,7 +1,7 @@
-import { reactRouter } from '@react-router/dev/vite';
+﻿import { reactRouter } from '@react-router/dev/vite';
 import { defineConfig } from 'vite';
-import {localTestingEnabled,rejectLocalTesting} from './server/local-testing.mjs';
-import {createDevelopmentAuthMiddleware} from './server/dev-auth.mjs';
+import {localTestingEnabled,rejectLocalTesting} from './server/features/local-testing/local-testing.mjs';
+import {createDevelopmentAuthMiddleware} from './server/features/auth/dev-auth.mjs';
 
 const allowedHosts = ['rb-bjvc.onrender.com'];
 

@@ -1,0 +1,120 @@
+import test from 'node:test';
+import legalVersion from '../../../src/features/legal/legal-version.json' with {type:'json'};
+import assert from 'node:assert/strict';
+import {createHash,randomUUID} from 'node:crypto';
+import {PGlite} from '@electric-sql/pglite';
+import {applyTestMigrations} from '../../test-support/migrations.mjs';
+import {neonConfig} from '@neondatabase/serverless';
+import {handlePublicSupport} from './support.mjs';
+import {handleAdminApi} from '../admin-api.mjs';
+import {handlePublicAccount} from './account.mjs';
+
+test('in-app support keeps account and guest conversations private and accepts administrator replies',async t=>{
+  const db=await PGlite.create();t.after(()=>db.close());
+  await applyTestMigrations(db);
+  const sql=async(strings,...values)=>(await db.query(strings.reduce((query,part,index)=>query+(index?'$'+index:'')+part,''),values)).rows;
+  const vars={PUBLIC_APP_ORIGIN:'https://rebur.test',ADMIN_ORIGIN:'https://admin.rebur.test',DATABASE_URL:'postgres://test:test@support.test/rebur'};
+  const before=Object.fromEntries(Object.keys(vars).map(key=>[key,process.env[key]])),previousFetch=neonConfig.fetchFunction;
+  Object.assign(process.env,vars);t.after(()=>{neonConfig.fetchFunction=previousFetch;for(const [key,value] of Object.entries(before)){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
+  neonConfig.fetchFunction=async(_url,{body})=>{const {query,params}=JSON.parse(body),{rows,fields}=await db.query(query,params,{rowMode:'array',serializers:{16:String,17:String,114:String,3802:String},parsers:{17:String,1009:String,1184:String,114:String,3802:String}});return Response.json({fields,rows:rows.map(row=>row.map(value=>value===null?null:String(value)))});};
+  const alice=randomUUID(),bob=randomUUID();
+  for(const [id,name] of [[alice,'alice'],[bob,'bob']])await sql`insert into user_accounts(beta_access,id,username,email,email_verified_at,terms_accepted_at,terms_version) values ('approved',${id},${name},${name+'@rebur.test'},now(),now(),${legalVersion.version})`;
+  for(const [subject,role] of [['support-admin','admin'],['moderator','moderator']]){
+    await sql`insert into admin_principals(subject,email) values (${subject},${subject+'@rebur.test'})`;
+    await sql`insert into admin_role_grants(subject,role,granted_by) values (${subject},${role},'test')`;
+    await sql`insert into admin_sessions(token_hash,subject,expires_at) values (${createHash('sha256').update(subject).digest()},${subject},now()+interval '1 hour')`;
+  }
+  const publicCall=(account,path='',body,cookie='',source='https://rebur.test')=>{
+    const url=new URL('/api/support'+path,'https://rebur.test');
+    const req=new Request(url,{method:body?'POST':'GET',headers:{origin:source,cookie,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+    return handlePublicSupport(req,url,{sql,rateLimit:async()=>{},session:async()=>{if(!account)throw Object.assign(Error('Sign in required'),{status:401});return {id:account};}});
+  };
+  const removedKeys=[];let removalFails=false;
+  const adminCall=(actor,path='',body)=>{const url=new URL('/api/admin/support'+path,'https://admin.rebur.test');return handleAdminApi(new Request(url,{method:body?'POST':'GET',headers:{origin:url.origin,cookie:'rebur_admin_session='+actor,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),url,{removeMediaCopies:async(...keys)=>{if(removalFails)throw Error('Test storage outage');removedKeys.push(...keys.filter(Boolean));}});};
+  const content={id:randomUUID(),messageId:randomUUID(),subject:'Privacy request',category:'privacy',message:'Please help with a privacy request.'};
+  const submitted=await publicCall(alice,'',content);assert.equal(submitted.status,201);
+  const aliceId=(await submitted.json()).ticketId;
+  assert.equal((await publicCall(alice,'',content)).status,200,'a lost receipt can be retried without a second ticket');
+  await assert.rejects(publicCall(bob,'',content),error=>error.status===409);
+  await assert.rejects(publicCall(alice,'',{...content,message:'Changed message'}),error=>error.status===409);
+  assert.equal((await sql`select count(*)::int n from support_messages where ticket_id=${aliceId}`)[0].n,1);
+  assert.equal((await (await publicCall(alice)).json()).tickets.length,1);
+  assert.equal((await (await publicCall(bob)).json()).tickets.length,0);
+  assert.equal((await (await publicCall(null)).json()).tickets.length,0);
+  await assert.rejects(publicCall(bob,'/'+aliceId,{message:'Not my request'}),error=>error.status===404);
+  await assert.rejects(publicCall(null,'/'+aliceId,{message:'Not signed in'}),error=>error.status===404);
+  await assert.rejects(publicCall(alice,'',content,'','https://evil.test'),error=>error.status===403);
+  await assert.rejects(publicCall(alice,'',{...content,message:'x'.repeat(4001)}),error=>error.status===400);
+  await assert.rejects(adminCall('moderator'),error=>error.status===403);
+  const inbox=(await (await adminCall('support-admin')).json()).tickets;
+  assert.equal(inbox[0].username,'alice');assert.equal(inbox[0].messages[0].body,content.message);
+  assert.equal((await adminCall('support-admin','/'+aliceId,{message:'We received your request.'})).status,200);
+  const answer=(await (await publicCall(alice)).json()).tickets[0];
+  assert.equal(answer.status,'waiting');assert.equal(answer.messages.at(-1).sender,'admin');
+  assert.equal(answer.messages.at(-1).body,'We received your request.');
+  assert.equal((await adminCall('support-admin','/'+aliceId,{status:'closed'})).status,200);
+  const followUp={messageId:randomUUID(),message:'One follow-up question.'};
+  await publicCall(alice,'/'+aliceId,followUp);await publicCall(alice,'/'+aliceId,followUp);
+  assert.equal((await sql`select count(*)::int n from support_messages where id=${followUp.messageId}`)[0].n,1);
+  await assert.rejects(publicCall(alice,'/'+aliceId,{...followUp,message:'Changed follow-up'}),error=>error.status===409);
+  assert.equal((await (await publicCall(alice)).json()).tickets[0].status,'open');
+
+  const guest=await publicCall(null,'',{subject:'Cannot sign in',category:'account',message:'I need account access help.'});
+  const cookie=guest.headers.get('set-cookie');assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Lax/);assert.match(cookie,/Secure/);assert.match(cookie,/Path=\/api\/support/);
+  const guestId=(await guest.json()).ticketId;
+  const authCookie=cookie.split(';')[0];
+  assert.equal((await (await publicCall(null,'',undefined,authCookie)).json()).tickets[0].id,guestId);
+  assert.equal((await (await publicCall(null,'',undefined,'rebur_support_guest='+'x'.repeat(43))).json()).tickets.length,0);
+  await assert.rejects(publicCall(null,'/'+guestId,{message:'Stolen ID without cookie'}),error=>error.status===404);
+  assert.equal((await (await publicCall(bob,'',undefined,authCookie)).json()).tickets.length,0,'guest cookies cannot cross signed-in account scopes');
+  await adminCall('support-admin','/'+guestId,{message:'You can reply here without signing in.'});
+  const guestReply=(await (await publicCall(null,'',undefined,authCookie)).json()).tickets[0];
+  assert.equal(guestReply.messages.at(-1).sender,'admin');
+  const stored=await sql`select guest_key_hash from support_tickets where id=${guestId}`;
+  assert.notEqual(Buffer.from(stored[0].guest_key_hash).toString(),authCookie.split('=')[1]);
+  await sql`insert into public_sessions(token_hash,account_id,expires_at) values (${createHash('sha256').update('alice-session').digest()},${alice},now()+interval '1 hour')`;
+  const exportUrl=new URL('https://rebur.test/api/account/export');
+  const exportResponse=await handlePublicAccount(new Request(exportUrl,{headers:{cookie:'rebur_public_session=alice-session'}}),exportUrl);
+  assert.equal(exportResponse.headers.get('content-type'),'application/zip');
+  const archive=Buffer.from(await exportResponse.arrayBuffer()),files=new Map();
+  for(let offset=archive.indexOf(Buffer.from([0x50,0x4b,0x01,0x02]));offset>=0&&archive.readUInt32LE(offset)===0x02014b50;){
+    const size=archive.readUInt32LE(offset+20),nameLength=archive.readUInt16LE(offset+28),extraLength=archive.readUInt16LE(offset+30),commentLength=archive.readUInt16LE(offset+32),localOffset=archive.readUInt32LE(offset+42);
+    const name=archive.toString('utf8',offset+46,offset+46+nameLength),localNameLength=archive.readUInt16LE(localOffset+26),localExtraLength=archive.readUInt16LE(localOffset+28),start=localOffset+30+localNameLength+localExtraLength;
+    files.set(name,archive.toString('utf8',start,start+size));offset+=46+nameLength+extraLength+commentLength;
+  }
+  const exported=JSON.parse(files.get('rebur-account.json'));
+  assert.deepEqual(exported.supportRequests.map(item=>item.id),[aliceId]);
+  assert.ok(!JSON.stringify(exported.supportRequests).includes('guest_key_hash'));
+  const audit=await sql`select reason,new_value from audit_events where entity_type='support_ticket'`;
+  assert.ok(audit.length>=6);assert.ok(!JSON.stringify(audit).includes(content.message),'audit metadata does not copy private messages');
+
+  const notice={subject:'Please remove an intimate image',category:'intimate_image',message:'This was shared without my consent.',removalNotice:{location:'A post on Rebur',contact:'requester@example.test',signature:'Test Requester',goodFaith:true,authorized:true}};
+  await assert.rejects(publicCall(null,'',{...notice,removalNotice:{...notice.removalNotice,authorized:false}}),error=>error.status===400);
+  const removalResponse=await publicCall(null,'',notice),removalCookie=removalResponse.headers.get('set-cookie').split(';')[0];
+  const {ticketId:removalId,tickets:removalTickets}=await removalResponse.json(),removalTicket=removalTickets.find(item=>item.id===removalId);
+  assert.ok(Date.parse(removalTicket.responseDueAt)>Date.now()+47*60*60*1000);
+  assert.equal(removalTicket.removalNotice.signature,'Test Requester');
+  assert.equal((await (await adminCall('support-admin')).json()).tickets[0].id,removalId,'urgent requests lead the inbox');
+  await assert.rejects(adminCall('support-admin','/'+removalId,{status:'closed'}),error=>error.status===400,'a removal request cannot close without an explanation or removal');
+  const first=randomUUID(),duplicate=randomUUID(),avatar=randomUUID(),unrelated=randomUUID(),postIds=[randomUUID(),randomUUID()],digest=Buffer.alloc(32,42);
+  for(const [mediaId,purpose] of [[first,'post'],[duplicate,'post'],[avatar,'profile_photo'],[unrelated,'post']])await sql`insert into media_assets(id,account_id,quarantine_key,approved_key,content_type,state,purpose,sha256) values (${mediaId},${alice},${'quarantine/'+mediaId},${'approved/'+mediaId},'image/png','published',${purpose},${mediaId===unrelated?Buffer.alloc(32,8):digest})`;
+  for(const [index,postId] of postIds.entries()){
+    await sql`insert into public_posts(id,account_id,body,publication_state,published_at) values (${postId},${alice},'Test content','published',now())`;
+    await sql`insert into public_post_media(post_id,media_id,position,display_name) values (${postId},${index?duplicate:first},0,'test image')`;
+  }
+  await sql`update public_profiles set avatar_media_id=${avatar} where account_id=${alice}`;
+  await assert.rejects(adminCall('support-admin','/'+removalId,{action:'remove_intimate_image',contentId:postIds[0]}),error=>error.status===400);
+  removalFails=true;
+  await assert.rejects(adminCall('support-admin','/'+removalId,{action:'remove_intimate_image',contentId:postIds[0],validRequestConfirmed:true}));
+  assert.equal((await sql`select status from support_tickets where id=${removalId}`)[0].status,'open','storage failure leaves the request open for retry');
+  removalFails=false;
+  const removed=await adminCall('support-admin','/'+removalId,{action:'remove_intimate_image',contentId:postIds[0],validRequestConfirmed:true});
+  assert.equal(removed.status,200);assert.equal((await removed.json()).removedMedia,3,'known identical copies include posts and profile photos');
+  assert.equal((await sql`select count(*)::int total from public_posts where id=any(${postIds}::uuid[]) and publication_state='removed'`)[0].total,2);
+  assert.equal((await sql`select state from media_assets where id=${unrelated}`)[0].state,'published');
+  assert.equal((await sql`select avatar_id from public_profile_photos where account_id=${alice}`)[0].avatar_id,null);
+  assert.equal(new Set(removedKeys).size,3);
+  const receipt=(await (await publicCall(null,'',undefined,removalCookie)).json()).tickets.find(item=>item.id===removalId);
+  assert.equal(receipt.status,'closed');assert.match(receipt.messages.at(-1).body,/removed/);
+  await assert.rejects(sql`insert into media_assets(account_id,quarantine_key,content_type,state,sha256) values (${alice},'quarantine/reupload','image/png','published',${digest})`,'removed hashes cannot be republished');
+});

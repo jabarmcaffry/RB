@@ -1,4 +1,4 @@
-import {handlePublicBeta} from './server/beta-invitations.mjs';
+import {handlePublicBeta} from './server/features/beta/invitations.mjs';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -8,45 +8,45 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import handler from 'serve-handler';
 import { createRequestListener } from '@react-router/node';
-import {postIndexingDirective,profileIndexingDirective} from './server/indexing.mjs';
-import { beginLogin, endSession, resendAdminLoginCode, verifyAdminLoginCode } from './server/admin-auth.mjs';
-import { handleAdminApi } from './server/admin-api.mjs';
-import { handlePublicAuth } from './server/public-auth.mjs';
-import { handleInboundEmail } from './server/inbound-email.mjs';
-import { submitReport } from './server/public-reports.mjs';
-import { completePublicUpload, startPublicUpload, publicUploadStatus, resumePublicUpload } from './server/public-media.mjs';
-import { readPublicMedia, readPublicMediaThumbnail, readProfilePhoto } from './server/public-media-read.mjs';
-import { createPublicPost, deletePublicPost, listPublicPosts, updatePublicPost } from './server/public-posts.mjs';
-import { handlePublicSocial } from './server/public-social.mjs';
-import { handlePublicContent } from './server/public-content.mjs';
-import { handlePublicState } from './server/public-state.mjs';
-import { handlePublicNotifications } from './server/public-notifications.mjs';
-import { getPublicPostAnalytics } from './server/public-analytics.mjs';
-import { handlePublicAccount } from './server/public-account.mjs';
-import {publicUploadPause} from './server/media-policy.mjs';
-import {localTestingEnabled,rejectLocalTesting} from './server/local-testing.mjs';
-import {handlePublicSupport} from './server/support.mjs';
-import {configureRegionPolicy} from './server/region-policy.mjs';
-import {crawlerDirective} from './server/crawler-policy.mjs';
-import {handlePublicSitemap} from './server/sitemaps.mjs';
+import {postIndexingDirective,profileIndexingDirective} from './server/features/seo/indexing.mjs';
+import { beginLogin, endSession, resendAdminLoginCode, verifyAdminLoginCode } from './server/features/admin/auth.mjs';
+import { handleAdminApi } from './server/http/admin-api.mjs';
+import { handlePublicAuth } from './server/http/public-api/auth.mjs';
+import { handleInboundEmail } from './server/features/support/inbound-email.mjs';
+import { submitReport } from './server/http/public-api/reports.mjs';
+import { completePublicUpload, startPublicUpload, publicUploadStatus, resumePublicUpload } from './server/http/public-api/media.mjs';
+import { readPublicMedia, readPublicMediaThumbnail, readProfilePhoto } from './server/http/public-api/media-read.mjs';
+import { createPublicPost, deletePublicPost, listPublicPosts, updatePublicPost } from './server/http/public-api/posts.mjs';
+import { handlePublicSocial } from './server/http/public-api/social.mjs';
+import { handlePublicContent } from './server/http/public-api/content.mjs';
+import { handlePublicState } from './server/http/public-api/state.mjs';
+import { handlePublicNotifications } from './server/http/public-api/notifications.mjs';
+import { getPublicPostAnalytics } from './server/http/public-api/analytics.mjs';
+import { handlePublicAccount } from './server/http/public-api/account.mjs';
+import {publicUploadPause} from './server/features/media/media-policy.mjs';
+import {localTestingEnabled,rejectLocalTesting} from './server/features/local-testing/local-testing.mjs';
+import {handlePublicSupport} from './server/http/public-api/support.mjs';
+import {configureRegionPolicy} from './server/features/privacy/region-policy.mjs';
+import {crawlerDirective} from './server/features/seo/crawler-policy.mjs';
+import {handlePublicSitemap} from './server/features/seo/sitemaps.mjs';
 
 
 // Apply versioned schema changes before accepting requests. This also supports
 // Render's free tier, which does not provide a separate pre-deploy command.
-await import('./scripts/migrate.mjs');
+await import('./scripts/database/migrate.mjs');
 
 // Run media processing with the web service by default, so uploads do not depend
 // on a separately provisioned worker. Set MEDIA_WORKER_MODE=external when one is
 // already running as a Render Background Worker.
 if(process.env.MEDIA_WORKER_MODE!=='external'){
   let stopping=false,mediaWorker;
-  const startMediaWorker=()=>{mediaWorker=spawn(process.execPath,['--import','tsx',fileURLToPath(new URL('./scripts/media-worker.mjs',import.meta.url))],{stdio:'inherit',env:process.env});mediaWorker.on('error',error=>console.error('Media worker could not start:',error.message));mediaWorker.on('exit',(code,signal)=>{if(!stopping){if(code!==0)console.error('Media worker exited unexpectedly.',code,signal||'');setTimeout(startMediaWorker,2000).unref();}});};
+  const startMediaWorker=()=>{mediaWorker=spawn(process.execPath,['--import','tsx',fileURLToPath(new URL('./scripts/workers/media-worker.mjs',import.meta.url))],{stdio:'inherit',env:process.env});mediaWorker.on('error',error=>console.error('Media worker could not start:',error.message));mediaWorker.on('exit',(code,signal)=>{if(!stopping){if(code!==0)console.error('Media worker exited unexpectedly.',code,signal||'');setTimeout(startMediaWorker,2000).unref();}});};
   const stopMediaWorker=()=>{stopping=true;mediaWorker?.kill('SIGTERM');};
   startMediaWorker();process.once('SIGTERM',stopMediaWorker);process.once('SIGINT',stopMediaWorker);
 }
 if(process.env.ACCOUNT_DELETION_WORKER_MODE!=='external'){
   let stopping=false,deletionWorker;
-  const startDeletionWorker=()=>{deletionWorker=spawn(process.execPath,[fileURLToPath(new URL('./scripts/account-deletion-worker.mjs',import.meta.url))],{stdio:'inherit',env:process.env});deletionWorker.on('error',error=>console.error('Account deletion worker could not start:',error.message));deletionWorker.on('exit',(code,signal)=>{if(!stopping){if(code!==0)console.error('Account deletion worker exited unexpectedly.',code,signal||'');setTimeout(startDeletionWorker,2000).unref();}});};
+  const startDeletionWorker=()=>{deletionWorker=spawn(process.execPath,[fileURLToPath(new URL('./scripts/workers/account-deletion-worker.mjs',import.meta.url))],{stdio:'inherit',env:process.env});deletionWorker.on('error',error=>console.error('Account deletion worker could not start:',error.message));deletionWorker.on('exit',(code,signal)=>{if(!stopping){if(code!==0)console.error('Account deletion worker exited unexpectedly.',code,signal||'');setTimeout(startDeletionWorker,2000).unref();}});};
   const stopDeletionWorker=()=>{stopping=true;deletionWorker?.kill('SIGTERM');};
   startDeletionWorker();process.once('SIGTERM',stopDeletionWorker);process.once('SIGINT',stopDeletionWorker);
 }

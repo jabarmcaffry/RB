@@ -37,9 +37,12 @@ Public accounts and social content are stored in Neon and are not restored from 
 
 ## Repository layout
 
-- `src/`: public React client and admin client under `src/admin/`.
-- `server.mjs`: Node server and host/API routing.
-- `server/admin-auth.mjs`, `server/admin-api.mjs`: admin identity, role enforcement, and API.
-- `server/public-auth.mjs`, `server/public-posts.mjs`, `server/public-reports.mjs`, `server/public-media.mjs`: public account, post, report, and upload APIs.
-- `server/storage.mjs`, `server/detectors.mjs`, `server/media/`: Cloudflare R2, OpenAI Moderation adapter, and FFmpeg processing.
-- `server/migrations/`, `scripts/`: Neon schema, migration command, and background worker.
+- `src/app/` owns the React Router app shell, route composition, entry points, and global styles.
+- `src/features/` groups browser behavior, UI, styles, and focused tests by product capability, such as account, discovery, media, and support.
+- `src/domain/` contains browser-safe product models, contracts, and pure rules. `src/shared/` contains reusable UI and browser utilities; `src/types/` contains shared type declarations.
+- `server.mjs` is the Node composition and routing entry point. `server/http/public-api/` contains HTTP handlers; it is separate from root `public/`, which contains static assets.
+- `server/features/` owns backend product capabilities. `server/infrastructure/` provides app-facing integration facades, while vendor-specific implementations live in `server/third-party/`.
+- `server/features/media/` owns backend media workflows. `server/migrations/manifest.mjs` is the canonical ordered migration list; `server/test-support/` contains shared integration-test support.
+- `scripts/database/` and `scripts/workers/` contain operational commands. `docs/architecture.md` describes dependency direction and provider replacement.
+
+Keep business rules in Rebur-owned modules and provider protocol code in `server/third-party/`. See [architecture and module boundaries](docs/architecture.md) before adding a cross-cutting module or changing an integration.
