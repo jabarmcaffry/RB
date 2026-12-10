@@ -133,4 +133,8 @@ html[data-theme="dark"] .aside-card button:hover { background: var(--hover-surfa
 .turnstile-verification-helper{margin:0 0 8px;color:var(--text-muted);font-size:11px;line-height:1.5}
 .turnstile-verification-widget{display:flex;justify-content:center;min-height:65px}
 @media(max-width:440px){.turnstile-verification-section{margin:10px 0 12px}.turnstile-verification-card{padding:10px 8px}}
+.turnstile-mount:empty{display:none}
+.turnstile-mount:not(:empty){display:block;width:100%;min-width:0}
+.search-box-wrap{width:100%}
+.header:has(> .header-search .search-turnstile-mount:not(:empty)){height:auto;min-height:80px;align-items:flex-start}
 html[data-theme="dark"] .storage-warning { background: #121212; color: var(--text-secondary); }

@@ -1,4 +1,4 @@
-import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
+import {useEffect,useState,type FormEvent,type ReactNode,type RefObject} from 'react';
 import {ArrowRight,Check,ChevronDown,Copy,KeyRound,Mail,Users} from 'lucide-react';
 import {appFetch as fetch} from './app-mode';
 
@@ -23,6 +23,7 @@ type WaitlistProps={
   onSignOut:()=>void;
   onSignIn:()=>void;
   onResend:()=>void;
+  turnstileMountRef:RefObject<HTMLDivElement|null>;
 };
 
 function formatCodeInput(value:string){
@@ -58,7 +59,7 @@ function ReferralLink({member}:{member:Membership}){
   </div>;
 }
 
-export function WaitlistStatus({verified,username,email,signedIn,busy,error,message,onGuest,onWaitlistSessionChange,onSignOut,onSignIn,onResend}:WaitlistProps){
+export function WaitlistStatus({verified,username,email,signedIn,busy,error,message,onGuest,onWaitlistSessionChange,onSignOut,onSignIn,onResend,turnstileMountRef}:WaitlistProps){
   const [member,setMember]=useState<Membership|null>(null);
   const [loading,setLoading]=useState(verified);
   const [loadError,setLoadError]=useState('');
@@ -147,6 +148,8 @@ export function WaitlistStatus({verified,username,email,signedIn,busy,error,mess
     <button type="button" className="account-primary" onClick={canSignIn?onSignIn:onGuest}>
       {canSignIn?'Sign in':approved&&signedIn?'Done':'Continue browsing'}<ArrowRight size={17} aria-hidden="true"/>
     </button>
+    {!verified&&<button type="button" className="link account-resend" disabled={busy} onClick={onResend}>{busy?'Sending…':'Resend email'}</button>}
+    <div ref={turnstileMountRef} className="turnstile-mount"/>
     {member&&!approved&&<div className="account-options">
       <details name="waitlist-options">
         <summary><Users size={17} aria-hidden="true"/>Invite friends<ChevronDown size={16} aria-hidden="true"/></summary>
@@ -167,7 +170,6 @@ export function WaitlistStatus({verified,username,email,signedIn,busy,error,mess
     {(!approved||canSignIn)&&<div className="account-footer">
       {canSignIn&&<button type="button" className="link" onClick={onGuest}>Continue browsing</button>}
       {member&&!signedIn?<button type="button" className="link" onClick={onSignOut}>Sign out</button>:<>
-        {!verified&&<button type="button" className="link" disabled={busy} onClick={onResend}>{busy?'Sending…':'Resend email'}</button>}
         <button type="button" className="link" disabled={busy} onClick={onSignIn}>Back to sign in</button>
       </>}
     </div>}

@@ -5,7 +5,7 @@ import {getTurnstileToken} from './turnstile';
 
 type PageState={key:string;ids:string[];nextCursor:string|null;loading:boolean;error:string};
 
-export function useDiscovery({page,query,viewer,authorId,audience,onContent,readRevision,initialPayload,initialKey}:{page:string;query:string;authorId?:string;audience?:PostAudience;viewer:string|null;onContent:(payload:unknown)=>void;readRevision?:()=>number;initialPayload?:any;initialKey?:string}) {
+export function useDiscovery({page,query,viewer,authorId,audience,onContent,readRevision,initialPayload,initialKey,turnstileMountRef}:{page:string;query:string;authorId?:string;audience?:PostAudience;viewer:string|null;onContent:(payload:unknown)=>void;readRevision?:()=>number;initialPayload?:any;initialKey?:string;turnstileMountRef?:{current:HTMLElement|null}}) {
   const library=page==='saved'||page==='liked';
   const enabled=(isPublicServer()||initialKey!==undefined)&&(page==='for-you'||page==='following'||page==='search'&&!query.startsWith('@')||page==='profile'&&!!authorId||library&&!!viewer);
   const key=JSON.stringify([page,page==='search'?query:'',viewer,authorId,audience]);
@@ -33,7 +33,7 @@ export function useDiscovery({page,query,viewer,authorId,audience,onContent,read
       if(page==='profile'&&audience)params.set('audience',audience);
       if(cursor)params.set('cursor',cursor);
       const revision=revisionRef.current?.();
-      const token=page==='search'&&query.trim()?await getTurnstileToken('search',active.controller.signal):null;
+      const token=page==='search'&&query.trim()?await getTurnstileToken('search',active.controller.signal,turnstileMountRef?.current):null;
       const response=await appFetch(`/api/posts?${params}`,{credentials:'same-origin',signal:active.controller.signal,headers:token?{'cf-turnstile-response':token}:undefined});
       const payload=await response.json();
       // A missing discovery route is an empty search result to the person using
@@ -52,7 +52,7 @@ export function useDiscovery({page,query,viewer,authorId,audience,onContent,read
       if(active.controller.signal.aborted||requestRef.current!==active)return;
       setState(current=>({...current,key,loading:false,error:error instanceof Error?error.message:'Could not load posts.'}));
     }finally{active.loading=false;}
-  },[enabled,key,page,query,authorId,audience,library]);
+  },[enabled,key,page,query,authorId,audience,library,turnstileMountRef]);
 
   useEffect(()=>{
     if(!enabled){requestRef.current?.controller.abort();requestRef.current=null;return;}

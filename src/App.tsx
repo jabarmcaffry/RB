@@ -617,7 +617,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const unread=notices.filter(n=>!n.read).length;
   const profile=data.people.find(p=>p.username===route.value.toLowerCase().replace(/^@/,''))||
     (renamingProfile.current?.pathname===routerLocation.pathname&&renamingProfile.current.id===me?.id?me:undefined);
-  const discovery=useDiscovery({page:route.page,query:route.value,viewer:data.current,authorId:route.page==='profile'?profile?.id:undefined,initialPayload:routeData.content,initialKey:routeData.contentKey,readRevision:actions.getRevision,onContent:payload=>setData(current=>mergePublicContent(current,payload))});
+  const searchTurnstileMountRef=useRef<HTMLDivElement>(null);
+  const discovery=useDiscovery({page:route.page,query:route.value,viewer:data.current,authorId:route.page==='profile'?profile?.id:undefined,initialPayload:routeData.content,initialKey:routeData.contentKey,readRevision:actions.getRevision,onContent:payload=>setData(current=>mergePublicContent(current,payload)),turnstileMountRef:searchTurnstileMountRef});
   const searchPostCandidates=useMemo(()=>route.page==='search'&&discovery.ids?visibleRows.posts.filter(post=>discovery.ids!.includes(post.id)||post.delivery||submittedPostIds.includes(post.id)):visibleRows.posts,[visibleRows.posts,route.page,discovery.ids,submittedPostIds]);
   const searchData={...data,posts:searchPostCandidates,replies:visibleRows.replies};
   const searchIndex=useMemo(()=>buildConversationIndex(searchData),[searchData.posts,searchData.replies,searchData.blocks,searchData.current]);
@@ -1233,7 +1234,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     return <button className={`${type==='reply'?'text-action reply-repost':'post-action'} ${active?'active':''}`} title={active?'Undo repost':'Repost'} aria-label={type==='reply'?(active?'Undo reply repost':'Repost reply'):(active?'Undo repost':'Repost')} aria-pressed={active} onClick={()=>repost(p.id,type)}><Repeat2 size={type==='reply'?15:17}/>{count>0&&<span className="action-count">{compactNumber(count)}</span>}<span className={type==='reply'?'':'action-label'}>{active?'Reposted':'Repost'}</span></button>;
   };
   const replyRepostButton=(reply:Reply)=>repostButton(reply,'reply');
-  const searchBox=(home=false,closeOnSearch=false)=><form className={`search-box ${home?'large':''}`} onSubmit={e=>{search(e);if(closeOnSearch&&query.trim())setFeedSearchOpen(false);}}><Search size={home?21:19} strokeWidth={1.7}/><input autoFocus={closeOnSearch} aria-label="Search posts, replies, or profiles" placeholder="Search anything" value={query} onFocus={()=>{if(!local)void prepareTurnstile().catch(error=>console.warn('Turnstile preload failed; search will retry on submission.',error));}} onChange={e=>setQuery(e.target.value)} maxLength={200}/>{query&&<button type="button" className="icon-button clear-search" aria-label="Clear search" onClick={()=>setQuery('')}><X size={16}/></button>}{!home&&<button className="search-submit" aria-label="Search"><ArrowRight size={18}/></button>}</form>;
+  const searchBox=(home=false,closeOnSearch=false)=><div className="search-box-wrap"><form className={`search-box ${home?'large':''}`} onSubmit={e=>{search(e);if(closeOnSearch&&query.trim())setFeedSearchOpen(false);}}><Search size={home?21:19} strokeWidth={1.7}/><input autoFocus={closeOnSearch} aria-label="Search posts, replies, or profiles" placeholder="Search anything" value={query} onFocus={()=>{if(!local)void prepareTurnstile().catch(error=>console.warn('Turnstile preload failed; search will retry on submission.',error));}} onChange={e=>setQuery(e.target.value)} maxLength={200}/>{query&&<button type="button" className="icon-button clear-search" aria-label="Clear search" onClick={()=>setQuery('')}><X size={16}/></button>}{!home&&<button className="search-submit" aria-label="Search"><ArrowRight size={18}/></button>}</form>{!home&&<div ref={searchTurnstileMountRef} className="turnstile-mount search-turnstile-mount"/>}</div>;
   const setProfileBlock=(id:string,blocked:boolean)=>{
     if(!needAccount()||!me)return;
     const apply=(current:Data)=>blocking(current,me.id,id,blocked);
@@ -1516,7 +1517,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     {!me&&!waitlistSession&&browsePage&&!local&&<BetaNotice/>}
     <main id="main-content" className={route.page==='settings'?'settings-main':''}>
       {surpriseQuiet&&route.page!=='home'&&<div className="surprise-note" role="status"><Compass size={17} aria-hidden="true"/>Nothing to explore yet.</div>}
-      {route.page==='home'&&<section className="home-content"><div className="home-search"><SearchGreeting name={me?.name}/>{searchBox(true)}<div className="search-actions"><button className="button primary" onClick={()=>search()} disabled={!query.trim()}>Search<ArrowRight size={17}/></button><button className="button secondary" onClick={surprise}><Shuffle size={17}/>Surprise me</button></div>{surpriseQuiet&&<p className="surprise-note" role="status"><Compass size={17} aria-hidden="true"/>Nothing to explore yet.</p>}</div></section>}
+      {route.page==='home'&&<section className="home-content"><div className="home-search"><SearchGreeting name={me?.name}/>{searchBox(true)}<div className="search-actions"><button className="button primary" onClick={()=>search()} disabled={!query.trim()}>Search<ArrowRight size={17}/></button><button className="button secondary" onClick={surprise}><Shuffle size={17}/>Surprise me</button></div><div ref={searchTurnstileMountRef} className="turnstile-mount search-turnstile-mount"/>{surpriseQuiet&&<p className="surprise-note" role="status"><Compass size={17} aria-hidden="true"/>Nothing to explore yet.</p>}</div></section>}
       {(route.page==='for-you'||route.page==='following')&&<div className="content-shell results-layout feed-layout"><section className="results-main"><h1 className="sr-only">{route.page==='following'?'Following':'For You'}</h1><div className="feed-view-controls" role="group" aria-label="Feed view"><button aria-pressed={route.page==='for-you'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:false}));go('for-you');}}>Recommended</button><button aria-pressed={route.page==='following'} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:true}));go('following');}}>Following</button></div>{rankedPosts.length?(route.page==='following'?followingPosts.map(feedCard):renderRanked(rankedPosts,'feed')):!discovery.loading&&!discovery.error&&empty(route.page==='following'?'Your Following feed starts with a follow':'No posts yet',route.page==='following'?'Follow people from their profiles to see their latest posts here.':'New posts will show up here.')}{discoveryControls}</section></div>}
 
       {route.page==='search'&&<div className="content-shell results-layout search-layout"><section className="results-main"><div className="results-heading search-results-heading"><h1 className="sr-only">Search results</h1><p className="search-result-count">{discovery.loading&&!resultCount?'Searching…':`${resultCount.toLocaleString()} ${resultCount===1?'result':'results'}${discovery.hasMore?' loaded':''}`}</p><button className="button secondary small-button" onClick={startPost}><Plus size={15}/>Create a post</button></div>{route.value.startsWith('@')?<div className="profile-results">{data.people.filter(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id)).map(p=><button className="person-result" key={p.id} onClick={()=>go('profile',p.username)}><Avatar person={p}/><span className="person-summary"><PersonName person={p}/>{p.bio&&<small>{p.bio}</small>}</span><ChevronRight size={18}/></button>)}{!data.people.some(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id))&&empty('No profiles found','Try searching for another username.')}</div>:results.length?renderRanked(results,'search'):!discovery.loading&&!discovery.error&&empty('Nothing here just yet','Why not be the first to share something?',<Search size={26}/>,!me&&!waitlistSession&&!local?<button type="button" className="button primary small-button" onClick={()=>setModal({kind:'account',id:'signup'})}>Join the waitlist<ArrowRight size={15} aria-hidden="true"/></button>:undefined) }{!route.value.startsWith('@')&&discoveryControls}</section></div>}
@@ -1645,8 +1646,9 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
   const [acceptTerms,setAcceptTerms]=useState(false);
   const [challenge,setChallenge]=useState<{id:string;resendAt:number;emailHint?:string}|null>(null);const [code,setCode]=useState('');const [seconds,setSeconds]=useState(0);
   const [error,setError]=useState('');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);const [forgotBusy,setForgotBusy]=useState(false);const [showPassword,setShowPassword]=useState(false);const [unverified,setUnverified]=useState(false);
-  const authRequest=async(path:string,data:Record<string,unknown>,action:string,form?:HTMLElement)=>{
-    const turnstileToken=await getTurnstileToken(action,undefined,form);
+  const turnstileMountRef=useRef<HTMLDivElement>(null);
+  const authRequest=async(path:string,data:Record<string,unknown>,action:string)=>{
+    const turnstileToken=await getTurnstileToken(action,undefined,turnstileMountRef.current);
     return fetch(path,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({...data,turnstileToken})});
   };
   useEffect(()=>{if(!challenge)return;const tick=()=>setSeconds(Math.max(0,Math.ceil((challenge.resendAt-Date.now())/1000)));tick();const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer);},[challenge]);
@@ -1673,11 +1675,11 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
     }catch(error){setError(error instanceof Error?error.message:'Could not resend the sign-in code.');}
     finally{setBusy(false);}
   };
-  const submit=async(event:FormEvent)=>{event.preventDefault();const form=event.currentTarget as HTMLElement;if(busy||forgotBusy)return;const normalizedEmail=email.trim().toLowerCase();if(email!==normalizedEmail)setEmail(normalizedEmail);setBusy(true);setError('');setMessage('');setUnverified(false);try{
-    if(challenge){const response=await authRequest('/api/auth/login/verify-code',{challengeId:challenge.id,code},'login_verify',form);const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not verify the sign-in code.');const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage'},user.twoStepEnabled===true,user.postAudience);return;}
+  const submit=async(event:FormEvent)=>{event.preventDefault();if(busy||forgotBusy)return;const normalizedEmail=email.trim().toLowerCase();if(email!==normalizedEmail)setEmail(normalizedEmail);setBusy(true);setError('');setMessage('');setUnverified(false);try{
+    if(challenge){const response=await authRequest('/api/auth/login/verify-code',{challengeId:challenge.id,code},'login_verify');const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not verify the sign-in code.');const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage'},user.twoStepEnabled===true,user.postAudience);return;}
     if(mode==='signup'&&signupStep===0){
       if(ageIneligible)return;
-      const response=await authRequest('/api/auth/signup/eligibility',{birthday},'signup_eligibility',form);
+      const response=await authRequest('/api/auth/signup/eligibility',{birthday},'signup_eligibility');
       const result=await response.json().catch(()=>({}));
       if(result.code==='signup_age_ineligible'){setAgeIneligible(true);setBirthday('');}
       if(!response.ok)throw new Error(result.error||'Could not check your birthday. Try again.');
@@ -1687,7 +1689,7 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
     const name=[firstName.trim(),lastName.trim()].filter(Boolean).join(' ');
     if(mode==='signup'&&!firstName.trim())throw new Error('Enter your first name.');
     if(mode==='signup'&&name.length>50)throw new Error('Your full name can be up to 50 characters.');
-    const response=await authRequest(mode==='signup'?'/api/auth/signup':'/api/auth/login',mode==='signup'?{firstName,lastName,username,email:normalizedEmail,password,birthday,acceptTerms,termsVersion:legalVersion.version,referral}:{identifier:normalizedEmail,password},mode==='signup'?'signup':'login',form);const result=await response.json().catch(()=>({}));if(!response.ok){const deliveryFailed=result.code==='verification_delivery_failed';setUnverified(result.code==='email_not_verified'||deliveryFailed);if(deliveryFailed){setMode('login');setPassword('');setBirthday('');}if(result.code==='signup_age_ineligible'||result.code==='invalid_birthday'){setSignupStep(0);setAgeIneligible(result.code==='signup_age_ineligible');setBirthday('');setPassword('');}throw new Error(result.error||'Account request failed.');}
+    const response=await authRequest(mode==='signup'?'/api/auth/signup':'/api/auth/login',mode==='signup'?{firstName,lastName,username,email:normalizedEmail,password,birthday,acceptTerms,termsVersion:legalVersion.version,referral}:{identifier:normalizedEmail,password},mode==='signup'?'signup':'login');const result=await response.json().catch(()=>({}));if(!response.ok){const deliveryFailed=result.code==='verification_delivery_failed';setUnverified(result.code==='email_not_verified'||deliveryFailed);if(deliveryFailed){setMode('login');setPassword('');setBirthday('');}if(result.code==='signup_age_ineligible'||result.code==='invalid_birthday'){setSignupStep(0);setAgeIneligible(result.code==='signup_age_ineligible');setBirthday('');setPassword('');}throw new Error(result.error||'Account request failed.');}
     if(mode==='signup'){setPassword('');setBirthday('');setWaitlist({verified:false});setMessage('');return;}
     if(result.waitlisted){onWaitlisted();setPassword('');setWaitlist({verified:true,username:result.username});return;}
     if(result.twoStepRequired){setChallenge({id:result.challengeId,resendAt:result.resendAt,emailHint:result.emailHint});setPassword('');setCode('');return;}
@@ -1707,7 +1709,7 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
   if(waitlist)return <WaitlistStatus
     signedIn={!!data.current} verified={waitlist.verified} username={waitlist.username} email={email}
     onGuest={onGuest} onWaitlistSessionChange={onWaitlistSessionChange} onSignOut={()=>void onWaitlistSignOut()} onResend={()=>void resend()} busy={busy} error={error} message={message}
-    onSignIn={()=>{setWaitlist(null);setMode('login');setPassword('');setMessage('');setError('');}}
+    onSignIn={()=>{setWaitlist(null);setMode('login');setPassword('');setMessage('');setError('');}} turnstileMountRef={turnstileMountRef}
   />;
 
   if(challenge)return <section>
@@ -1728,11 +1730,12 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
       <button className="account-primary" disabled={busy||code.length!==6}>
         {busy?'Verifying…':'Verify and sign in'}<ArrowRight size={17} aria-hidden="true"/>
       </button>
-    </form>
-    <div className="account-footer">
-      <button type="button" className="link" disabled={busy||seconds>0} onClick={()=>void resendCode()}>
+      <button type="button" className="link account-resend" disabled={busy||seconds>0} onClick={()=>void resendCode()}>
         {seconds>0?'Resend in '+seconds+'s':'Resend code'}
       </button>
+      <div ref={turnstileMountRef} className="turnstile-mount"/>
+    </form>
+    <div className="account-footer">
       <button type="button" className="link" disabled={busy} onClick={()=>{setChallenge(null);setCode('');setError('');setMessage('');}}>Back to sign in</button>
     </div>
   </section>;
@@ -1819,6 +1822,7 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
           {busy?(signingUp?signupStep===0?'Checking…':'Joining…':'Signing in…'):signingUp?signupStep===2?'Join waitlist':'Continue':'Sign in'}<ArrowRight size={17} aria-hidden="true"/>
         </button>
       </div>
+      <div ref={turnstileMountRef} className="turnstile-mount"/>
     </form>}
     <div className="account-footer">
       <span>{signingUp?'Already have an account?':'New to Rebur?'}</span>

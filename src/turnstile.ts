@@ -54,23 +54,17 @@ export async function prepareTurnstile():Promise<void>{
   if(settings.turnstileSiteKey)await api();
 }
 
-export async function getTurnstileToken(action:string,signal?:AbortSignal,anchor?:HTMLElement|null):Promise<string|null>{
+export async function getTurnstileToken(action:string,signal?:AbortSignal,mountTarget?:HTMLElement|null):Promise<string|null>{
   if(signal?.aborted)throw new DOMException('The operation was aborted.','AbortError');
-  const active=(typeof document==='undefined'?undefined:document.activeElement) as (HTMLElement&{closest?:Function;matches?:Function})|undefined;
-  const source=(anchor as (HTMLElement&{closest?:Function;matches?:Function})|undefined)||active;
-  const form=(source?.matches?.('form')?source:source?.closest?.('form')) as (HTMLElement&{querySelector?:Function})|undefined;
-  const actionButton=source?.matches?.('button[type="submit"],button.primary,button.account-primary,.admin-button.primary')
-    ? source
-    : form?.querySelector?.('button[type="submit"].primary,button.primary,button.account-primary,.admin-button.primary,button[type="submit"],button:not([type])') as HTMLElement|undefined;
-  const actionGroup=actionButton?.closest?.('.dialog-actions,.composer-bottom,.search-actions,.edit-composer-bottom,.account-step-actions,.account-fields,.admin-login-form,.admin-access-form') as HTMLElement|undefined;
-  const mountAfter=actionGroup||actionButton||form;
   const settings=await config();
   if(signal?.aborted)throw new DOMException('The operation was aborted.','AbortError');
   if(!settings.turnstileSiteKey){
     if(settings.turnstileRequired)throw new Error('Verification is temporarily unavailable. Try again later.');
     return null;
   }
+  if(!mountTarget?.isConnected)throw new Error('Verification could not be displayed. Please try again.');
   const turnstile=await api();
+  if(signal?.aborted)throw new DOMException('The operation was aborted.','AbortError');
   const section=document.createElement('section');
   section.className='turnstile-verification-section';
   const card=document.createElement('div');
@@ -82,8 +76,7 @@ export async function getTurnstileToken(action:string,signal?:AbortSignal,anchor
   container.className='turnstile-verification-widget';
   card.append(helper,container);
   section.appendChild(card);
-  if(mountAfter?.parentElement)mountAfter.parentElement.insertBefore(section,mountAfter.nextSibling);
-  else document.body.appendChild(section);
+  mountTarget.appendChild(section);
 
   return new Promise((resolve,reject)=>{
     let widgetId:string|undefined;
