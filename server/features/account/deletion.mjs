@@ -1,5 +1,6 @@
 import {database} from '../../infrastructure/database.mjs';
 import {approvedBucket,deleteObject,quarantineBucket} from '../../infrastructure/object-storage.mjs';
+import {deleteHlsObjects} from '../media/hls-objects.mjs';
 
 async function eraseAccount(sql,accountId){
   const targets=await sql`select id,'post'::text kind from public_posts where account_id=${accountId}
@@ -17,7 +18,6 @@ async function eraseAccount(sql,accountId){
   await sql`delete from public_follow_requests where requester_id=${accountId} or recipient_id=${accountId}`;
   await sql`delete from public_blocks where blocker_id=${accountId} or blocked_id=${accountId}`;
   await sql`delete from public_notifications where recipient_id=${accountId} or actor_id=${accountId}`;
-  await sql`delete from public_direct_messages where sender_id=${accountId} or recipient_id=${accountId}`;
   await sql`delete from public_account_state where account_id=${accountId}`;
   await sql`delete from support_tickets where account_id=${accountId}`;
   await sql`update user_reports set reporter_account_id=null,description=null where reporter_account_id=${accountId}`;
@@ -28,7 +28,7 @@ async function eraseAccount(sql,accountId){
   await sql`update moderation_cases set account_id=null where account_id=${accountId}`;
   await sql`update media_assets set state='rejected',quarantine_key='deleted/'||id::text,derivative_key=null,
     approved_key=null,poster_key=null,sha256=null,byte_size=null,required_checks_complete=false,
-    fast_start_verified_at=null,processing_version=null,updated_at=now() where account_id=${accountId}`;
+    fast_start_verified_at=null,video_processed_at=null,processing_version=null,updated_at=now() where account_id=${accountId}`;
   await sql`update public_profiles set bio='',private_account=true,allow_crawling=false,avatar_media_id=null,avatar_previous_id=null,updated_at=now() where account_id=${accountId}`;
   await sql`update user_accounts set username='deleted_'||replace(id::text,'-',''),display_name='Deleted account',
     first_name=null,last_name=null,email='deleted+'||id::text||'@accounts.invalid',password_hash=null,
@@ -62,7 +62,8 @@ export async function processDueAccountDeletions(dependencies={}){
       }
       for(const key of keys){
         const bucket=key.startsWith('approved/')?(dependencies.approvedBucket||approvedBucket)():(dependencies.quarantineBucket||quarantineBucket)();
-        await remove(bucket,key);
+        if(key.endsWith('/master.m3u8'))await deleteHlsObjects(bucket,key,{remove});
+        else await remove(bucket,key);
       }
       databaseCleanupStarted=true;
       await eraseAccount(sql,accountId);

@@ -14,7 +14,7 @@
 
 ### 1. Contain and restrict
 
-- Keep the post unpublished or remove it from public access immediately under the existing moderation controls. Do not wait for an automated detector or for Google approval.
+- Keep the post unpublished or remove it from public access immediately under the existing moderation controls. Do not wait for an automated detector or external service approval.
 - Create or register a restricted case. Use platform and case identifiers, not sensitive descriptions or attachments, in the case notes.
 - Restrict access to authorized reviewers. Do not notify or contact the account owner about a suspected report unless counsel/NCMEC or an applicable process directs otherwise.
 - A detector result, user report, or reviewer flag is a signal for assessment, not proof or by itself a legal finding.
@@ -72,7 +72,7 @@ Capture IP addresses, device identifiers, original filenames, or other contextua
 ## Current product boundary
 
 - Admin restricted cases record metadata and report/preservation status; the app does not submit CyberTipline reports or export source media to NCMEC. A reviewer can submit manually through the public form, but cannot attach media there. Rebur still needs NCMEC guidance on provider contact registration and an approved secure source-file path. The reviewer records the non-media fields submitted and accepted report number; the app archives that record with available source context after submission.
-- The app does not preview restricted case media. Google Content Safety and CSAI Match are not connected. Their absence is shown as pending and must never be treated as a passing result.
+- The app does not preview restricted case media or use external automated safety integrations. Restricted cases stay held until an authorized reviewer records the reporting decision and completes the applicable evidence-preservation step.
 - Evidence storage is separate from routine media review. Copying is available only after the report is recorded as submitted, and it fails closed if the evidence bucket or retention attestation is missing.
 - This procedure does not authorize viewing, downloading, or circulating suspected material beyond what is needed in approved systems and processes.
 

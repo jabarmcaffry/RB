@@ -8,7 +8,7 @@ import { publicVapidKey } from '../../features/notifications/delivery.mjs';
 import {accountSupportExport} from './support.mjs';
 import {clearAccountActivity} from '../../features/account/activity.mjs';
 import {privacyState,privacyConsentVersion} from '../../features/privacy/privacy-policy.mjs';
-import {readApprovedObject,readQuarantinedObject} from '../../infrastructure/object-storage.mjs';
+import {readApprovedObject} from '../../infrastructure/object-storage.mjs';
 
 const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff',...headers}});
 const bad=(message,status=400)=>Object.assign(new Error(message),{status,code:'invalid_input'});
@@ -91,25 +91,29 @@ export async function handlePublicAccount(request,url,dependencies={}){
   }
   if(path==='/api/account/export'&&request.method==='GET'){
     await rateLimit(request,`${user.id}:export`,4);
-    const [account,profile,posts,replies,follows,blocks,postLikes,replyLikes,notifications,reports,state,media,supportRequests,mediaFiles]=await Promise.all([
+    const [account,profile,posts,replies,follows,followRequests,blocks,postLikes,replyLikes,notifications,reports,state,media,supportRequests,mediaFiles,engagement,sessions,pushSubscriptions,deletionRequests]=await Promise.all([
       sql`select id,username,display_name,email,email_verified_at,created_at,terms_accepted_at,terms_version,two_step_enabled,status,birth_date::text birth_date,birth_date_corrected_at,username_changed_at,privacy_choices::text privacy_choices from user_accounts where id=${user.id}`,
-      sql`select bio,private_account,allow_crawling,allow_replies,allow_mentions,post_audience,allow_messages,show_activity_status,show_profile_in_recommendations,avatar_media_id,updated_at from public_profiles where account_id=${user.id}`,
+      sql`select bio,private_account,allow_crawling,allow_replies,allow_mentions,post_audience,show_activity_status,show_profile_in_recommendations,avatar_media_id,updated_at from public_profiles where account_id=${user.id}`,
       sql`select id,body,audience,publication_state,created_at,published_at,quoted_post_id from public_posts where account_id=${user.id} order by created_at`,
       sql`select r.id,r.post_id,r.parent_id,r.body,r.publication_state,r.created_at,r.published_at from public_replies r where r.account_id=${user.id} order by r.created_at`,
       sql`select a.username,f.created_at,'following'::text direction from public_follows f join user_accounts a on a.id=f.recipient_id where f.requester_id=${user.id} union all select a.username,f.created_at,'follower'::text direction from public_follows f join user_accounts a on a.id=f.requester_id where f.recipient_id=${user.id}`,
-      sql`select a.username,b.created_at from public_blocks b join user_accounts a on a.id=b.blocked_id where b.blocker_id=${user.id}`,
+      sql`select a.username,f.created_at,'sent'::text direction from public_follow_requests f join user_accounts a on a.id=f.recipient_id where f.requester_id=${user.id} union all select a.username,f.created_at,'received'::text direction from public_follow_requests f join user_accounts a on a.id=f.requester_id where f.recipient_id=${user.id}`,
+      sql`select a.username,b.created_at,'blocked'::text direction from public_blocks b join user_accounts a on a.id=b.blocked_id where b.blocker_id=${user.id} union all select a.username,b.created_at,'blocked_by'::text direction from public_blocks b join user_accounts a on a.id=b.blocker_id where b.blocked_id=${user.id}`,
       sql`select l.post_id,l.created_at from public_post_likes l where l.account_id=${user.id}`,
       sql`select l.reply_id,l.created_at from public_reply_likes l where l.account_id=${user.id}`,
       sql`select id,actor_id,target_kind,target_id,kind,body,read_at,created_at from public_notifications where recipient_id=${user.id} order by created_at`,
-      sql`select r.id,r.group_id,r.description,r.created_at,g.target_kind,g.target_id,g.category,g.status from user_reports r join grouped_reports g on g.id=r.group_id where r.reporter_account_id=${user.id} order by r.created_at`,
+      sql`select r.id,r.group_id,r.description,r.created_at,g.target_kind,g.target_id,g.category,g.status from user_reports r join grouped_reports g on g.id=r.group_id where r.reporter_account_id=${user.id} and not exists(select 1 from moderation_cases c where c.id=g.case_id and c.restricted) order by r.created_at`,
       sql`select state,updated_at from public_account_state where account_id=${user.id}`,
-      sql`select id,content_type,byte_size,state,purpose,created_at,updated_at,fast_start_verified_at,processing_version from media_assets where account_id=${user.id} order by created_at`,
+      sql`select id,content_type,byte_size,state,purpose,created_at,updated_at,fast_start_verified_at,processing_version,coalesce((select json_agg(json_build_object('postId',post_id,'displayName',display_name,'position',position) order by position) from public_post_media where media_id=media_assets.id),'[]'::json) post_attachments from media_assets where account_id=${user.id} and not exists(select 1 from moderation_cases c where c.restricted and (c.media_id=media_assets.id or c.target_id=media_assets.id or (c.target_kind='post' and c.target_id in(select post_id from public_post_media where media_id=media_assets.id)))) order by created_at`,
       accountSupportExport(sql,user.id),
-      sql`select id,content_type,state,quarantine_key,approved_key,created_at,
-        coalesce((select display_name from public_post_media where media_id=media_assets.id limit 1),'') display_name
-        from media_assets where account_id=${user.id} and state not in ('rejected','failed','held') order by created_at,id`
+      sql`select id,content_type,state,approved_key,processing_version,created_at,coalesce((select display_name from public_post_media where media_id=media_assets.id order by position limit 1),'') display_name from media_assets where account_id=${user.id} and state='published' and approved_key is not null and (content_type not like 'image/%' or processing_version='image-metadata-stripped-v1') and not exists(select 1 from moderation_cases c where c.restricted and (c.media_id=media_assets.id or c.target_id=media_assets.id or (c.target_kind='post' and c.target_id in(select post_id from public_post_media where media_id=media_assets.id)))) order by created_at,id`,
+      sql`select kind,context,position,event_day,created_at from public_post_engagement where account_id=${user.id} order by event_day,created_at`,
+      sql`select user_agent,created_at,last_seen_at,expires_at,revoked_at from public_sessions where account_id=${user.id} order by created_at`,
+      sql`select endpoint,created_at,last_used_at from public_push_subscriptions where account_id=${user.id} order by created_at`,
+      sql`select requested_at,scheduled_for,status,completed_at from account_deletion_requests where account_id=${user.id}`
     ]);
-    const payload={format:'rebur-account-export-v1',exportedAt:new Date().toISOString(),account:account[0]||null,profile:profile[0]||null,posts,replies,follows,blocks,postLikes,replyLikes,notifications,reports,preferences:state[0]?.state||{},preferencesUpdatedAt:state[0]?.updated_at||null,media,supportRequests};
+    const safePushServices=pushSubscriptions.map(({endpoint,created_at,last_used_at})=>{let hostname='unavailable';try{hostname=new URL(endpoint).hostname.toLowerCase();}catch{}return {serviceHost:hostname,createdAt:created_at,lastUsedAt:last_used_at};});
+    const payload={format:'rebur-account-export-v1',exportedAt:new Date().toISOString(),account:account[0]||null,profile:profile[0]||null,posts,replies,follows,followRequests,blocks,postLikes,replyLikes,notifications,reports,preferences:state[0]?.state||{},preferencesUpdatedAt:state[0]?.updated_at||null,media,supportRequests,engagement,sessions,pushServices:safePushServices,deletionRequests};
     const archive=new ZipArchive({store:true}),output=new PassThrough();
     archive.on('error',error=>output.destroy(error));
     archive.on('warning',error=>output.destroy(error));
@@ -117,11 +121,9 @@ export async function handlePublicAccount(request,url,dependencies={}){
     archive.append(JSON.stringify(payload,null,2),{name:'rebur-account.json'});
     const exportedMedia=[];
     for(const asset of mediaFiles){
-      const key=asset.quarantine_key||asset.approved_key;
+      const key=asset.approved_key;
       if(!key)continue;
-      const object=key===asset.approved_key&&!asset.quarantine_key
-        ?await (dependencies.readApprovedObject||readApprovedObject)(key)
-        :await (dependencies.readQuarantinedObject||readQuarantinedObject)(key);
+      const object=await (dependencies.readApprovedObject||readApprovedObject)(key);
       if(!object?.Body)throw Object.assign(new Error(`Uploaded media ${asset.id} could not be read for export.`),{status:503,code:'export_media_unavailable'});
       const name=`media/${asset.id}.${mediaExtension(asset.content_type)}`;
       archive.append(object.Body,{name});

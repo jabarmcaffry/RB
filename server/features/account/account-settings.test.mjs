@@ -13,6 +13,8 @@ import {handlePublicAuth} from '../../http/public-api/auth.mjs';
 test('email and password changes, media export, and scheduled deletion work end to end',async t=>{
   const db=await PGlite.create();t.after(()=>db.close());
   await applyTestMigrations(db);
+  assert.equal((await db.query("select count(*)::int n from information_schema.tables where table_name='public_direct_messages'")).rows[0].n,0);
+  assert.equal((await db.query("select count(*)::int n from information_schema.columns where table_name='public_profiles' and column_name='allow_messages'")).rows[0].n,0);
   const origin='https://rebur.test',vars={PUBLIC_APP_ORIGIN:origin,DATABASE_URL:'postgres://test:test@account.test/rebur',EMAIL_FROM:'Rebur <test@rebur.test>',RESEND_API_KEY:'test-key'};
   const priorEnv=Object.fromEntries(Object.keys(vars).map(key=>[key,process.env[key]])),priorFetch=neonConfig.fetchFunction;
   Object.assign(process.env,vars);
@@ -67,15 +69,17 @@ test('email and password changes, media export, and scheduled deletion work end 
   const mediaId=randomUUID(),postId=randomUUID();
   await db.query(`insert into media_assets(id,account_id,quarantine_key,approved_key,content_type,byte_size,state,purpose)
     values ($1,$2,$3,$4,'image/png',4,'published','post')`,[mediaId,account,`quarantine/${mediaId}`,`approved/${mediaId}`]);
+  await db.query("update media_assets set processing_version='image-metadata-stripped-v1' where id=$1",[mediaId]);
   await db.query(`insert into public_posts(id,account_id,body,publication_state,published_at)
     values ($1,$2,'A post with media','published',now())`,[postId,account]);
   await db.query(`insert into public_post_media(post_id,media_id,position,display_name) values ($1,$2,0,'image.png')`,[postId,mediaId]);
   const exportToken='export-session';
   await db.query('insert into public_sessions(token_hash,account_id,expires_at) values ($1,$2,now()+interval \'1 day\')',[createHash('sha256').update(exportToken).digest(),account]);
+  await db.query("insert into public_push_subscriptions(account_id,endpoint,p256dh,auth_secret) values ($1,'https://fcm.googleapis.com/fcm/send/private-endpoint','public-key-that-must-not-export','secret-auth-that-must-not-export')",[account]);
+  await db.query("insert into public_post_engagement(post_id,account_id,kind,context,event_day) values ($1,$2,'impression','search:private query',current_date)",[postId,account]);
   const mediaRequest=new Request(new URL('/api/account/export',origin),{headers:{cookie:`rebur_public_session=${exportToken}`}});
   const exported=await handlePublicAccount(mediaRequest,new URL(mediaRequest.url),{
-    readQuarantinedObject:async key=>({Body:Readable.from(Buffer.from(key===`quarantine/${mediaId}`?'actual uploaded image':'wrong'))}),
-    readApprovedObject:async()=>({Body:Readable.from(Buffer.from('approved'))}),
+    readApprovedObject:async key=>({Body:Readable.from(Buffer.from(key===`approved/${mediaId}`?'metadata-stripped image':'wrong'))}),
   });
   assert.equal(exported.headers.get('content-type'),'application/zip');
   const zip=Buffer.from(await exported.arrayBuffer()),files=new Map();
@@ -84,8 +88,14 @@ test('email and password changes, media export, and scheduled deletion work end 
     const name=zip.toString('utf8',offset+46,offset+46+nameLength),localNameLength=zip.readUInt16LE(localOffset+26),localExtraLength=zip.readUInt16LE(localOffset+28),start=localOffset+30+localNameLength+localExtraLength;
     files.set(name,zip.toString('utf8',start,start+compressedSize));offset+=46+nameLength+extraLength+commentLength;
   }
-  assert.equal(files.get(`media/${mediaId}.png`),'actual uploaded image');
-  assert.ok(JSON.parse(files.get('rebur-account.json')).account);
+  assert.equal(files.get(`media/${mediaId}.png`),'metadata-stripped image');
+  const exportPayload=JSON.parse(files.get('rebur-account.json'));
+  assert.ok(exportPayload.account);
+  assert.equal(exportPayload.engagement[0].context,'search:private query');
+  assert.equal(exportPayload.pushServices[0].serviceHost,'fcm.googleapis.com');
+  assert.equal(JSON.stringify(exportPayload).includes('private-endpoint'),false);
+  assert.equal(JSON.stringify(exportPayload).includes('must-not-export'),false);
+  assert.equal(JSON.stringify(exportPayload).includes(passwordHash),false);
   assert.equal(JSON.parse(files.get('media-manifest.json'))[0].file,`media/${mediaId}.png`);
 
   const deletionUrl=new URL('/api/account/deletion',origin),currentToken='deletion-session';

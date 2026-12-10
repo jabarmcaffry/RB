@@ -41,4 +41,8 @@ export const MIGRATIONS = Object.freeze([
   '038_account_settings_security.sql',
   '039_public_indexing_default.sql',
   '040_public_help_url.sql',
+  '041_remove_inactive_messaging.sql',
+  '042_strip_legacy_image_metadata.sql',
+  '043_retire_unconnected_safety_checks.sql',
+  '044_hls_video_processing.sql',
 ]);

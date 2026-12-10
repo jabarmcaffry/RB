@@ -20,6 +20,7 @@
     "@neondatabase/serverless": "^1.2.0",
     "@react-router/node": "^8.5.3",
     "archiver": "^8.0.0",
+    "hls.js": "^1.7.5",
     "isbot": "^5.2.2",
     "jose": "^6.2.12",
     "lucide-react": "^0.468.0",

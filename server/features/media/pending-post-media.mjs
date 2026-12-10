@@ -18,6 +18,7 @@ export async function stagePostMedia(sql,media,bytes,poster,dependencies={}){
   if(!review)return null;
 
   const video=media.content_type.startsWith('video/');
+  if(video)return {reviewId:review.id,result:null,key:null,posterKey:null,discard:async()=>{}};
   const key=`approved/${media.id}/pending/${randomUUID()}`;
   const posterKey=poster?`${key}/poster.jpg`:null;
   const store=dependencies.store||storeApprovedObject;
@@ -54,7 +55,7 @@ export async function stagePostMedia(sql,media,bytes,poster,dependencies={}){
   }
 }
 
-export async function finishProcessedPostMedia(sql,job,media,{derivativeKey,posterKey,fastStart,stage}){
+export async function finishProcessedPostMedia(sql,job,media,{derivativeKey,posterKey,videoProcessedAt,stage}){
   const result=stage?.result;
   const errorCode=stage?.errorCode;
   const restricted=result?.categories?.['sexual/minors']===true;
@@ -75,12 +76,12 @@ export async function finishProcessedPostMedia(sql,job,media,{derivativeKey,post
         approved_key=case when exists(select 1 from eligible) then ${stage?.key??null} else null end,
         poster_key=case when exists(select 1 from eligible) and ${!!stage?.key} then ${stage?.posterKey??null} else ${posterKey} end,
         state=case when exists(select 1 from eligible) and ${!!stage?.key} then 'published' else 'held' end,
-        fast_start_verified_at=${fastStart},processing_version=${video?'fresh-start-v1':'image-upload-verified-v1'},updated_at=now()
+        fast_start_verified_at=null,video_processed_at=${video?videoProcessedAt:null},processing_version=${video?'hls-h264-aac-v1':'image-metadata-stripped-v1'},updated_at=now()
       where m.id=${media.id} and m.state in ('uploaded','processing') and exists(select 1 from finished)
       returning m.id,m.account_id,m.approved_key
     ), checks as (
-      update detector_runs d set state='passed',result_code=${video?'faststart_verified':'upload_size_verified'},
-        safe_summary=${video?'MP4 uses browser-compatible H.264/AAC with Fast Start':'Private image upload verified'},completed_at=now()
+      update detector_runs d set state='passed',result_code=${video?'hls_h264_aac_verified':'image_metadata_stripped'},
+        safe_summary=${video?'Private HLS renditions validated as H.264 video and AAC audio':'Private image upload re-encoded with metadata removed'},completed_at=now()
       where d.provider='upload_processor' and d.case_id in(
         select c.id from moderation_cases c join processed p on p.id=c.media_id where c.source='upload'
       )
@@ -88,7 +89,7 @@ export async function finishProcessedPostMedia(sql,job,media,{derivativeKey,post
     ), image_check as (
       update detector_runs d set state=${errorCode?'failed':flagged?'flagged':'passed'},model_version=${result?.model??null},
         category_scores=${JSON.stringify({scores:result?.scores,categories:result?.categories})}::jsonb,
-        result_code=${errorCode|| (flagged?'flagged':'clear')},safe_summary=${errorCode?'Image check unavailable; awaiting whole-post review':flagged?'Image flagged for whole-post review':'Image passed the automated check and is awaiting manual review'},completed_at=now()
+        result_code=${errorCode|| (flagged?'flagged':'clear')},safe_summary=${errorCode?'Image check unavailable; awaiting whole-post review':flagged?'Image flagged for whole-post review':'Metadata-stripped image passed the automated check and is awaiting manual review'},completed_at=now()
       where d.provider='openai' and d.case_id=${stage?.reviewId??null} and ${!!result||!!errorCode} and exists(select 1 from processed)
       returning d.id
     ), signal as (
@@ -98,9 +99,6 @@ export async function finishProcessedPostMedia(sql,job,media,{derivativeKey,post
     ), metadata as (
       insert into restricted_case_metadata(case_id,workflow,preservation_state)
       select id,'provider_signal_assessment','pending' from signal returning case_id
-    ), restricted_check as (
-      insert into detector_runs(case_id,provider,state,required,result_code,safe_summary)
-      select id,'google_content_safety','pending',true,'approval_pending','Awaiting approved Google integration' from signal returning case_id
     )
     select p.approved_key from finished f cross join processed p
   `;

@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Maximize2,Minimize2,Pause,Play,Repeat,Volume2,VolumeX} from 'lucide-react';
+import type Hls from 'hls.js';
 import {isLocalMode} from '../../shared/runtime/app-mode';
 import {readLocalMedia,removeLocalMedia,saveLocalMedia} from '../../shared/browser/local-media';
 
@@ -15,6 +16,15 @@ type ScrollVideo={
   hideControls:()=>void;
 };
 const visibleThreshold=0.25;
+type VideoQuality='480p'|'720p'|'1080p';
+const videoQualities:VideoQuality[]=['480p','720p','1080p'];
+const qualityPreferenceKey='rebur.videoQuality';
+function readQualityPreference():VideoQuality{
+  if(typeof window==='undefined')return '720p';
+  try{const saved=window.localStorage.getItem(qualityPreferenceKey);if(videoQualities.includes(saved as VideoQuality))return saved as VideoQuality;}catch{}
+  return '720p';
+}
+function qualityPlaylist(url:string,quality:VideoQuality){return url.replace(/master\.m3u8(?=[?#]|$)/,`${quality}/index.m3u8`);}
 const scrollVideos=new Map<Element,ScrollVideo>();
 let activeVideo:ScrollVideo|undefined;
 let videoObserver:IntersectionObserver|undefined;
@@ -94,17 +104,21 @@ export function isSupportedMediaFile(file:Pick<File,'name'|'type'>):boolean{
 
 export async function saveMedia(file:File):Promise<Attachment>{if(isLocalMode())return saveLocalMedia(file);throw new Error('Media uploads require the server safety and storage workflow.');}
 export async function removeMedia(id?:string):Promise<void>{if(isLocalMode()&&id?.startsWith('local-'))await removeLocalMedia(id);}
-export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSaver=false,autoplay=false}:{dataSaver?:boolean;autoplay?:boolean;attachment?:Attachment;file?:File;blob?:Blob;ready?:boolean;preview?:boolean}){
+export function PostMedia({attachment,file,blob,src,ready=true,preview=false,dataSaver=false,autoplay=false}:{dataSaver?:boolean;autoplay?:boolean;attachment?:Attachment;file?:File;blob?:Blob;src?:string;ready?:boolean;preview?:boolean}){
   const [url,setUrl]=useState(''),[unavailable,setUnavailable]=useState(false),[playing,setPlaying]=useState(false),[hasPlayed,setHasPlayed]=useState(false),[muted,setMuted]=useState(true),[loopVideo,setLoopVideo]=useState(true),[controlsVisible,setControlsVisible]=useState(false),[playbackRate,setPlaybackRate]=useState(1),[fullscreen,setFullscreen]=useState(false),[currentTime,setCurrentTime]=useState(0),[duration,setDuration]=useState(0);
-  const videoRef=useRef<HTMLVideoElement>(null),canvasRef=useRef<HTMLCanvasElement>(null),surfaceRef=useRef<HTMLSpanElement>(null),hideControlsTimer=useRef<number|undefined>(undefined),holdTimer=useRef<number|undefined>(undefined),holdTriggered=useRef(false);
+  const [preferredQuality,setPreferredQuality]=useState<VideoQuality>(readQualityPreference());
+  const preferredQualityRef=useRef(preferredQuality);
+  const [availableQualities,setAvailableQualities]=useState<VideoQuality[]>([]);
+  const videoRef=useRef<HTMLVideoElement>(null),canvasRef=useRef<HTMLCanvasElement>(null),surfaceRef=useRef<HTMLSpanElement>(null),hideControlsTimer=useRef<number|undefined>(undefined),holdTimer=useRef<number|undefined>(undefined),holdTriggered=useRef(false),hlsRef=useRef<Hls|null>(null),nativeHlsRef=useRef(false);
   useEffect(()=>{
     let cancelled=false,objectUrl='';
     setUrl('');setUnavailable(false);setPlaying(false);setHasPlayed(false);setLoopVideo(true);setControlsVisible(false);setPlaybackRate(1);setFullscreen(false);setCurrentTime(0);setDuration(0);
     const load=async()=>{
       try{
+        if(src){if(!cancelled)setUrl(src);return;}
         const local=isLocalMode();
         const source=file||blob||attachment?.previewFile||(local&&attachment?await readLocalMedia(attachment.id):undefined);
-        if(!source&&attachment&&!local){if(!ready)return;setUrl(`/api/media/${encodeURIComponent(attachment.id)}`);return;}
+        if(!source&&attachment&&!local){if(!ready)return;setUrl(attachment.hls?`/api/media/${encodeURIComponent(attachment.id)}/hls/master.m3u8`:`/api/media/${encodeURIComponent(attachment.id)}`);return;}
         if(!source){setUnavailable(true);return;}
         if(cancelled)return;
         objectUrl=URL.createObjectURL(source);setUrl(objectUrl);
@@ -112,8 +126,10 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
     };
     void load();
     return ()=>{cancelled=true;if(objectUrl)URL.revokeObjectURL(objectUrl);};
-  },[file,blob,ready,attachment?.id,attachment?.previewFile]);
+  },[file,blob,src,ready,attachment?.id,attachment?.previewFile,attachment?.hls]);
   const kind=attachment?.kind||(file&&isVideoFile(file)?'video':'image');
+  const isHls=kind==='video'&&(attachment?.hls===true||!!src?.includes('/hls/'));
+  useEffect(()=>{preferredQualityRef.current=preferredQuality;try{window.localStorage.setItem(qualityPreferenceKey,preferredQuality);}catch{}},[preferredQuality]);
   const shouldAutoplay=autoplay&&!dataSaver;
   useEffect(()=>{
     const video=videoRef.current;
@@ -121,6 +137,45 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
     if(kind!=='video'||!video||!surface||!url)return;
     return observeVideo(surface,{element:video,autoplay:shouldAutoplay,visibility:0,hideControls:()=>setControlsVisible(false)});
   },[shouldAutoplay,kind,url]);
+  useEffect(()=>{
+    const video=videoRef.current;
+    if(kind!=='video'||!video||!url||!isHls)return;
+    let cancelled=false,player:Hls|null=null;
+    setAvailableQualities(videoQualities);
+    const initialize=async()=>{
+      try{
+        const {default:HlsPlayer}=await import('hls.js');
+        if(cancelled)return;
+        if(HlsPlayer.isSupported()){
+          player=new HlsPlayer({enableWorker:true});hlsRef.current=player;nativeHlsRef.current=false;
+          player.on(HlsPlayer.Events.MEDIA_ATTACHED,()=>player?.loadSource(url));
+          player.on(HlsPlayer.Events.MANIFEST_PARSED,()=>{
+            if(!player)return;
+            const available=videoQualities.filter(value=>player!.levels.some(level=>level.height===Number(value.slice(0,-1))));
+            setAvailableQualities(available.length?available:videoQualities);
+            const selected=player.levels.findIndex(level=>level.height===Number(preferredQualityRef.current.slice(0,-1)));
+            player.currentLevel=selected>=0?selected:-1;
+          });
+          player.on(HlsPlayer.Events.ERROR,(_event,data)=>{if(data.fatal)setUnavailable(true);});
+          player.attachMedia(video);
+        }else if(video.canPlayType('application/vnd.apple.mpegurl')){
+          nativeHlsRef.current=true;video.src=qualityPlaylist(url,preferredQualityRef.current);video.load();
+        }else setUnavailable(true);
+      }catch{
+        if(cancelled)return;
+        if(video.canPlayType('application/vnd.apple.mpegurl')){nativeHlsRef.current=true;video.src=qualityPlaylist(url,preferredQualityRef.current);video.load();}
+        else setUnavailable(true);
+      }
+    };
+    void initialize();
+    return()=>{cancelled=true;player?.destroy();if(hlsRef.current===player)hlsRef.current=null;if(nativeHlsRef.current){nativeHlsRef.current=false;video.removeAttribute('src');video.load();}};
+  },[kind,url,isHls]);
+  useEffect(()=>{
+    if(!isHls||!url)return;
+    const player=hlsRef.current;
+    if(player){const selected=player.levels.findIndex(level=>level.height===Number(preferredQualityRef.current.slice(0,-1)));if(selected>=0)player.currentLevel=selected;return;}
+    if(nativeHlsRef.current&&videoRef.current){const video=videoRef.current,time=video.currentTime,wasPlaying=!video.paused;const restore=()=>{if(Number.isFinite(time))video.currentTime=time;if(wasPlaying)void video.play().catch(()=>undefined);};video.addEventListener('loadedmetadata',restore,{once:true});video.src=qualityPlaylist(url,preferredQualityRef.current);video.load();}
+  },[preferredQuality,isHls,url]);
   useEffect(()=>{
     if(hideControlsTimer.current!==undefined)window.clearTimeout(hideControlsTimer.current);
     if(!playing||!controlsVisible)return;
@@ -183,10 +238,11 @@ export function PostMedia({attachment,file,blob,ready=true,preview=false,dataSav
     {kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'} loading="eager" decoding="async"/>:<>
         {posterUrl&&<span className="video-poster-frame" aria-hidden="true"><img className="video-poster" src={posterUrl} alt="" decoding="async"/></span>}
         <canvas ref={canvasRef} className="video-frame" role="img" aria-label={attachment?.name||file?.name||'Attached video'}/>
-        <video className="video-source" ref={videoRef} src={url} loop={loopVideo} muted={muted} playsInline onPlay={()=>{setPlaying(true);setHasPlayed(true);}} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} onVolumeChange={event=>setMuted(event.currentTarget.muted)} onTimeUpdate={event=>setCurrentTime(event.currentTarget.currentTime)} onLoadedMetadata={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} onDurationChange={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} controls={false} preload={dataSaver?'none':shouldAutoplay?'auto':preview?'none':'metadata'} disablePictureInPicture disableRemotePlayback controlsList="nodownload noplaybackrate noremoteplayback" aria-hidden="true" tabIndex={-1}/>
+        <video className="video-source" ref={videoRef} src={isHls?undefined:url} loop={loopVideo} muted={muted} playsInline onPlay={()=>{setPlaying(true);setHasPlayed(true);}} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} onVolumeChange={event=>setMuted(event.currentTarget.muted)} onTimeUpdate={event=>setCurrentTime(event.currentTarget.currentTime)} onLoadedMetadata={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} onDurationChange={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)} controls={false} preload={dataSaver?'none':shouldAutoplay?'auto':preview?'none':'metadata'} disablePictureInPicture disableRemotePlayback controlsList="nodownload noplaybackrate noremoteplayback" aria-hidden="true" tabIndex={-1}/>
         <div className="video-interaction-shield" aria-hidden="true" onClick={handleSurfaceClick} onPointerDown={startHold} onPointerUp={endHold} onPointerCancel={endHold} onPointerLeave={endHold} onContextMenu={event=>{event.preventDefault();event.stopPropagation();}}/>
         <div className={`video-top-controls${controlsVisible?'':' is-hidden'}`} aria-label="Video options" onClick={event=>event.stopPropagation()}>
           <button type="button" className="video-control-button" aria-label={loopVideo?'Turn looping off':'Turn looping on'} aria-pressed={loopVideo} title={loopVideo?'Looping on':'Looping off'} onClick={()=>{setLoopVideo(value=>!value);revealControls();}}><Repeat size={17}/></button>
+          {isHls&&<label className="video-speed-control video-quality-control"><span className="sr-only">Video quality</span><select aria-label="Video quality" value={preferredQuality} onChange={event=>setPreferredQuality(event.target.value as VideoQuality)}>{videoQualities.filter(value=>!availableQualities.length||availableQualities.includes(value)).map(value=><option key={value} value={value}>{value}</option>)}</select></label>}
           <label className="video-speed-control"><span className="sr-only">Playback speed</span><select aria-label="Playback speed" value={playbackRate} onChange={event=>changePlaybackRate(event.target.value)}><option value={0.5}>0.5×</option><option value={0.75}>0.75×</option><option value={1}>1×</option><option value={1.25}>1.25×</option><option value={1.5}>1.5×</option><option value={2}>2×</option></select></label>
           <button type="button" className="video-control-button" aria-label={fullscreen?'Exit fullscreen':'Enter fullscreen'} onClick={()=>void toggleFullscreen()}>{fullscreen?<Minimize2 size={17}/>:<Maximize2 size={17}/>}</button>
         </div>

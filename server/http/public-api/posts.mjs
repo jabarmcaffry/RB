@@ -67,7 +67,7 @@ export async function listPublicPosts(request,dependencies={}){
     left join public_posts qrp on qrp.id=qr.post_id
     left join user_accounts qrpa on qrpa.id=qrp.account_id
     left join public_profiles qrpf on qrpf.account_id=qrpa.id
-    left join lateral (select jsonb_agg(jsonb_build_object('id',m.id,'name',pm.display_name,'kind',case when m.content_type like 'video/%' then 'video' else 'image' end,'position',pm.position,'posterUrl',case when m.poster_key is not null then '/api/media/'||m.id::text||'/thumbnail' else null end) order by pm.position) attachments from public_post_media pm join media_assets m on m.id=pm.media_id where pm.post_id=p.id and m.state='published') media_data on true
+    left join lateral (select jsonb_agg(jsonb_build_object('id',m.id,'name',pm.display_name,'kind',case when m.content_type like 'video/%' then 'video' else 'image' end,'position',pm.position,'posterUrl',case when m.poster_key is not null then '/api/media/'||m.id::text||'/thumbnail' else null end,'hls',m.approved_key like '%/master.m3u8') order by pm.position) attachments from public_post_media pm join media_assets m on m.id=pm.media_id where pm.post_id=p.id and m.state='published') media_data on true
     left join lateral (
       select jsonb_agg(jsonb_build_object(
         'id',r.id,

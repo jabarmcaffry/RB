@@ -33,20 +33,7 @@ test('post analytics pair tracked traffic, break it down by source and exclude c
  assert.equal(stats.sources.find(source=>source.label==='Search')?.reads,1);
  assert.equal(stats.sources.find(source=>source.label==='Direct')?.impressions,0);
  assert.equal(stats.queries[0]?.query,'gardening');
- assert.equal(stats.recent.reduce((sum,dayRow)=>sum+dayRow.opens,0),2);
-});
-
-test('boost analytics include only the selected campaign and its result contexts',()=>{
- const data=structuredClone(seed),post=data.posts[0],now=1_800_000_000_000;
- data.engagement=[
-  {post:post.id,viewer:'guest:one',context:'boost:campaign-a:feed',kind:'impression',at:now-1000,position:0},
-  {post:post.id,viewer:'guest:one',context:'boost:campaign-a:feed',kind:'click',at:now-900,position:0},
-  {post:post.id,viewer:'guest:two',context:'boost:campaign-b:feed',kind:'impression',at:now-800,position:0},
-  {post:post.id,viewer:'guest:two',context:'boost:campaign-b:feed',kind:'click',at:now-700,position:0},
- ];
- const stats=postAnalytics(data,post,30,now,'campaign-a');
- assert.equal(stats.impressions,1);
- assert.equal(stats.opens,1);
+  assert.equal(stats.recent.reduce((sum,dayRow)=>sum+dayRow.opens,0),2);
 });
 
 test('Following traffic is counted and remains separate from recommendations',()=>{

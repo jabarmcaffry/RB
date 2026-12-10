@@ -2,6 +2,9 @@
   "publicPostCharacters": 2048,
   "localPostCharacters": 2048,
   "profileBioCharacters": 256,
-  "publicPostMediaItems": 6,
-  "publicPostVideos": 1
+  "publicPostMediaItems": 5,
+  "publicPostVideos": 1,
+  "publicPostVideoMaxDurationSeconds": 1800,
+  "publicPostImageMaxBytes": 104857600,
+  "publicPostVideoMaxBytes": 1000000000
 }

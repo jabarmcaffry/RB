@@ -11,7 +11,7 @@ Open Settings from the account menu. Use `/settings/<section>` to link directly 
 | Notifications | Configure in-app and email alerts, enable browser push, and mark in-app notifications as read. |
 | Content preferences | Manage For You personalization, video loading, and muted words. |
 | Accessibility & display | Set the theme, text size, and reduced-motion preference. |
-| Your data | Download a server-generated JSON export of account and profile data, posts, replies, follows, blocks, notifications, reports, and uploaded-media metadata. Media files are excluded. |
+| Your data | Download a ZIP containing account/profile data, posts, replies, social links and requests, notices, reports, support requests, saved preferences and activity, security-session summaries, push-service host summaries, media metadata, and eligible processed published media files. Credentials, subscription keys, restricted/legal-held records, and unprocessed/held media files are excluded. |
 
 Profile, privacy, and audience settings are stored in Neon. Account preferences, saved posts, muted words, and recommendation activity are also stored with the account. Changes save automatically. Browser push key material is generated on first use and retained server-side in Neon. Push subscriptions are scoped to the signed-in account and removed when the browser reports that they have expired.
 

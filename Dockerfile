@@ -6,6 +6,10 @@ WORKDIR /app
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
   && rm -rf /var/lib/apt/lists/*
+RUN ffmpeg -hide_banner -encoders 2>&1 | grep -q ' apng ' \
+  && ffmpeg -hide_banner -encoders 2>&1 | grep -q ' mjpeg ' \
+  && ffmpeg -hide_banner -encoders 2>&1 | grep -q ' libwebp_anim ' \
+  && ffmpeg -hide_banner -encoders 2>&1 | grep -q ' libaom-av1 '
 
 COPY package.json package-lock.json ./
 RUN npm ci --include=dev

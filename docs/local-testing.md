@@ -10,7 +10,7 @@ For a separate development or preview deployment, set `REBUR_DEPLOY_ENV=preview`
 - Images and videos are saved as browser-local files in IndexedDB (`rebur-sandbox-media`) and displayed using temporary object URLs. They are never sent to Neon, R2, moderation providers, or the upload worker.
 - Composer drafts have a separate `local:` account prefix. Main-app drafts use the signed-in account ID and remain separate. Drafts saved during the earlier media pause are restored if no current draft exists.
 - Email, push, and sign-in-security controls are previews. They do not register subscriptions, request notification permission, send mail, or affect a live account.
-- Local reports remain on the device. Analytics and boost previews use only local test activity.
+- Local reports and analytics use only local test activity and remain on the device.
 - The original post layout is retained. Search reply previews and ordinary reply previews show the author’s avatar, name, username, timestamp, and a direct link into the conversation.
 - Replies can be reposted with or without a comment and undone using the source reply’s repost button. These reposts and their independent discussions remain in local browser storage. Reply reposts are also available in the regular app, through its normal visibility and moderation checks.
 - **Settings → Your data → Export** downloads the local test state. The JSON does not include the binary media files.

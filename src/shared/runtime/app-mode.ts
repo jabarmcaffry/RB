@@ -7,6 +7,9 @@ export const LOCAL_TESTING_ENABLED = typeof __REBUR_LOCAL_TESTING_ENABLED__ !== 
 export const PUBLIC_MEDIA_UPLOADS_ENABLED = features.publicMediaUploads;
 export const MAX_POST_MEDIA = limits.publicPostMediaItems;
 export const MAX_POST_VIDEOS = limits.publicPostVideos;
+export const MAX_POST_VIDEO_DURATION_SECONDS = limits.publicPostVideoMaxDurationSeconds;
+export const MAX_POST_IMAGE_BYTES = limits.publicPostImageMaxBytes;
+export const MAX_POST_VIDEO_BYTES = limits.publicPostVideoMaxBytes;
 
 export function isLocalPath(pathname: string): boolean {
   return pathname === LOCAL_PREFIX || pathname.startsWith(`${LOCAL_PREFIX}/`);

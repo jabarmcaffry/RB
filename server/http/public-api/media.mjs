@@ -3,15 +3,18 @@ import { database } from '../../infrastructure/database.mjs';
 import {publicSession} from './auth.mjs';
 import {rateLimit} from '../../features/auth/rate-limit.mjs';
 import { headQuarantinedObject, presignUpload, quarantineBucket } from '../../infrastructure/object-storage.mjs';
+import limits from '../../../src/shared/runtime/content-limits.json' with {type:'json'};
 
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 const acceptedTypes=new Set(['image/jpeg','image/png','image/webp','image/avif','video/mp4','video/quicktime','video/webm']);
-const maxBytes=Number(process.env.UPLOAD_MAX_BYTES||104_857_600);
+function configuredByteLimit(name,fallback){const value=Number(process.env[name]);return Number.isSafeInteger(value)&&value>0?value:fallback;}
+export function publicUploadByteLimit(contentType){return contentType.startsWith('video/')?configuredByteLimit('UPLOAD_MAX_VIDEO_BYTES',limits.publicPostVideoMaxBytes):configuredByteLimit('UPLOAD_MAX_BYTES',limits.publicPostImageMaxBytes);}
+export function isPublicUploadSizeAllowed(contentType,byteSize){return Number.isSafeInteger(byteSize)&&byteSize>=1&&byteSize<=publicUploadByteLimit(contentType);}
 async function input(request){if(Number(request.headers.get('content-length')||0)>8192)throw Object.assign(new Error('Request body too large'),{status:413,code:'payload_too_large'});try{const value=await request.json();if(!value||typeof value!=='object'||Array.isArray(value))throw new Error();return value;}catch{throw Object.assign(new Error('Expected a JSON body'),{status:400,code:'invalid_json'});}}
 
 export async function startPublicUpload(request){
   const account=await publicSession(request),data=await input(request),contentType=String(data.contentType||'').toLowerCase(),byteSize=Number(data.byteSize);
-  if(!acceptedTypes.has(contentType)||!Number.isSafeInteger(byteSize)||byteSize<1||byteSize>maxBytes)throw Object.assign(new Error('Unsupported media type or file size'),{status:400,code:'invalid_upload'});
+  if(!acceptedTypes.has(contentType)||!isPublicUploadSizeAllowed(contentType,byteSize))throw Object.assign(new Error('Unsupported media type or file size'),{status:400,code:'invalid_upload'});
   const purpose=data.purpose??'post';
   if(!['post','profile_photo'].includes(purpose))throw Object.assign(new Error('Unsupported upload purpose'),{status:400});
   if(purpose==='profile_photo'){

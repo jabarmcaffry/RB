@@ -56,7 +56,9 @@ test('cleared images can publish while queued, videos and flagged or unchecked c
       values (${caseId},${video?'video':'image'},${id},${id},${author},'upload','awaiting_safety_checks')`;
     if(preRestricted)await sql`insert into moderation_cases(target_kind,target_id,media_id,account_id,source,reason_code,restricted)
       values ('image',${id},${id},${author},'restricted_test','safety_signal',true)`;
-    for(const provider of ['upload_processor',...(purpose==='profile_photo'?[]:['google_content_safety']),'openai']){
+    if(preRestricted)await sql`insert into restricted_case_metadata(case_id,workflow,preservation_state)
+      select id,'provider_signal_assessment','pending' from moderation_cases where media_id=${id} and restricted`;
+    for(const provider of ['upload_processor','openai']){
       await sql`insert into detector_runs(case_id,provider,state,result_code) values (${caseId},${provider},'pending','awaiting_precheck')`;
     }
     await sql`insert into job_outbox(id,job_type,aggregate_id,idempotency_key,state,attempts) values (${jobId},'process_upload',${id},${jobId},'running',1)`;
@@ -175,8 +177,22 @@ test('cleared images can publish while queued, videos and flagged or unchecked c
   const profilePhoto=await complete('image/png',{purpose:'profile_photo'});
   const preRestricted=await complete('image/png',{preRestricted:true});
   assert.equal(moderationCalls.length,priorCalls+1,'profile photos use the OpenAI image safety path');
-  assert.deepEqual((await sql`select provider from detector_runs where case_id=${profilePhoto.caseId} order by provider`).map(row=>row.provider),['openai','upload_processor'],'profile photos do not create a Google safety check');
-  assert.equal((await (await create([preRestricted])).json()).post.status,'held');
+  assert.deepEqual((await sql`select provider from detector_runs where case_id=${profilePhoto.caseId} order by provider`).map(row=>row.provider),['openai','upload_processor']);
+  const restrictedPost=(await (await create([preRestricted])).json()).post;
+  assert.equal(restrictedPost.status,'held');
+  assert.equal((await sql`select count(*)::int count from detector_runs d join moderation_cases c on c.id=d.case_id where c.media_id=${preRestricted.id} and c.restricted`)[0].count,0,'restricted signals remain held without placeholder provider checks');
+  assert.equal((await sql`select preservation_state from restricted_case_metadata m join moderation_cases c on c.id=m.case_id where c.media_id=${preRestricted.id} and c.restricted`)[0].preservation_state,'pending','restricted-case preservation workflow remains active');
+  const restrictedCase=(await sql`select id,status,publication_state from moderation_cases where media_id=${preRestricted.id} and restricted`)[0];
+  assert.equal((await admin(`cases/${restrictedCase.id}/approve`,{reason:'Generic approval attempt',noNudityConfirmed:true})).status,409,'generic case approval cannot process restricted cases');
+  assert.equal((await admin(`posts/${restrictedPost.id}/review`,{action:'reject',reason:'Generic post rejection attempt'})).status,403,'whole-post actions cannot process restricted-case history');
+  const unchanged=(await sql`select status,publication_state from moderation_cases where id=${restrictedCase.id}`)[0];
+  assert.equal(unchanged.status,'pending');
+  assert.equal(unchanged.publication_state,'held');
+  const registration=await admin('child-safety/cases',{action:'register',targetKind:'media',targetId:profilePhoto.id,priority:'high',workflow:'manual_assessment',reasonCode:'safety_signal',reason:'Register for the manual restricted-case workflow'});
+  assert.equal(registration.status,201,await registration.clone().text());
+  const registered=(await registration.json()).case;
+  assert.equal((await sql`select preservation_state from restricted_case_metadata where case_id=${registered.id}`)[0].preservation_state,'pending');
+  assert.equal((await sql`select count(*)::int count from detector_runs where case_id=${registered.id}`)[0].count,0,'manual intake creates no unconnected provider checks');
 
   process.env.POST_MEDIA_BEFORE_REVIEW='false';
   const manual=await complete('video/mp4');

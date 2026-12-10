@@ -14,8 +14,8 @@ import {feedback,following,blocking,repostState,putPost,putReply,deleteReply} fr
 import {LocalGate, LocalAccountForm, LOCAL_TEST_PASSCODE} from '../features/local-testing/LocalGate';
 import {LOCAL_DATA_KEY, loadLocalData} from '../features/local-testing/local-data';
 import {saveLocalMedia, removeLocalMedia} from '../shared/browser/local-media';
-import {appFetch as fetch, isLocalMode, isLocalPath, isPublicServer, LOCAL_PREFIX, LOCAL_TESTING_ENABLED, MAX_POST_MEDIA, MAX_POST_VIDEOS, PUBLIC_MEDIA_UPLOADS_ENABLED, postCharacterLimit} from '../shared/runtime/app-mode';
-import {AnalyticsPage,BoostForm} from '../features/creator/CreatorTools';
+import {appFetch as fetch, isLocalMode, isLocalPath, isPublicServer, LOCAL_PREFIX, LOCAL_TESTING_ENABLED, MAX_POST_MEDIA, MAX_POST_VIDEOS, MAX_POST_IMAGE_BYTES, MAX_POST_VIDEO_BYTES, MAX_POST_VIDEO_DURATION_SECONDS, PUBLIC_MEDIA_UPLOADS_ENABLED, postCharacterLimit} from '../shared/runtime/app-mode';
+import {AnalyticsPage} from '../features/creator/CreatorTools';
 import {Avatar} from '../shared/ui/Avatar';
 import {PersonName} from '../shared/ui/PersonName';
 import {SearchGreeting} from '../shared/ui/SearchGreeting';
@@ -23,7 +23,6 @@ import {Dialog} from '../shared/ui/Dialog';
 import {PostComposerAuthor,ComposerMediaRow,PostAudienceSelect,ComposerMediaControls} from '../features/composer/ComposerControls';
 import {ProfileForm,type ProfileDetails} from '../features/profile/ProfileForm';
 import {ProfileConnections,type ConnectionList} from '../features/profile/ProfileConnections';
-import {createBoost,toggleBoost,sponsoredEntries,boostContext,type Boost} from '../domain/boosts';
 import {SettingsPage,settingsPageTitle} from '../features/account/SettingsPage';
 import {PageBar} from '../shared/ui/PageBar';
 import {ContactSupport,HelpFaq} from '../features/support/Support';
@@ -32,10 +31,10 @@ import {personalizedFeed,recordEngagement,votePost,searchContext,readingThreshol
 import {useEngagement,type EntryContext} from '../features/discovery/useEngagement';
 import {SearchPreview} from '../features/discovery/SearchPreview';
 import {PreviewText} from '../shared/ui/PreviewText';
-import {MediaSet,PostMedia,removeMedia,isSupportedMediaFile} from '../features/media/media';
+import {MediaSet,PostMedia,removeMedia,isSupportedMediaFile,isVideoFile} from '../features/media/media';
 import { redirect, useLocation, useNavigate, useNavigationType, useLoaderData, type LoaderFunctionArgs } from 'react-router';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Bell, BarChart3, TrendingUp, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, EyeOff, ImagePlus, Flag, Heart, LockKeyhole, ThumbsUp, ThumbsDown, Share2, LogOut, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bell, BarChart3, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, EyeOff, ImagePlus, Flag, Heart, LockKeyhole, ThumbsUp, ThumbsDown, Share2, LogOut, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from '../domain/model';
 
 import { buildConversationIndex, searchConversations, matchingReply, chooseSurpriseCandidate, searchPreviewGroups, searchPreviewTarget, surpriseCandidates } from '../features/discovery/search';
@@ -45,7 +44,7 @@ import legalVersion from '../features/legal/legal-version.json';
 import { routeHref as resolveRoute, readRoute as parseRoute, notFoundHref, notFoundDisplayUrl, normalizeRouteDataUrl, defaultTab, guestSearchHref, homepagePreference, type Route } from '../shared/routing/navigation';
 import {loadRouteData} from './route-data.server';
 import '../features/account/account.css';
-type Modal = {kind:'account'|'editProfile'|'about'|'delete'|'edit'|'repost'|'boost'|'disableTwoStep'; id?:string; type?:'post'|'reply'} | {kind:'report';id:string;type:'post'|'reply'|'profile'} | null;
+type Modal = {kind:'account'|'editProfile'|'about'|'delete'|'edit'|'repost'|'disableTwoStep'; id?:string; type?:'post'|'reply'} | {kind:'report';id:string;type:'post'|'reply'|'profile'} | null;
 const relative=(n:number)=>{const h=Math.max(0,Math.floor((Date.now()-n)/3600000));return h<1?'Just now':h<24?`${h}h ago`:`${Math.floor(h/24)}d ago`;};
 type NoticeKind=NonNullable<Notice['kind']>;
 function makeNotices(data:Data,actor:string,post:string,kind:NoticeKind,text:string,recipients:string[],created=Date.now()):Notice[]{
@@ -587,10 +586,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const listContext=route.page==='search'&&!route.value.startsWith('@')?searchContext(route.value):route.page==='for-you'?'feed':route.page==='following'?'following':null;
   const rankedPosts=route.page==='search'?results:(route.page==='following'?followingPosts:forYouPosts).map(e=>e.post);
   const clickedPlacement=useRef<{post:string;context:string;position:number}|null>(null);
-  const [boostClock,setBoostClock]=useState(Date.now);
-  useEffect(()=>{if(!local||!(data.boosts||[]).some(b=>b.status==='preview'))return;const timer=setInterval(()=>setBoostClock(Date.now()),60_000);return()=>clearInterval(timer);},[local,data.boosts]);
   const entry=(routerLocation.state as {entry?:EntryContext}|null)?.entry;
-  useEngagement({viewer,context:data.activityRestricted?null:listContext,locationKey:routerLocation.key,listKey:rankedPosts.map(p=>p.id).join('|')+JSON.stringify(data.boosts||[])+boostClock,postId:data.activityRestricted?null:visiblePostId,readingMs:post?readingThresholdMs(post,data.posts.find(p=>p.id===post.quotedPost&&!blocked.includes(p.author))):15000,entry,setData});
+  useEngagement({viewer,context:data.activityRestricted?null:listContext,locationKey:routerLocation.key,listKey:rankedPosts.map(p=>p.id).join('|'),postId:data.activityRestricted?null:visiblePostId,readingMs:post?readingThresholdMs(post,data.posts.find(p=>p.id===post.quotedPost&&!blocked.includes(p.author))):15000,entry,setData});
 
   useEffect(()=>{
     const media=window.matchMedia('(prefers-color-scheme: dark)');
@@ -985,7 +982,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     }finally{signingOut.current=false;}
   };
   const startPost=()=>{if(!me){setComposeAfterAccount(true);setModal({kind:'account'});return;}setComposing(true);};
-  const startBoost=(id:string)=>{if(local&&data.posts.find(post=>post.id===id)?.audience!=='private')setModal({kind:'boost',id});};
   const applyDraft=(next:DraftBlock[])=>{const normalized=normalizeDraft(next);setDraftBlocks(normalized);setPostBody(normalized.flatMap(block=>block.type==='text'&&block.text?[block.text]:[]).join('\n'));};
   const addDraftMedia=(files:File[])=>{
     if(!mediaUploadsEnabled)return;
@@ -1209,8 +1205,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
         {me?.id===author?<>
           {type==='post'&&<>
             <button type="button" onClick={()=>setAnalyticsOpenId(id)}><BarChart3 size={15}/>Analytics</button>
-            {!(item&&'audience' in item&&item.audience==='private')&&
-              <button type="button" onClick={()=>startBoost(id)}><TrendingUp size={15}/>Boost post</button>}
           </>}
           <button type="button" onClick={()=>setModal({kind:'edit',id,type})}><Pencil size={15}/>Edit {type}</button>
           <button type="button" className="danger-text" onClick={()=>setModal({kind:'delete',id,type})}><Trash2 size={15}/>Delete {type}</button>
@@ -1297,7 +1291,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     return <div className="post-stats">
       {ownPost&&<button className="creator-post-tool" aria-label="View post analytics" onClick={()=>setAnalyticsOpenId(p.id)}><BarChart3 size={14}/>Analytics</button>}
       {showAi&&<span className="ai-label">AI-assisted</span>}
-      {ownPost&&local&&p.audience!=='private'&&<button className="creator-post-tool creator-boost-tool" aria-label="Boost post" onClick={()=>startBoost(p.id)}><TrendingUp size={14}/>Boost</button>}
     </div>;
   };
   const saveButton=(p:Post|Reply)=>{
@@ -1365,12 +1358,12 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       {original.text&&previewText(original.text,3)}
     </ConversationPreview>;
   };
-  const capturePlacement=(p:Post,boost?:Boost,position?:number)=>{
+  const capturePlacement=(p:Post,position?:number)=>{
     if(!listContext)return;
-    const entry={post:p.id,context:boost?boostContext(boost,listContext):listContext,position:position??rankedPosts.findIndex(item=>item.id===p.id)};
+    const entry={post:p.id,context:listContext,position:position??rankedPosts.findIndex(item=>item.id===p.id)};
     clickedPlacement.current=entry;setTimeout(()=>{if(clickedPlacement.current===entry)clickedPlacement.current=null;},0);
   };
-  const renderPostCard=(p:Post,{boost,position,surface='feed',reply}:{boost?:Boost;position?:number;surface?:'feed'|'search';reply?:Reply}={})=>{
+  const renderPostCard=(p:Post,{position,surface='feed',reply}:{position?:number;surface?:'feed'|'search';reply?:Reply}={})=>{
     const match=reply??(surface==='search'?matchingReply(searchData,p,route.value,searchIndex):undefined);
     const byline=<>{postIdentity(p)}{p.author!==me?.id&&followButton(p.author)}</>;
     const body=<PostPreviewBody groups={postGroups(p)} href={routeHref({page:'post',value:p.id})} onOpen={()=>go('post',p.id)}
@@ -1382,8 +1375,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       onOpen={()=>{openReplies(p.id);setReplyNav({stack:[match.id],depth:1});}}>
       <SearchPreview text={match.text} query={route.value} maxLines={3}/>
     </ConversationPreview>;
-    return <article className={`result post-thread ${(p.quotedPost||p.quotedReply)?'comment-repost':''} ${boost?'sponsored-result':''}`} key={reply?`reply:${reply.id}`:boost?`boost:${boost.id}`:p.id} onKeyDownCapture={()=>capturePlacement(p,boost,position)} onClickCapture={e=>{capturePlacement(p,boost,position);const anchor=(e.target as Element).closest('a');if(anchor&&anchor.getAttribute('href')===routeHref({page:'post',value:p.id}))noteClick(p.id);}} onClick={e=>{const target=e.target as Element;if(target.closest('button,a,input,textarea,select,.context-preview'))return;go('post',p.id);}} data-post-id={listContext?p.id:undefined} data-context={listContext?(boost?boostContext(boost,listContext):listContext):undefined} data-position={listContext?(position??rankedPosts.findIndex(item=>item.id===p.id)):undefined} aria-label={(p.quotedPost||p.quotedReply)?`Open repost by ${person(p.author)?.name||'author'}`:`Open post by ${person(p.author)?.name||'author'}`}>
-      {boost&&<span className="sponsored-label">Sponsored <span>· Local preview</span></span>}
+    return <article className={`result post-thread ${(p.quotedPost||p.quotedReply)?'comment-repost':''}`} key={reply?`reply:${reply.id}`:p.id} onKeyDownCapture={()=>capturePlacement(p,position)} onClickCapture={e=>{capturePlacement(p,position);const anchor=(e.target as Element).closest('a');if(anchor&&anchor.getAttribute('href')===routeHref({page:'post',value:p.id}))noteClick(p.id);}} onClick={e=>{const target=e.target as Element;if(target.closest('button,a,input,textarea,select,.context-preview'))return;go('post',p.id);}} data-post-id={listContext?p.id:undefined} data-context={listContext||undefined} data-position={listContext?(position??rankedPosts.findIndex(item=>item.id===p.id)):undefined} aria-label={(p.quotedPost||p.quotedReply)?`Open repost by ${person(p.author)?.name||'author'}`:`Open post by ${person(p.author)?.name||'author'}`}>
       <div className={`post-thread-chain ${match?'has-match':''}`}>
         <div className="result-meta post-thread-header">{byline}</div>
         <div className="post-thread-content">{body}{renderQuote(p)}</div>
@@ -1404,9 +1396,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     </ConversationPreview>
   </div>;
   const feedCard=(entry:ReturnType<typeof feedEntries>[number])=>postCard(entry.post);
-  const renderRanked=(posts:Post[],surface:'feed'|'search')=>local
-    ?sponsoredEntries(visibleContentData,posts,surface,route.value,boostClock).map((entry,position)=>renderPostCard(entry.post,{boost:entry.boost,position,surface}))
-    :posts.map((post,position)=>renderPostCard(post,{position,surface}));
+  const renderRanked=(posts:Post[],surface:'feed'|'search')=>posts.map((post,position)=>renderPostCard(post,{position,surface}));
   const empty=(title:string,body:ReactNode,icon:ReactNode=<Search size={25}/>,action?:ReactNode)=><div className={`empty-state${action?' empty-state--action':''}`}><span className="empty-icon">{icon}</span><h2>{title}</h2><p>{body}</p>{action&&<div className="empty-state-action">{action}</div>}</div>;
   const discoveryControls=<DiscoveryControls result={discovery} search={route.page==='search'}/>;
   const editPost=modal?.kind==='edit'&&modal.type==='post'?data.posts.find(post=>post.id===modal.id&&post.author===me?.id):undefined;
@@ -1416,7 +1406,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       ?<div className="composer-text-block" key={block.id}><AutoTextarea value={block.text} label={draftBlocks.length>1?`Post text ${index+1}`:'Post text'} placeholder={draftBlocks.length>1?'Add more text…':'Write a post…'} autoFocus={focusBlock===block.id||(index===0&&draftBlocks.length===1)} rows={index===0&&draftBlocks.length===1?6:1} maxLength={Math.max(block.text.length,MAX_POST_CHARS-(draftTextLength-block.text.length))} onCaret={pos=>{caretRef.current={id:block.id,pos};}} onChange={text=>applyDraft(draftBlocks.map(item=>item.id===block.id?{...item,text}:item))}/>{block.keep&&!block.text&&index!==draftBlocks.length-1&&<button type="button" className="icon-button composer-remove-text" aria-label="Remove text box" onClick={()=>applyDraft(draftBlocks.filter(item=>item.id!==block.id))}><X size={14}/></button>}</div>
       :<Fragment key={block.id}>{(index===0||draftBlocks[index-1].type==='media')&&<button type="button" className="composer-add-text" onClick={()=>addDraftText(index)}>Add text</button>}<ComposerMediaRow name={block.file.name} media={<PostMedia dataSaver={preferences.dataSaver} file={block.file} preview/>}><ComposerMediaControls name={block.file.name} disabled={publishing} canMoveUp={index>0} canMoveDown={draftBlocks.slice(index+1).some(item=>item.type==='media'||item.text.trim())}
         onMove={direction=>moveDraftBlock(index,direction)} onRemove={()=>applyDraft(draftBlocks.filter(item=>item.id!==block.id))}/></ComposerMediaRow></Fragment>)}</div>
-    <div className="composer-toolbar"><div className="composer-options">{mediaUploadsEnabled&&<><input ref={mediaInput} type="file" accept="image/*,video/*" multiple hidden onChange={e=>{const selected=Array.from(e.target.files||[]);e.target.value='';if(!selected.length)return;const supported=selected.filter(isSupportedMediaFile);const accepted=supported.filter(file=>file.size<=100*1024*1024);const messages:string[]=[];if(supported.length!==selected.length)messages.push('Choose image or video files.');if(accepted.length!==supported.length)messages.push('Each file must be under 100 MB.');const existingMedia=draftBlocks.filter(block=>block.type==='media');const room=MAX_POST_MEDIA-existingMedia.length;const existingVideos=existingMedia.filter(block=>block.file.type.startsWith('video/')).length;const selectedVideos=accepted.filter(file=>file.type.startsWith('video/')).length;if(existingVideos+selectedVideos>MAX_POST_VIDEOS)messages.push(`A post can include no more than ${MAX_POST_VIDEOS} video.`);if(accepted.length>room)messages.push(`A post can include up to ${MAX_POST_MEDIA} media items.`);let videosAdded=existingVideos;const valid=accepted.filter(file=>{if(!file.type.startsWith('video/'))return true;if(videosAdded>=MAX_POST_VIDEOS)return false;videosAdded++;return true;});const take=valid.slice(0,Math.max(0,room));if(valid.length>room&&accepted.length<=room)messages.push(`A post can include up to ${MAX_POST_MEDIA} media items.`);if(messages.length)setToast(messages.join(' '));if(take.length)addDraftMedia(take);}}/><button type="button" className="button secondary small-button" disabled={publishing||draftBlocks.filter(block=>block.type==='media').length>=MAX_POST_MEDIA} onClick={()=>mediaInput.current?.click()}><ImagePlus size={17}/>{draftBlocks.some(block=>block.type==='media')?`Add media (${draftBlocks.filter(block=>block.type==='media').length}/${MAX_POST_MEDIA})`:'Add photos/videos'}</button></>}<label className="checkbox-label"><input type="checkbox" checked={ai} onChange={e=>setAi(e.target.checked)}/>AI-assisted content</label></div>
+    <div className="composer-toolbar"><div className="composer-options">{mediaUploadsEnabled&&<><input ref={mediaInput} type="file" accept="image/*,video/*" multiple hidden onChange={e=>{const selected=Array.from(e.target.files||[]);e.target.value='';if(!selected.length)return;const supported=selected.filter(isSupportedMediaFile);const accepted=supported.filter(file=>file.size<=(isVideoFile(file)?MAX_POST_VIDEO_BYTES:MAX_POST_IMAGE_BYTES));const messages:string[]=[];if(supported.length!==selected.length)messages.push('Choose image or video files.');if(accepted.length!==supported.length)messages.push(`Photos must be at most ${Math.round(MAX_POST_IMAGE_BYTES/1048576)} MiB and videos at most ${Math.round(MAX_POST_VIDEO_BYTES/1048576)} MiB.`);const existingMedia=draftBlocks.filter(block=>block.type==='media');const room=MAX_POST_MEDIA-existingMedia.length;const existingVideos=existingMedia.filter(block=>isVideoFile(block.file)).length;const selectedVideos=accepted.filter(file=>isVideoFile(file)).length;if(existingVideos+selectedVideos>MAX_POST_VIDEOS)messages.push(`A post can include no more than ${MAX_POST_VIDEOS} video.`);if(accepted.length>room)messages.push(`A post can include up to ${MAX_POST_MEDIA} media items.`);let videosAdded=existingVideos;const valid=accepted.filter(file=>{if(!isVideoFile(file))return true;if(videosAdded>=MAX_POST_VIDEOS)return false;videosAdded++;return true;});const take=valid.slice(0,Math.max(0,room));if(valid.length>room&&accepted.length<=room)messages.push(`A post can include up to ${MAX_POST_MEDIA} media items.`);if(messages.length)setToast(messages.join(' '));if(take.length)addDraftMedia(take);}}/><button type="button" className="button secondary small-button" disabled={publishing||draftBlocks.filter(block=>block.type==='media').length>=MAX_POST_MEDIA} onClick={()=>mediaInput.current?.click()}><ImagePlus size={17}/>{draftBlocks.some(block=>block.type==='media')?`Add media (${draftBlocks.filter(block=>block.type==='media').length}/${MAX_POST_MEDIA})`:'Add photos/videos'}</button><small className="composer-media-limit">Up to {MAX_POST_MEDIA} items; at most {MAX_POST_VIDEOS} video, {MAX_POST_VIDEO_DURATION_SECONDS/60} minutes and {Math.round(MAX_POST_VIDEO_BYTES/1048576)} MiB per video.</small></>}<label className="checkbox-label"><input type="checkbox" checked={ai} onChange={e=>setAi(e.target.checked)}/>AI-assisted content</label></div>
     <div className="composer-bottom"><small aria-live="polite">{draftTextLength.toLocaleString()} / {MAX_POST_CHARS.toLocaleString()} characters</small><button className="button primary" disabled={publishing||draftStorageReady.current!==me?.id||draftTextLength>MAX_POST_CHARS||!draftBlocks.some(block=>block.type==='media'||block.text.trim())}>{publishing?'Saving…':'Publish post'}<ArrowRight size={15}/></button></div></div>
   </>;
   const composer=<form className="composer notes-composer create-post-composer" onSubmit={publish}>
@@ -1489,19 +1479,19 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       {route.page==='guidelines'&&<div className="narrow-content legal-page"><CommunityGuidelines onContact={()=>{void go('help');}}/></div>}
       {route.page==='help'&&<div className="narrow-content support-page">{!me&&new URLSearchParams(routerLocation.search).get('account')==='age-restricted'&&<p className="account-feedback error" role="alert">Your account is restricted because it does not meet Rebur’s minimum age. Contact us here if this was a mistake.</p>}<HelpFaq/><ContactSupport key={data.current||'guest'} accountId={data.current} localTickets={data.supportTickets||[]} onLocalTicket={ticket=>setData(current=>({...current,supportTickets:[ticket,...(current.supportTickets||[]).filter(item=>item.id!==ticket.id)]}))} actionStore={actions} onActionError={failed}/></div>}
       {!['home','search','for-you','following','post','profile','notifications','settings','analytics','terms','privacy','guidelines','help'].includes(route.page)&&<div className="narrow-content not-found-content"><h1 className="sr-only">Page not found</h1>{empty('Page not found',<>This page doesn’t exist. Requested URL:<code className="not-found-url">{notFoundAddress}</code></>,undefined,<a className="button primary" href={routeHref({page:defaultTab(data),value:''})}>Return home</a>)}</div>}
-      {route.page==='analytics'&&<div className="narrow-content"><h1 className="sr-only">Post analytics</h1><AnalyticsPage data={data} id={route.value} local={local} onBack={back} onBoost={startBoost} onToggle={id=>setData(d=>toggleBoost(d,id))}/></div>}
+      {route.page==='analytics'&&<div className="narrow-content"><h1 className="sr-only">Post analytics</h1><AnalyticsPage data={data} id={route.value} onBack={back}/></div>}
     </main>
     {repliesOpen&&repliesPost&&repliesSheet(repliesPost)}
     {connectionList&&route.page==='profile'&&profile&&<Dialog title={connectionList==='followers'?'Followers':'Following'} close={()=>setConnectionList(null)}>
       <ProfileConnections key={profile.id+connectionList} data={data} profile={profile} list={connectionList} onOpen={username=>{setConnectionList(null);go('profile',username);}} onFollow={follow}/>
     </Dialog>}
-    {analyticsOpenId&&<Dialog title="Post analytics" close={()=>setAnalyticsOpenId(null)}><AnalyticsPage data={data} id={analyticsOpenId} local={local} onBack={()=>setAnalyticsOpenId(null)} onBoost={id=>{setAnalyticsOpenId(null);startBoost(id);}} onToggle={id=>setData(d=>toggleBoost(d,id))}/></Dialog>}
+    {analyticsOpenId&&<Dialog title="Post analytics" close={()=>setAnalyticsOpenId(null)}><AnalyticsPage data={data} id={analyticsOpenId} onBack={()=>setAnalyticsOpenId(null)}/></Dialog>}
     {(browsePage||officialPage)&&<Footer local={local}/>}
     {actionErrors.length>0&&<div className="action-errors" aria-label="Unsaved actions">{actionErrors.filter(error=>route.page!=='post'||error.target!==post?.id).map(error=><div key={error.id} className="action-error" role="alert"><span>{error.message}</span>{error.retry&&<button type="button" className="text-action" onClick={()=>{setActionErrors(items=>items.filter(item=>item.id!==error.id));error.retry?.();}}>Try again</button>}<button type="button" className="icon-button" aria-label="Dismiss error" onClick={()=>setActionErrors(items=>items.filter(item=>item.id!==error.id))}><X size={16}/></button></div>)}</div>}
     {toast&&<div className="toast" role="status"><Check size={16}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={15}/></button></div>}
     {composing&&<Dialog close={()=>setComposing(false)}>{composer}</Dialog>}
     {termsAcceptanceRequired&&me&&!['terms','privacy','guidelines','help'].includes(route.page)&&<Dialog wide close={()=>{}} title="Please review Rebur’s updated terms"><p className="dialog-description">Review the updated policies to continue using Rebur.</p><div className="legal-consent"><label><input type="checkbox" checked={termsConsentChecked} onChange={event=>setTermsConsentChecked(event.target.checked)}/>I agree to the Terms of Service and Community Guidelines. I’ve read the Privacy Policy.</label><div><a className="link" href={`${local?'/local':''}/terms`} target="_blank" rel="noreferrer">Read Terms</a><a className="link" href={`${local?'/local':''}/privacy`} target="_blank" rel="noreferrer">Read Privacy Policy</a><a className="link" href={`${local?'/local':''}/guidelines`} target="_blank" rel="noreferrer">Read Guidelines</a></div></div>{termsAcceptanceError&&<p className="form-error" role="alert">{termsAcceptanceError}</p>}<button className="button primary full-width" disabled={!termsConsentChecked} onClick={async()=>{setTermsAcceptanceError('');try{const response=await fetch('/api/auth/terms/accept',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({acceptTerms:true,termsVersion:legalVersion.version})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not save your acceptance.');setTermsAcceptanceRequired(false);setTermsConsentChecked(false);void syncSocial().catch(()=>undefined);void refreshPublicPosts().catch(()=>undefined);setToast('Thank you for reviewing Rebur’s updated terms.');}catch(error){setTermsAcceptanceError(error instanceof Error?error.message:'Could not save your acceptance.');}}}>Accept and continue</button></Dialog>}
-    {modal&&<Dialog account={modal.kind==='account'&&!local} label={editPost?'Edit post':undefined} title={editPost?undefined:modal.kind==='account'?'Rebur Beta':modal.kind==='editProfile'?'Edit profile':modal.kind==='boost'?'Boost post':modal.kind==='disableTwoStep'?'Turn off two-step verification':modal.kind==='edit'?`Edit your ${modal.type}`:modal.kind==='delete'?`Delete this ${modal.type}?`:modal.kind==='report'?(modal.type==='profile'?'Report profile':'Report a contribution'):modal.kind==='repost'?'Repost':'About Rebur'} close={()=>{if(modal.kind==='account'){setComposeAfterAccount(false);}setModal(null);}}>
+    {modal&&<Dialog account={modal.kind==='account'&&!local} label={editPost?'Edit post':undefined} title={editPost?undefined:modal.kind==='account'?'Rebur Beta':modal.kind==='editProfile'?'Edit profile':modal.kind==='disableTwoStep'?'Turn off two-step verification':modal.kind==='edit'?`Edit your ${modal.type}`:modal.kind==='delete'?`Delete this ${modal.type}?`:modal.kind==='report'?(modal.type==='profile'?'Report profile':'Report a contribution'):modal.kind==='repost'?'Repost':'About Rebur'} close={()=>{if(modal.kind==='account'){setComposeAfterAccount(false);}setModal(null);}}>
       {modal.kind==='disableTwoStep'&&<DisableTwoStepForm local={local} onCancel={()=>setModal(null)} onConfirm={async password=>{
         await setTwoStep(false,password);
         setModal(current=>current?.kind==='disableTwoStep'?null:current);
@@ -1531,7 +1521,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
         const attempt=()=>void actions.run({key:'report:'+report.id,apply:current=>({...current,reports:[...current.reports.filter(item=>item.id!==report.id),report]}),send:signal=>actionRequest(fetch,'/api/reports',{method:'POST',body:JSON.stringify({targetKind:target.type,targetId:target.id,category,description})},signal),failure:error=>failed(error,attempt)});
         setModal(null);attempt();}}/>}
 
-      {modal.kind==='boost'&&data.posts.find(p=>p.id===modal.id&&p.author===me?.id)&&<BoostForm data={data} post={data.posts.find(p=>p.id===modal.id)!} onAnalytics={()=>{setModal(null);setAnalyticsOpenId(modal.id!);}} onCreate={(plan,placements,keywords)=>{const id=modal.id!;setData(d=>createBoost(d,id,plan,placements,keywords));setModal(null);setAnalyticsOpenId(id);setToast('Boost preview created. No payment was taken.');}}/>}
       {modal.kind==='about'&&<div className="prose"><p>Find posts and profiles, follow accounts, and share updates with text, images, and video. Reply to posts, save them for later, and decide who can follow you.</p><div className="about-principles"><span><Search/>Search public posts and profiles.</span><span><Users/>Follow accounts and join conversations.</span><span><Compass/>Set your account to public or private.</span></div><p>Search results are ordered by relevance. Follower counts do not affect search ranking.</p></div>}
     </Dialog>}
   </div>;

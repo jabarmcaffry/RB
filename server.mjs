@@ -15,7 +15,7 @@ import { handlePublicAuth } from './server/http/public-api/auth.mjs';
 import { handleInboundEmail } from './server/features/support/inbound-email.mjs';
 import { submitReport } from './server/http/public-api/reports.mjs';
 import { completePublicUpload, startPublicUpload, publicUploadStatus, resumePublicUpload } from './server/http/public-api/media.mjs';
-import { readPublicMedia, readPublicMediaThumbnail, readProfilePhoto } from './server/http/public-api/media-read.mjs';
+import { readPublicMedia, readPublicMediaHls, readPublicMediaThumbnail, readProfilePhoto } from './server/http/public-api/media-read.mjs';
 import { createPublicPost, deletePublicPost, listPublicPosts, updatePublicPost } from './server/http/public-api/posts.mjs';
 import { handlePublicSocial } from './server/http/public-api/social.mjs';
 import { handlePublicContent } from './server/http/public-api/content.mjs';
@@ -59,7 +59,7 @@ const port = Number(process.env.PORT || 3000);
 const localTesting = localTestingEnabled(process.env,process.env.NODE_ENV==='development');
 const adminOrigin = process.env.ADMIN_ORIGIN ? new URL(process.env.ADMIN_ORIGIN).host.toLowerCase() : '';
 const r2ConnectOrigin = (()=>{try{const endpoint=new URL(process.env.R2_ENDPOINT_URL||'');return endpoint.protocol==='https:'?endpoint.origin:'';}catch{return '';}})();
-const securityHeaders = { 'x-content-type-options':'nosniff', 'referrer-policy':'strict-origin-when-cross-origin', 'x-frame-options':'DENY', 'permissions-policy':'camera=(), microphone=(), geolocation=()', 'content-security-policy':`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' ${r2ConnectOrigin} https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:` };
+const securityHeaders = { 'x-content-type-options':'nosniff', 'referrer-policy':'strict-origin-when-cross-origin', 'x-frame-options':'DENY', 'permissions-policy':'camera=(), microphone=(), geolocation=()', 'content-security-policy':`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' https://challenges.cloudflare.com; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com; connect-src 'self' ${r2ConnectOrigin} https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:` };
 const sendError = (response, error, request) => {
   const status = Number(error?.status) || 500;
   if (status >= 500&&error?.code!=='region_check_unavailable') {
@@ -113,6 +113,7 @@ async function handleRequest(request, response) {
       else if (isPublic&&requestUrl.pathname==='/api/media/uploads/complete'&&request.method==='POST') result=await completePublicUpload(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,8192),duplex:'half'}));
       else if (isPublic&&(requestUrl.pathname.match(/^\/api\/media\/uploads\/([0-9a-f-]+)$/i))&&request.method==='GET') result=await publicUploadStatus(new Request(requestUrl,{headers:request.headers}),requestUrl.pathname.split('/')[4]);
       else if (isPublic&&(requestUrl.pathname.match(/^\/api\/media\/([0-9a-f-]+)\/thumbnail$/i))&&request.method==='GET') result=await readPublicMediaThumbnail(new Request(requestUrl,{headers:request.headers}),requestUrl.pathname.split('/')[3]);
+      else if ((isPublic||isAdmin)&&(requestUrl.pathname.match(/^\/api\/media\/([0-9a-f-]+)\/hls\/(.+)$/i))&&request.method==='GET') { const match=requestUrl.pathname.match(/^\/api\/media\/([0-9a-f-]+)\/hls\/(.+)$/i); result=await readPublicMediaHls(new Request(requestUrl,{headers:request.headers}),match[1],match[2]); }
       else if (isPublic&&(requestUrl.pathname.match(/^\/api\/media\/([0-9a-f-]+)$/i))&&request.method==='GET') result=await readPublicMedia(new Request(requestUrl,{headers:request.headers}),requestUrl.pathname.split('/')[3]);
       else if (!isAdmin) result = Response.json({ error:'Not found' }, { status:404, headers:{'cache-control':'no-store'} });
       else if (requestUrl.pathname === '/api/admin/auth/login' && request.method === 'POST') result = await beginLogin(new Request(requestUrl, { method:request.method, headers:request.headers, body:requestBody(request,16_384), duplex:'half' }));
@@ -123,7 +124,7 @@ async function handleRequest(request, response) {
       response.statusCode = result.status;
       for (const [name,value] of result.headers) if(name.toLowerCase()!=='set-cookie')response.setHeader(name,value);
       if(typeof result.headers.getSetCookie==='function'&&result.headers.getSetCookie().length)response.setHeader('set-cookie',result.headers.getSetCookie());
-      if(result.body&&request.method==='GET'&&(result.headers.get('content-type')==='application/zip'||/^\/api\/media\/[0-9a-f-]+(?:\/thumbnail)?$/i.test(requestUrl.pathname))&&(result.status===200||result.status===206)){
+      if(result.body&&request.method==='GET'&&(result.headers.get('content-type')==='application/zip'||/^\/api\/media\/[0-9a-f-]+(?:\/thumbnail|\/hls\/.+)?$/i.test(requestUrl.pathname))&&(result.status===200||result.status===206)){
         await pipeline(Readable.fromWeb(result.body),response);
       }else response.end(Buffer.from(await result.arrayBuffer()));
     } catch (error) { if(!response.destroyed){if(response.headersSent)response.destroy(error);else sendError(response,error,request);} }
@@ -148,7 +149,7 @@ async function handleRequest(request, response) {
     return;
   }
   const nonce=randomBytes(18).toString('base64url');
-  response.setHeader('content-security-policy',`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' ${r2ConnectOrigin} https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:`);
+  response.setHeader('content-security-policy',`default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com; connect-src 'self' ${r2ConnectOrigin} https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:`);
   request.headers['x-rebur-csp-nonce']=nonce;
   renderApp(request,response);
 }
