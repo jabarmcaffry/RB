@@ -1645,8 +1645,8 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
   const [acceptTerms,setAcceptTerms]=useState(false);
   const [challenge,setChallenge]=useState<{id:string;resendAt:number;emailHint?:string}|null>(null);const [code,setCode]=useState('');const [seconds,setSeconds]=useState(0);
   const [error,setError]=useState('');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);const [forgotBusy,setForgotBusy]=useState(false);const [showPassword,setShowPassword]=useState(false);const [unverified,setUnverified]=useState(false);
-  const authRequest=async(path:string,data:Record<string,unknown>,action:string)=>{
-    const turnstileToken=await getTurnstileToken(action);
+  const authRequest=async(path:string,data:Record<string,unknown>,action:string,form?:HTMLElement)=>{
+    const turnstileToken=await getTurnstileToken(action,undefined,form);
     return fetch(path,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({...data,turnstileToken})});
   };
   useEffect(()=>{if(!challenge)return;const tick=()=>setSeconds(Math.max(0,Math.ceil((challenge.resendAt-Date.now())/1000)));tick();const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer);},[challenge]);
@@ -1673,11 +1673,11 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
     }catch(error){setError(error instanceof Error?error.message:'Could not resend the sign-in code.');}
     finally{setBusy(false);}
   };
-  const submit=async(event:FormEvent)=>{event.preventDefault();if(busy||forgotBusy)return;const normalizedEmail=email.trim().toLowerCase();if(email!==normalizedEmail)setEmail(normalizedEmail);setBusy(true);setError('');setMessage('');setUnverified(false);try{
-    if(challenge){const response=await authRequest('/api/auth/login/verify-code',{challengeId:challenge.id,code},'login_verify');const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not verify the sign-in code.');const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage'},user.twoStepEnabled===true,user.postAudience);return;}
+  const submit=async(event:FormEvent)=>{event.preventDefault();const form=event.currentTarget as HTMLElement;if(busy||forgotBusy)return;const normalizedEmail=email.trim().toLowerCase();if(email!==normalizedEmail)setEmail(normalizedEmail);setBusy(true);setError('');setMessage('');setUnverified(false);try{
+    if(challenge){const response=await authRequest('/api/auth/login/verify-code',{challengeId:challenge.id,code},'login_verify',form);const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not verify the sign-in code.');const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage'},user.twoStepEnabled===true,user.postAudience);return;}
     if(mode==='signup'&&signupStep===0){
       if(ageIneligible)return;
-      const response=await authRequest('/api/auth/signup/eligibility',{birthday},'signup_eligibility');
+      const response=await authRequest('/api/auth/signup/eligibility',{birthday},'signup_eligibility',form);
       const result=await response.json().catch(()=>({}));
       if(result.code==='signup_age_ineligible'){setAgeIneligible(true);setBirthday('');}
       if(!response.ok)throw new Error(result.error||'Could not check your birthday. Try again.');
@@ -1687,7 +1687,7 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
     const name=[firstName.trim(),lastName.trim()].filter(Boolean).join(' ');
     if(mode==='signup'&&!firstName.trim())throw new Error('Enter your first name.');
     if(mode==='signup'&&name.length>50)throw new Error('Your full name can be up to 50 characters.');
-    const response=await authRequest(mode==='signup'?'/api/auth/signup':'/api/auth/login',mode==='signup'?{firstName,lastName,username,email:normalizedEmail,password,birthday,acceptTerms,termsVersion:legalVersion.version,referral}:{identifier:normalizedEmail,password},mode==='signup'?'signup':'login');const result=await response.json().catch(()=>({}));if(!response.ok){const deliveryFailed=result.code==='verification_delivery_failed';setUnverified(result.code==='email_not_verified'||deliveryFailed);if(deliveryFailed){setMode('login');setPassword('');setBirthday('');}if(result.code==='signup_age_ineligible'||result.code==='invalid_birthday'){setSignupStep(0);setAgeIneligible(result.code==='signup_age_ineligible');setBirthday('');setPassword('');}throw new Error(result.error||'Account request failed.');}
+    const response=await authRequest(mode==='signup'?'/api/auth/signup':'/api/auth/login',mode==='signup'?{firstName,lastName,username,email:normalizedEmail,password,birthday,acceptTerms,termsVersion:legalVersion.version,referral}:{identifier:normalizedEmail,password},mode==='signup'?'signup':'login',form);const result=await response.json().catch(()=>({}));if(!response.ok){const deliveryFailed=result.code==='verification_delivery_failed';setUnverified(result.code==='email_not_verified'||deliveryFailed);if(deliveryFailed){setMode('login');setPassword('');setBirthday('');}if(result.code==='signup_age_ineligible'||result.code==='invalid_birthday'){setSignupStep(0);setAgeIneligible(result.code==='signup_age_ineligible');setBirthday('');setPassword('');}throw new Error(result.error||'Account request failed.');}
     if(mode==='signup'){setPassword('');setBirthday('');setWaitlist({verified:false});setMessage('');return;}
     if(result.waitlisted){onWaitlisted();setPassword('');setWaitlist({verified:true,username:result.username});return;}
     if(result.twoStepRequired){setChallenge({id:result.challengeId,resendAt:result.resendAt,emailHint:result.emailHint});setPassword('');setCode('');return;}

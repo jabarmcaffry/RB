@@ -54,8 +54,16 @@ export async function prepareTurnstile():Promise<void>{
   if(settings.turnstileSiteKey)await api();
 }
 
-export async function getTurnstileToken(action:string,signal?:AbortSignal):Promise<string|null>{
+export async function getTurnstileToken(action:string,signal?:AbortSignal,anchor?:HTMLElement|null):Promise<string|null>{
   if(signal?.aborted)throw new DOMException('The operation was aborted.','AbortError');
+  const active=(typeof document==='undefined'?undefined:document.activeElement) as (HTMLElement&{closest?:Function;matches?:Function})|undefined;
+  const source=(anchor as (HTMLElement&{closest?:Function;matches?:Function})|undefined)||active;
+  const form=(source?.matches?.('form')?source:source?.closest?.('form')) as (HTMLElement&{querySelector?:Function})|undefined;
+  const actionButton=source?.matches?.('button[type="submit"],button.primary,button.account-primary,.admin-button.primary')
+    ? source
+    : form?.querySelector?.('button[type="submit"].primary,button.primary,button.account-primary,.admin-button.primary,button[type="submit"],button:not([type])') as HTMLElement|undefined;
+  const actionGroup=actionButton?.closest?.('.dialog-actions,.composer-bottom,.search-actions,.edit-composer-bottom,.account-step-actions,.account-fields,.admin-login-form,.admin-access-form') as HTMLElement|undefined;
+  const mountAfter=actionGroup||actionButton||form;
   const settings=await config();
   if(signal?.aborted)throw new DOMException('The operation was aborted.','AbortError');
   if(!settings.turnstileSiteKey){
@@ -74,13 +82,6 @@ export async function getTurnstileToken(action:string,signal?:AbortSignal):Promi
   container.className='turnstile-verification-widget';
   card.append(helper,container);
   section.appendChild(card);
-  const active=document.activeElement as (HTMLElement&{closest?:Function;matches?:Function})|undefined;
-  const form=active?.closest?.('form') as (HTMLElement&{querySelector?:Function})|undefined;
-  const actionButton=active?.matches?.('button[type="submit"],button.primary,button.account-primary,.admin-button.primary')
-    ? active
-    : form?.querySelector?.('button[type="submit"].primary,button.primary,button.account-primary,.admin-button.primary,button[type="submit"],button:not([type])') as HTMLElement|undefined;
-  const actionGroup=actionButton?.closest?.('.dialog-actions,.composer-bottom,.search-actions,.edit-composer-bottom,.account-step-actions,.account-fields,.admin-login-form,.admin-access-form') as HTMLElement|undefined;
-  const mountAfter=actionGroup||actionButton||form;
   if(mountAfter?.parentElement)mountAfter.parentElement.insertBefore(section,mountAfter.nextSibling);
   else document.body.appendChild(section);
 
