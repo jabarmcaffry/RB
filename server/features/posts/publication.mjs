@@ -19,7 +19,7 @@ export async function publishPostForReview(sql,{id,caseId,result,error}){
         and not exists(
           select 1 from public_post_media pm join media_assets m on m.id=pm.media_id
           where pm.post_id=p.id and (m.state<>'published' or m.approved_key is null or exists(
-            select 1 from moderation_cases c where c.media_id=m.id and (c.restricted and c.status<>'resolved' or c.status='escalated' or c.outcome='rejected' or not ${publishPostMediaBeforeReview()} and c.status<>'resolved')
+            select 1 from moderation_cases c where c.media_id=m.id and (c.restricted and c.status<>'resolved' or c.status='escalated' or c.outcome='rejected' or (m.content_type not like 'video/%' and not ${publishPostMediaBeforeReview()} and c.status<>'resolved'))
           ))
         )
       returning p.id

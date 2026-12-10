@@ -230,7 +230,7 @@ export async function handleAdminApi(request, url, dependencies={}) {
             continue;
           }
           const video=String(item.content_type||'').startsWith('video/');
-          if(!checks.some(check=>check.required&&check.provider==='openai'&&(video||['passed','flagged'].includes(check.state)||check.state==='pending'&&check.resultCode==='awaiting_precheck')))return json({error:`Required image review is not ready for case #${item.case_number}.`},409);
+          if(!video&&!checks.some(check=>check.required&&check.provider==='openai'&&(['passed','flagged'].includes(check.state)||check.state==='pending'&&check.resultCode==='awaiting_precheck')))return json({error:`Required image review is not ready for case #${item.case_number}.`},409);
           const openai=checks.find(check=>check.provider==='openai'&&check.required);
           if(!video&&openai?.state==='pending'&&openai.resultCode==='awaiting_precheck'){
             const imageUrl=await presignPrivateRead(quarantineBucket(),item.quarantine_key),moderation=await moderateTextAndImages([{type:'image_url',image_url:{url:imageUrl}}]),categories=moderation.categories||{},state=moderation.flagged?'flagged':'passed';

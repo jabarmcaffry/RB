@@ -45,4 +45,5 @@ export const MIGRATIONS = Object.freeze([
   '042_strip_legacy_image_metadata.sql',
   '043_retire_unconnected_safety_checks.sql',
   '044_hls_video_processing.sql',
+  '045_video_openai_not_applicable.sql',
 ]);

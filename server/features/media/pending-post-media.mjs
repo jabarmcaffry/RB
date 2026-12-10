@@ -1,28 +1,40 @@
 import { randomUUID } from 'node:crypto';
 import { moderateTextAndImages } from '../moderation/detectors.mjs';
 import { approvedBucket, deleteObject, presignPrivateRead, storeApprovedObject } from '../../infrastructure/object-storage.mjs';
+import { deleteHlsObjects } from './hls-objects.mjs';
 import { publishPostMediaBeforeReview } from './media-policy.mjs';
 
 // Serving copies are private and separate from the original upload and review copy.
 export async function stagePostMedia(sql,media,bytes,poster,dependencies={}){
-  if(!['post','profile_photo'].includes(media.purpose)||!publishPostMediaBeforeReview())return null;
+  const video=media.content_type.startsWith('video/');
+  if(!['post','profile_photo'].includes(media.purpose)||(!video&&!publishPostMediaBeforeReview()))return null;
   const [review]=await sql`
     select c.id from moderation_cases c
     where c.media_id=${media.id} and c.source='upload' and not c.restricted
       and c.status in ('pending','reviewing')
       and not exists(select 1 from moderation_cases other where other.media_id=c.media_id and other.restricted)
       and not exists(select 1 from media_assets m join prohibited_media_hashes h on h.sha256=m.sha256 where m.id=c.media_id)
-      and not exists(select 1 from public_post_media pm where pm.media_id=c.media_id)
     limit 1
   `;
   if(!review)return null;
 
-  const video=media.content_type.startsWith('video/');
-  if(video)return {reviewId:review.id,result:null,key:null,posterKey:null,discard:async()=>{}};
-  const key=`approved/${media.id}/pending/${randomUUID()}`;
-  const posterKey=poster?`${key}/poster.jpg`:null;
   const store=dependencies.store||storeApprovedObject;
   const remove=dependencies.remove||((name)=>deleteObject(approvedBucket(),name));
+  if(video){
+    const key=`approved/${media.id}/stream/master.m3u8`;
+    const posterKey=poster?`approved/${media.id}/poster.jpg`:null;
+    const discard=async()=>{
+      await deleteHlsObjects(approvedBucket(),key,{remove:async(_bucket,name)=>remove(name)}).catch(()=>{});
+      if(posterKey)await remove(posterKey).catch(()=>{});
+    };
+    try{
+      if(poster)await store(posterKey,poster,'image/jpeg',poster.byteLength);
+      return {reviewId:review.id,result:null,key,posterKey,discard};
+    }catch(error){await discard();throw error;}
+  }
+
+  const key=`approved/${media.id}/pending/${randomUUID()}`;
+  const posterKey=poster?`${key}/poster.jpg`:null;
   const sign=dependencies.sign||((name)=>presignPrivateRead(approvedBucket(),name));
   const moderate=dependencies.moderate||moderateTextAndImages;
   const discard=async()=>{
@@ -30,24 +42,21 @@ export async function stagePostMedia(sql,media,bytes,poster,dependencies={}){
     if(posterKey)await remove(posterKey).catch(()=>{});
   };
   try{
-    await store(key,bytes,video?'video/mp4':media.content_type,bytes.byteLength);
+    await store(key,bytes,media.content_type,bytes.byteLength);
     if(poster)await store(posterKey,poster,'image/jpeg',poster.byteLength);
-    let result=null;
-    if(!video){
-      try{
-        result=await moderate([{type:'image_url',image_url:{url:await sign(key)}}]);
-        if(typeof result?.flagged!=='boolean')throw new Error('Invalid image check result');
-      }catch(error){
-        const errorCode=String(error?.code||'detector_failed').replace(/[^a-z0-9_-]/gi,'_').slice(0,80);
-        await discard();
-        return {reviewId:review.id,result:null,errorCode,key:null,posterKey:null,discard};
-      }
-      if(result.flagged||result.categories?.sexual||result.categories?.['sexual/minors']){
-        await discard();
-        return {reviewId:review.id,result,key:null,posterKey:null,discard};
-      }
+    let result;
+    try{
+      result=await moderate([{type:'image_url',image_url:{url:await sign(key)}}]);
+      if(typeof result?.flagged!=='boolean')throw new Error('Invalid image check result');
+    }catch(error){
+      const errorCode=String(error?.code||'detector_failed').replace(/[^a-z0-9_-]/gi,'_').slice(0,80);
+      await discard();
+      return {reviewId:review.id,result:null,errorCode,key:null,posterKey:null,discard};
     }
-    if(video){await discard();return {reviewId:review.id,result:null,key:null,posterKey:null,discard};}
+    if(result.flagged||result.categories?.sexual||result.categories?.['sexual/minors']){
+      await discard();
+      return {reviewId:review.id,result,key:null,posterKey:null,discard};
+    }
     return {reviewId:review.id,result,key,posterKey,discard};
   }catch(error){
     await discard();
@@ -73,12 +82,12 @@ export async function finishProcessedPostMedia(sql,job,media,{derivativeKey,post
     ), processed as (
       update media_assets m set
         derivative_key=${derivativeKey},
-        approved_key=case when exists(select 1 from eligible) then ${stage?.key??null} else null end,
+        approved_key=case when exists(select 1 from eligible) and ${!!stage?.key} then ${stage?.key??null} else null end,
         poster_key=case when exists(select 1 from eligible) and ${!!stage?.key} then ${stage?.posterKey??null} else ${posterKey} end,
         state=case when exists(select 1 from eligible) and ${!!stage?.key} then 'published' else 'held' end,
         fast_start_verified_at=null,video_processed_at=${video?videoProcessedAt:null},processing_version=${video?'hls-h264-aac-v1':'image-metadata-stripped-v1'},updated_at=now()
       where m.id=${media.id} and m.state in ('uploaded','processing') and exists(select 1 from finished)
-      returning m.id,m.account_id,m.approved_key
+      returning m.id,m.account_id,m.approved_key,m.state
     ), checks as (
       update detector_runs d set state='passed',result_code=${video?'hls_h264_aac_verified':'image_metadata_stripped'},
         safe_summary=${video?'Private HLS renditions validated as H.264 video and AAC audio':'Private image upload re-encoded with metadata removed'},completed_at=now()
@@ -99,8 +108,28 @@ export async function finishProcessedPostMedia(sql,job,media,{derivativeKey,post
     ), metadata as (
       insert into restricted_case_metadata(case_id,workflow,preservation_state)
       select id,'provider_signal_assessment','pending' from signal returning case_id
+    ), released as (
+      update public_posts p set publication_state='published',published_at=coalesce(p.published_at,now())
+      where p.publication_state='held'
+        and exists(select 1 from public_post_media current_pm join processed current_media on current_media.id=current_pm.media_id where current_pm.post_id=p.id)
+        and exists(select 1 from moderation_cases pc join detector_runs pd on pd.case_id=pc.id where pc.target_kind='post' and pc.target_id=p.id and pd.provider='openai' and pd.state='passed')
+        and not exists(select 1 from moderation_cases pc where pc.target_kind='post' and pc.target_id=p.id and ((pc.restricted and pc.status<>'resolved') or pc.status='escalated' or pc.outcome='rejected'))
+        and not exists(
+          select 1 from public_post_media pm join media_assets attached on attached.id=pm.media_id
+          left join processed ready on ready.id=attached.id
+          where pm.post_id=p.id and (
+            (case when ready.id is not null then ready.state else attached.state end)<>'published'
+            or (case when ready.id is not null then ready.approved_key else attached.approved_key end) is null
+            or exists(
+            select 1 from moderation_cases mc where mc.media_id=attached.id and (
+              (mc.restricted and mc.status<>'resolved') or mc.status='escalated' or mc.outcome='rejected'
+              or (attached.content_type not like 'video/%' and not ${publishPostMediaBeforeReview()} and mc.status<>'resolved')
+            )
+          ))
+        )
+      returning p.id
     )
-    select p.approved_key from finished f cross join processed p
+    select p.approved_key,(select count(*) from released) as released_posts from finished f cross join processed p
   `;
   if(stage?.key&&finished?.approved_key!==stage.key)await stage.discard();
 }

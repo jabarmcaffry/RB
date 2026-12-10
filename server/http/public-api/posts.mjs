@@ -244,7 +244,7 @@ export async function createPublicPost(request,dependencies={}){
             where pm.post_id=p.id and (ma.state<>'published' or ma.approved_key is null or exists(
               select 1 from moderation_cases rc where rc.media_id=ma.id
                 and (rc.restricted and rc.status<>'resolved' or rc.source='upload'
-                  and (rc.status='escalated' or not ${publishPostMediaBeforeReview()} and rc.status<>'resolved'))
+                  and (rc.status='escalated' or (ma.content_type not like 'video/%' and not ${publishPostMediaBeforeReview()} and rc.status<>'resolved')))
             ))
           )
         returning p.id

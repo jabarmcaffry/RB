@@ -10,7 +10,7 @@ import {readPublicMedia,readPublicMediaThumbnail} from '../../http/public-api/me
 import {createPublicPost,listPublicPosts} from '../../http/public-api/posts.mjs';
 import {postIndexingDirective} from '../seo/indexing.mjs';
 
-test('cleared images can publish while queued, videos and flagged or unchecked content require whole-post review',async t=>{
+test('cleared images and HLS videos can be public while whole-post moderation remains queued',async t=>{
   const db=await PGlite.create();
   t.after(()=>db.close());
   await applyTestMigrations(db);
@@ -59,9 +59,11 @@ test('cleared images can publish while queued, videos and flagged or unchecked c
     if(preRestricted)await sql`insert into restricted_case_metadata(case_id,workflow,preservation_state)
       select id,'provider_signal_assessment','pending' from moderation_cases where media_id=${id} and restricted`;
     for(const provider of ['upload_processor','openai']){
-      await sql`insert into detector_runs(case_id,provider,state,result_code) values (${caseId},${provider},'pending','awaiting_precheck')`;
+      const notApplicable=video&&provider==='openai';
+      await sql`insert into detector_runs(case_id,provider,state,required,result_code) values (${caseId},${provider},${notApplicable?'not_applicable':'pending'},${!notApplicable},${notApplicable?'video_not_supported':'awaiting_precheck'})`;
     }
     await sql`insert into job_outbox(id,job_type,aggregate_id,idempotency_key,state,attempts) values (${jobId},'process_upload',${id},${jobId},'running',1)`;
+    if(video)objects.set(`approved/${id}/stream/master.m3u8`,{bytes:Buffer.from('test HLS master'),contentType:'application/vnd.apple.mpegurl'});
     const stage=await stagePostMedia(sql,media,Buffer.from('test media bytes'),video?Buffer.from('test poster bytes'):null,{
       store:async(key,bytes,contentType)=>objects.set(key,{bytes,contentType}),
       remove,sign,moderate:async input=>{
@@ -71,8 +73,8 @@ test('cleared images can publish while queued, videos and flagged or unchecked c
       },
     });
     await finishProcessedPostMedia(sql,{id:jobId,attempts:1},media,{
-      derivativeKey:video?`quarantine/processed/${id}.mp4`:null,posterKey:video?`quarantine/posters/${id}.jpg`:null,
-      fastStart:video?new Date().toISOString():null,stage,
+      derivativeKey:video?`approved/${id}/stream/master.m3u8`:null,posterKey:video?`quarantine/posters/${id}.jpg`:null,
+      videoProcessedAt:video?new Date().toISOString():null,stage,
     });
     return {id,caseId,key:stage?.key,posterKey:stage?.posterKey,kind:video?'video':'image'};
   };
@@ -100,18 +102,19 @@ test('cleared images can publish while queued, videos and flagged or unchecked c
   assert.equal(failedCases[0].post_id,null,'failed unattached uploads are not represented as post reviews');
   assert.equal((await read(photo)).status,404,'an unattached serving copy stays private');
   assert.equal(moderationCalls.length,1);
-  assert.equal(video.key,null,'videos cannot be served before human review');
+  assert.equal(video.key,`approved/${video.id}/stream/master.m3u8`,'a processed video has an approved HLS master before human review');
+  assert.deepEqual((await sql`select state,required,result_code from detector_runs where case_id=${video.caseId} and provider='openai'`).map(({state,required,result_code})=>({state,required,result_code})),[{state:'not_applicable',required:false,result_code:'video_not_supported'}]);
   const response=await create([photo,video],'A post with ordered media');
-  assert.equal(response.status,202);
+  assert.equal(response.status,201);
   const post=(await response.json()).post;
   const publicResult=await listPublicPosts(new Request(`https://rebur.test/api/posts?post=${post.id}`),{sql,session:async()=>null});
-  assert.equal((await publicResult.json()).posts.length,0);
-  assert.equal((await read(photo)).status,404);
-  assert.equal((await thumbnail(video)).status,404);
+  assert.equal((await publicResult.json()).posts.length,1,'a cleared post is publicly visible while its whole-post review remains open');
+  assert.equal((await read(photo)).status,302);
+  assert.equal((await thumbnail(video)).status,302);
   const queue=(await (await admin('cases')).json()).cases.filter(item=>item.post_id===post.id);
   assert.equal(queue.length,1,'text and every attachment are one review item');
   assert.equal(queue[0].linked_cases.length,3);
-  assert.ok(queue.every(item=>item.status==='pending'&&item.post_publication_state==='held'));
+  assert.ok(queue.every(item=>item.status==='pending'&&item.post_publication_state==='published'));
   const overview=(await (await admin('overview')).json()).metrics;
   assert.equal(overview.pending_cases,1,'the overview counts the whole post once');
   assert.equal(overview.flagged_media,1,'mixed media belongs to one post');
@@ -126,6 +129,24 @@ test('cleared images can publish while queued, videos and flagged or unchecked c
   assert.equal((await sql`select publication_state from public_posts where id=${atomicPost.id}`)[0].publication_state,'held');
   assert.equal((await (await listPublicPosts(new Request(`https://rebur.test/api/posts?post=${atomicPost.id}`),{sql,session:async()=>null})).json()).posts.length,0,'no ready subset of the post is published');
   assert.equal((await (await admin('cases')).json()).cases.some(item=>item.post_id===atomicPost.id),true,'admin review sees the whole attached post');
+
+  const delayedId=randomUUID(),delayedCase=randomUUID(),delayedJob=randomUUID();
+  await sql`insert into media_assets(id,account_id,quarantine_key,content_type,state,purpose) values (${delayedId},${author},${delayedId},'video/mp4','processing','post')`;
+  await sql`insert into moderation_cases(id,target_kind,target_id,media_id,account_id,source,reason_code) values (${delayedCase},'video',${delayedId},${delayedId},${author},'upload','awaiting_safety_checks')`;
+  await sql`insert into detector_runs(case_id,provider,state,required,result_code) values (${delayedCase},'upload_processor','pending',true,'queued'),(${delayedCase},'openai','not_applicable',false,'video_not_supported')`;
+  await sql`insert into job_outbox(id,job_type,aggregate_id,idempotency_key,state,attempts) values (${delayedJob},'process_upload',${delayedId},${delayedJob},'running',1)`;
+  const delayed={id:delayedId,kind:'video'};
+  const delayedResponse=await create([delayed],'A video still finishing HLS processing');
+  const delayedPost=(await delayedResponse.json()).post;
+  assert.equal(delayedPost.status,'held','the post waits until the complete media set is ready');
+  objects.set(`approved/${delayedId}/stream/master.m3u8`,{bytes:Buffer.from('HLS master'),contentType:'application/vnd.apple.mpegurl'});
+  const delayedMedia={id:delayedId,content_type:'video/mp4',purpose:'post'};
+  const delayedStage=await stagePostMedia(sql,delayedMedia,Buffer.from('HLS master'),Buffer.from('poster'),{store:async(key,bytes,contentType)=>objects.set(key,{bytes,contentType}),remove,sign,moderate:async()=>approved});
+  await finishProcessedPostMedia(sql,{id:delayedJob,attempts:1},delayedMedia,{derivativeKey:`approved/${delayedId}/stream/master.m3u8`,posterKey:null,videoProcessedAt:new Date().toISOString(),stage:delayedStage});
+  const releaseState={post:await sql`select publication_state from public_posts where id=${delayedPost.id}`,media:await sql`select state,approved_key from media_assets where id=${delayedId}`,textChecks:await sql`select d.state from detector_runs d join moderation_cases c on c.id=d.case_id where c.target_kind='post' and c.target_id=${delayedPost.id}`,cases:await sql`select source,status,restricted,outcome from moderation_cases where media_id=${delayedId} or target_id=${delayedPost.id}`,links:await sql`select media_id from public_post_media where post_id=${delayedPost.id}`};
+  assert.equal(releaseState.post[0]?.publication_state,'published','media completion releases only the now-ready complete post: '+JSON.stringify(releaseState));
+  assert.equal((await read(delayed)).status,302);
+  assert.equal((await sql`select status from moderation_cases where id=${delayedCase}`)[0].status,'pending','the video remains in the whole-post human review queue');
   const retry=await create([atomicPhoto,failedUpload],'One post with every chosen attachment',approved,atomicPost.id);
   assert.equal(retry.status,202);
   assert.equal((await sql`select count(*)::int count from public_post_media where post_id=${atomicPost.id}`)[0].count,2,'a retry reuses the original full attachment set');
@@ -136,11 +157,11 @@ test('cleared images can publish while queued, videos and flagged or unchecked c
   assert.equal(approval.status,200,await approval.clone().text());
   assert.equal((await read(photo)).status,302);
   assert.equal((await thumbnail(video)).status,302);
-  assert.ok(objects.has(photo.key)&&[...objects.keys()].some(key=>key.startsWith(`approved/${video.id}/review/`)));
+  assert.ok(objects.has(photo.key)&&objects.has(video.key),'whole-post approval retains the serving image and HLS master');
 
   const unreviewed=await complete('video/mp4');
   const unreviewedPost=(await (await create([unreviewed])).json()).post;
-  assert.equal(unreviewedPost.status,'held');
+  assert.equal(unreviewedPost.status,'published');
   const rejection=await admin(`posts/${unreviewedPost.id}/review`,{action:'reject',reason:'Remove from the feed'});
   assert.equal(rejection.status,200,await rejection.clone().text());
   assert.equal((await read(unreviewed)).status,404);
@@ -217,5 +238,8 @@ test('cleared images can publish while queued, videos and flagged or unchecked c
 
   process.env.POST_MEDIA_BEFORE_REVIEW='false';
   const manual=await complete('video/mp4');
-  assert.equal((await (await create([manual])).json()).post.status,'held');
+  const manualPost=(await (await create([manual])).json()).post;
+  assert.equal(manualPost.status,'published','video public eligibility is independent of the non-video pre-review media policy');
+  const manualApproval=await admin(`posts/${manualPost.id}/review`,{action:'approve',noNudityConfirmed:true});
+  assert.equal(manualApproval.status,200,await manualApproval.clone().text(),'human approval must not require an unsupported video OpenAI check');
 });
