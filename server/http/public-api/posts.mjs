@@ -183,15 +183,13 @@ export async function createPublicPost(request,dependencies={}){
     const ids=attachments.map(item=>item.id);
     if(new Set(ids).size!==ids.length)throw Object.assign(new Error('The same media cannot be attached twice.'),{status:400,code:'invalid_attachments'});
     const owned=await sql`
-      select m.id,m.content_type from media_assets m where m.id=any(${ids}::uuid[]) and m.account_id=${account.id} and m.purpose='post'
-        and (m.state='published' and m.approved_key is not null or m.state='held' and exists(
-          select 1 from moderation_cases c join detector_runs d on d.case_id=c.id
-          where c.media_id=m.id and c.source='upload' and d.provider='upload_processor' and d.state='passed'
-        ))
+      select m.id,m.content_type,m.state from media_assets m where m.id=any(${ids}::uuid[]) and m.account_id=${account.id} and m.purpose='post'
+        and m.state in ('requested','uploaded','processing','failed','held','published')
+        and (m.state<>'published' or m.approved_key is not null)
         and not exists(select 1 from public_post_media pm where pm.media_id=m.id)
     `;
     if(owned.length!==attachments.length||owned.some(item=>attachments.find(x=>x.id===item.id)?.kind!==(item.content_type.startsWith('video/')?'video':'image')))
-      throw Object.assign(new Error('Uploads must finish processing before they can be attached.'),{status:409,code:'media_not_ready'});
+      throw Object.assign(new Error('Every attachment must be a unique, owned upload that is not already attached to another post.'),{status:409,code:'media_not_attachable'});
   }
   const requestId=randomUUID();
   let source=[];

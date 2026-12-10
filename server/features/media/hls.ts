@@ -52,14 +52,14 @@ export async function processVideoHls(inputPath:string,outputDirectory:string,op
     const playlist=join(outputDirectory,rendition.quality,'index.m3u8');
     const segment=join(outputDirectory,rendition.quality,'stream.ts');
     const [playlistStat,segmentStat]=await Promise.all([stat(playlist),stat(segment)]);
-    if(playlistStat.size<1||segmentStat.size<1)throw new Error(`FFmpeg produced an empty ${rendition.quality} HLS rendition`);
+    if(playlistStat.size<1||segmentStat.size<1)throw Object.assign(new Error(`FFmpeg produced an empty ${rendition.quality} HLS rendition`),{code:'hls_output_empty'});
     const metadata=await run(ffprobe,['-v','error','-show_entries','stream=codec_type,codec_name,pix_fmt,width,height','-of','json',playlist],30_000);
     let parsed:{streams?:{codec_type?:string;codec_name?:string;pix_fmt?:string;width?:number;height?:number}[]};
-    try{parsed=JSON.parse(metadata) as typeof parsed;}catch{throw new Error(`ffprobe returned invalid ${rendition.quality} HLS metadata`);}
+    try{parsed=JSON.parse(metadata) as typeof parsed;}catch{throw Object.assign(new Error(`ffprobe returned invalid ${rendition.quality} HLS metadata`),{code:'hls_probe_invalid'});}
     const video=parsed.streams?.find(stream=>stream.codec_type==='video');
     const audio=parsed.streams?.filter(stream=>stream.codec_type==='audio')||[];
     if(video?.codec_name!=='h264'||video.pix_fmt!=='yuv420p'||!(Number(video.width)>0)||!(Number(video.height)>0)||Number(video.width)>rendition.width||Number(video.height)>rendition.height||audio.some(stream=>stream.codec_name!=='aac')){
-      throw new Error(`${rendition.quality} HLS rendition failed H.264/AAC validation`);
+      throw Object.assign(new Error(`${rendition.quality} HLS rendition failed H.264/AAC validation`),{code:'hls_codec_validation_failed'});
     }
     renditions.push({quality:rendition.quality,width:Number(video.width),height:Number(video.height),audio:audio.length>0});
   }
@@ -72,11 +72,12 @@ async function run(binary:string,args:string[],timeoutMs:number):Promise<string>
   return new Promise((resolve,reject)=>{
     const child=spawn(binary,args,{stdio:['ignore','pipe','pipe'],windowsHide:true});
     let stdout='',stderr='',settled=false;
-    const timer=setTimeout(()=>{child.kill('SIGKILL');finish(new Error(`${binary} timed out`));},timeoutMs);
+    const tool=binary.toLowerCase().includes('ffprobe')?'ffprobe':'ffmpeg';
+    const timer=setTimeout(()=>{child.kill('SIGKILL');finish(Object.assign(new Error(`${binary} timed out`),{code:`${tool}_timeout`}));},timeoutMs);
     const finish=(error?:Error)=>{if(settled)return;settled=true;clearTimeout(timer);if(error)reject(error);else resolve(stdout);};
     child.stdout.setEncoding('utf8').on('data',chunk=>{stdout=(stdout+chunk).slice(-16_000);});
     child.stderr.setEncoding('utf8').on('data',chunk=>{stderr=(stderr+chunk).slice(-8_000);});
     child.once('error',error=>finish(error));
-    child.once('close',code=>code===0?finish():finish(new Error(`${binary} exited with code ${code}: ${stderr.trim()||'no diagnostic output'}`)));
+    child.once('close',code=>code===0?finish():finish(Object.assign(new Error(`${binary} exited with code ${code}: ${stderr.trim()||'no diagnostic output'}`),{code:`${tool}_failed`})));
   });
 }

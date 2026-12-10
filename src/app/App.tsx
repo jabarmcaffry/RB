@@ -44,6 +44,8 @@ import legalVersion from '../features/legal/legal-version.json';
 import { routeHref as resolveRoute, readRoute as parseRoute, notFoundHref, notFoundDisplayUrl, normalizeRouteDataUrl, defaultTab, guestSearchHref, homepagePreference, type Route } from '../shared/routing/navigation';
 import {loadRouteData} from './route-data.server';
 import '../features/account/account.css';
+type UploadBlock=Omit<Extract<DraftBlock,{type:'media'}>,'file'> & {file?:File;name?:string;kind?:'image'|'video'};
+type PostSnapshotBlock=Extract<DraftBlock,{type:'text'}>|UploadBlock;
 type Modal = {kind:'account'|'editProfile'|'about'|'delete'|'edit'|'repost'|'disableTwoStep'; id?:string; type?:'post'|'reply'} | {kind:'report';id:string;type:'post'|'reply'|'profile'} | null;
 const relative=(n:number)=>{const h=Math.max(0,Math.floor((Date.now()-n)/3600000));return h<1?'Just now':h<24?`${h}h ago`:`${Math.floor(h/24)}d ago`;};
 type NoticeKind=NonNullable<Notice['kind']>;
@@ -480,15 +482,15 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     void saveComposerDraft(draftAccount(me.id),draftBlocks,audience)
       .catch(()=>setStorageError('Your draft audience could not be saved on this device.'));
   };
-  const ensureDraftUpload=(block:Extract<DraftBlock,{type:'media'}>,signal?:AbortSignal,owner=me?.id):Promise<string>=>{
+  const ensureDraftUpload=(block:UploadBlock,signal?:AbortSignal,owner=me?.id):Promise<string>=>{
     if(!mediaUploadsEnabled||local)return Promise.reject(new Error('Public media uploads are paused.'));
     const checkOwner=()=>{signal?.throwIfAborted();if(!owner||actions.getSnapshot().current!==owner)throw new DOMException('Account changed.','AbortError');};
     const uploadFetch:typeof fetch=(path,init)=>{checkOwner();return fetch(path,{...init,signal});};
     checkOwner();
     const existing=draftUploadTasks.current.get(block.id);if(existing)return existing;
-    const task=(async()=>{let uploadId=block.uploadId||'';if(!uploadId){const response=await uploadFetch('/api/media/uploads',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({contentType:block.file.type,byteSize:block.file.size})});const started=await response.json().catch(()=>({}));if(!response.ok)throw new Error(started.error||'Could not start a media upload.');checkOwner();uploadId=started.uploadId;block.uploadId=uploadId;const savedBlocks=draftBlocksRef.current.map(item=>item.type==='media'&&item.id===block.id?{...item,uploadId}:item);if(savedBlocks.some(item=>item.id===block.id)){draftBlocksRef.current=savedBlocks;setDraftBlocks(savedBlocks);const selection=draftAudienceRef.current;const audience=selection?.accountId===owner?selection?.value:undefined;await saveComposerDraft(draftAccount(owner!),savedBlocks,audience??getSettings(actions.getSnapshot(),owner).postAudience);}}
+    const task=(async()=>{let uploadId=block.uploadId||'';if(!uploadId){const file=block.file;if(!file)throw new Error('This attachment has no saved upload ID or local file; it was not submitted.');const response=await uploadFetch('/api/media/uploads',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({contentType:file.type,byteSize:file.size})});const started=await response.json().catch(()=>({}));if(!response.ok)throw new Error(started.error||'Could not start a media upload.');checkOwner();uploadId=started.uploadId;block.uploadId=uploadId;const savedBlocks=draftBlocksRef.current.map(item=>item.type==='media'&&item.id===block.id?{...item,uploadId}:item);if(savedBlocks.some(item=>item.id===block.id)){draftBlocksRef.current=savedBlocks;setDraftBlocks(savedBlocks);const selection=draftAudienceRef.current;const audience=selection?.accountId===owner?selection?.value:undefined;await saveComposerDraft(draftAccount(owner!),savedBlocks,audience??getSettings(actions.getSnapshot(),owner).postAudience);}}
       const statusResponse=await uploadFetch('/api/media/uploads/'+uploadId,{credentials:'same-origin'});const status=await statusResponse.json().catch(()=>({}));if(!statusResponse.ok)throw new Error(status.error||'Could not check the saved upload.');
-      if(status.state==='requested'){const resumed=await uploadFetch('/api/media/uploads/'+uploadId+'/resume',{method:'POST',credentials:'same-origin'});const grant=await resumed.json().catch(()=>({}));if(!resumed.ok)throw new Error(grant.error||'Could not resume the saved upload.');if(grant.state==='requested'){const sent=await uploadFetch(grant.uploadUrl,{method:'PUT',headers:grant.requiredHeaders,body:block.file});if(!sent.ok)throw new Error('Could not upload media to private storage.');const completed=await uploadFetch('/api/media/uploads/complete',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({uploadId})});const result=await completed.json().catch(()=>({}));if(!completed.ok)throw new Error(result.error||'Could not finish the media upload.');}}
+      if(status.state==='requested'){const resumed=await uploadFetch('/api/media/uploads/'+uploadId+'/resume',{method:'POST',credentials:'same-origin'});const grant=await resumed.json().catch(()=>({}));if(!resumed.ok)throw new Error(grant.error||'Could not resume the saved upload.');if(grant.state==='requested'){const file=block.file;if(!file)throw new Error('This attachment still needs its original file to finish uploading; the complete post was not submitted.');const sent=await uploadFetch(grant.uploadUrl,{method:'PUT',headers:grant.requiredHeaders,body:file});if(!sent.ok)throw new Error('Could not upload media to private storage.');const completed=await uploadFetch('/api/media/uploads/complete',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({uploadId})});const result=await completed.json().catch(()=>({}));if(!completed.ok)throw new Error(result.error||'Could not finish the media upload.');}}
       return uploadId;
     })();draftUploadTasks.current.set(block.id,task);task.finally(()=>{if(draftUploadTasks.current.get(block.id)===task)draftUploadTasks.current.delete(block.id);}).catch(()=>undefined);return task;
   };
@@ -1002,8 +1004,9 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       setActionErrors(current=>current.filter(error=>error.target!==pending.id));
       const backup=saveSubmission({kind:'post',entry:pending}).catch(()=>{if(actions.getSnapshot().current===pending.author)setStorageError('Your post could not be backed up on this device.');});
       void actions.run({key:`post:${pending.id}`,apply:current=>putPost(pending.quotedPost||pending.quotedReply?repostState(current,pending.quotedReply?'reply':'post',(pending.quotedReply||pending.quotedPost)!,true,pending.id):current,{...pending,delivery:'sending',deliveryError:undefined}),after:[...(pending.quotedPost?['post:'+pending.quotedPost]:[]),...(pending.quotedReply?['reply:'+pending.quotedReply]:[])],send:async signal=>{await backup;signal.throwIfAborted();return send(signal);},
-        commit:(current,{post,result})=>result.post?.status==='published'?putPost(pending.quotedPost||pending.quotedReply?repostState(current,pending.quotedReply?'reply':'post',(pending.quotedReply||pending.quotedPost)!,true,pending.id):current,{...post,delivery:undefined,deliveryError:undefined}):{...current,posts:current.posts.filter(item=>item.id!==pending.id)},
+        commit:(current,{post,result})=>result.post?.status==='published'?putPost(pending.quotedPost||pending.quotedReply?repostState(current,pending.quotedReply?'reply':'post',(pending.quotedReply||pending.quotedPost)!,true,pending.id):current,{...post,delivery:undefined,deliveryError:undefined}):result.needsUploadResume?putPost(current,{...pending,delivery:'failed',deliveryError:'The post is attached but an upload still needs to finish.'}):{...current,posts:current.posts.filter(item=>item.id!==pending.id)},
         success:({result})=>{
+          if(result.needsUploadResume){const message='Your full post is attached and held, but an upload needs to finish. Retry to resume it.';setData(current=>putPost(current,{...pending,delivery:'failed',deliveryError:message}));setPublishing(false);failed(new Error(message),attempt,pending.id);setToast(message);return;}
           submissionRetries.current.delete(pending.id);void removeSubmission(pending.author,pending.id).catch(()=>undefined);onSaved?.();
           if(result.post?.status!=='published'){
             setToast(result.message||'Your post is awaiting review.');
@@ -1026,27 +1029,22 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     };
     submissionRetries.current.set(pending.id,attempt);attempt();
   };
-  const sendPostSnapshot=async(pending:Post,snapshot:DraftBlock[],signal:AbortSignal)=>{
-        const uploaded=new Map<string,{id:string;name:string;kind:'image'|'video'}>();
+  const sendPostSnapshot=async(pending:Post,snapshot:PostSnapshotBlock[],signal:AbortSignal)=>{
+        const uploaded=new Map<string,{id:string;name:string;kind:'image'|'video'}>();let needsUploadResume=false;
         for(const block of snapshot){
           if(block.type!=='media')continue;
-          signal.throwIfAborted();let uploadId:string;
+          signal.throwIfAborted();let uploadId=block.uploadId||'';
           try{uploadId=await ensureDraftUpload(block,signal,pending.author);}
+          catch(error){if((error as {name?:string})?.name==='AbortError'||!block.uploadId)throw error;uploadId=block.uploadId;needsUploadResume=true;}
           finally{if(block.uploadId){const preview=pending.attachments?.find(item=>item.id===block.id);if(preview)preview.uploadId=block.uploadId;await saveSubmission({kind:'post',entry:pending}).catch(()=>undefined);}}
-          signal.throwIfAborted();let state='uploaded';
-          for(let attempt=0;!['held','published','failed','rejected'].includes(state)&&attempt<120;attempt++){
-            await new Promise<void>((resolve,reject)=>{const abort=()=>{clearTimeout(timer);reject(signal.reason);};const timer=window.setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},1500);signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();});
-            const status=await actionRequest(fetch,'/api/media/uploads/'+uploadId,{method:'GET'},signal);state=status.state;
-          }
-          if(state==='failed'||state==='rejected')throw new Error('Media processing failed. Your draft has been kept.');
-          if(!['held','published'].includes(state))throw new Error('Media is still processing. Your draft has been kept; try again shortly.');
-          uploaded.set(block.id,{id:uploadId,name:block.file.name,kind:block.file.type.startsWith('video/')?'video':'image'});
+          signal.throwIfAborted();
+          uploaded.set(block.id,{id:uploadId,name:block.file?.name||block.name||'Attachment',kind:block.file?.type.startsWith('video/')?'video':block.kind||'image'});
         }
         let position=0;const attachments=snapshot.flatMap(block=>block.type==='media'?[{...uploaded.get(block.id)!,position:position++}]:[]);
         let mediaPosition=0;const contentBlocks=snapshot.map(block=>block.type==='text'?{type:'text' as const,text:block.text}:{type:'media' as const,position:mediaPosition++});
         const result=await actionRequest(fetch,'/api/posts',{method:'POST',body:JSON.stringify({id:pending.id,text:pending.text,audience:pending.audience,ai:pending.ai,attachments,contentBlocks})},signal);
         const post:Post={...pending,attachments,blocks:contentBlocks.map((block):PostBlock=>block.type==='text'?block:{type:'media',attachment:attachments[block.position]})};
-        return {post,result};
+        return {post,result:{...result,needsUploadResume}};
   };
   useEffect(()=>{
     if(local||!me?.id)return;let cancelled=false;const owner=me.id;
@@ -1057,7 +1055,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       for(const item of rows){
         if(item.kind==='reply'){submitReply(item.entry);continue;}
         const pending=item.entry;
-        const snapshot:DraftBlock[]=(pending.blocks||[]).flatMap((block):DraftBlock[]=>block.type==='text'?[{id:uid(),type:'text',text:block.text}]:block.attachment.previewFile?[{id:block.attachment.id,type:'media',file:block.attachment.previewFile,uploadId:block.attachment.uploadId}]:[]);
+        const savedBlocks=pending.blocks||[];
+        const snapshot:PostSnapshotBlock[]=savedBlocks.flatMap((block):PostSnapshotBlock[]=>block.type==='text'?[{id:uid(),type:'text',text:block.text}]:[{id:block.attachment.id,type:'media',file:block.attachment.previewFile,uploadId:block.attachment.uploadId,name:block.attachment.name,kind:block.attachment.kind}]);
         submitPost(pending,signal=>pending.quotedPost||pending.quotedReply?actionRequest(fetch,'/api/posts',{method:'POST',body:JSON.stringify({id:pending.id,text:pending.text,audience:pending.audience,quotedPost:pending.quotedPost,quotedReply:pending.quotedReply})},signal).then(result=>({post:pending,result})):sendPostSnapshot(pending,snapshot,signal));
       }
     }).catch(()=>{if(!cancelled)setStorageError('Unfinished posts could not be restored from this device.');});

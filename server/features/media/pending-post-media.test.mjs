@@ -79,8 +79,8 @@ test('cleared images can publish while queued, videos and flagged or unchecked c
   const mediaRequest=new Request('https://rebur.test/api/media');
   const read=media=>readPublicMedia(mediaRequest,media.id,{sql,session:async()=>null,sign});
   const thumbnail=media=>readPublicMediaThumbnail(mediaRequest,media.id,{sql,session:async()=>null,sign});
-  const create=async(media,text='',textCheck=approved)=>createPublicPost(new Request('https://rebur.test/api/posts',{
-    method:'POST',body:JSON.stringify({text,attachments:media.map(({id,kind},position)=>({id,kind,position,name:`Attachment ${position+1}`}))}),
+  const create=async(media,text='',textCheck=approved,id=randomUUID())=>createPublicPost(new Request('https://rebur.test/api/posts',{
+    method:'POST',body:JSON.stringify({id,text,attachments:media.map(({id,kind},position)=>({id,kind,position,name:`Attachment ${position+1}`}))}),
   }),{sql,session:async()=>({id:author,display_name:'Author'}),rateLimit:async()=>{},notify:async()=>{},moderate:async()=>{if(textCheck instanceof Error)throw textCheck;return textCheck;}});
   const admin=async(path,body)=>{
     const url=new URL('/api/admin/'+path,adminOrigin);
@@ -91,6 +91,13 @@ test('cleared images can publish while queued, videos and flagged or unchecked c
   };
   const photo=await complete('image/png'),video=await complete('video/webm');
   assert.equal((await (await admin('cases')).json()).cases.length,0,'unposted uploads are not separate review items');
+  const failedUpload=await complete('video/mp4');
+  await sql`update media_assets set state='failed' where id=${failedUpload.id}`;
+  await sql`update detector_runs set state='failed',result_code='ffmpeg_failed',safe_summary='Upload processing failed; media remains held' where case_id=${failedUpload.caseId} and provider='upload_processor'`;
+  const failedCases=(await (await admin('cases')).json()).cases;
+  assert.equal(failedCases.length,1,'a failed post-purpose upload remains visible for admin investigation');
+  assert.equal(failedCases[0].media_id,failedUpload.id);
+  assert.equal(failedCases[0].post_id,null,'failed unattached uploads are not represented as post reviews');
   assert.equal((await read(photo)).status,404,'an unattached serving copy stays private');
   assert.equal(moderationCalls.length,1);
   assert.equal(video.key,null,'videos cannot be served before human review');
@@ -108,6 +115,20 @@ test('cleared images can publish while queued, videos and flagged or unchecked c
   const overview=(await (await admin('overview')).json()).metrics;
   assert.equal(overview.pending_cases,1,'the overview counts the whole post once');
   assert.equal(overview.flagged_media,1,'mixed media belongs to one post');
+
+  const atomicPhoto=await complete('image/png');
+  const atomicResponse=await create([atomicPhoto,failedUpload],'One post with every chosen attachment');
+  assert.equal(atomicResponse.status,202,await atomicResponse.clone().text());
+  const atomicPost=(await atomicResponse.json()).post;
+  assert.equal(atomicPost.status,'held','one failed attachment keeps the complete post unpublished');
+  const atomicLinks=await sql`select media_id from public_post_media where post_id=${atomicPost.id} order by media_id`;
+  assert.deepEqual(atomicLinks.map(row=>row.media_id).sort(),[atomicPhoto.id,failedUpload.id].sort(),'all attachment links are committed together');
+  assert.equal((await sql`select publication_state from public_posts where id=${atomicPost.id}`)[0].publication_state,'held');
+  assert.equal((await (await listPublicPosts(new Request(`https://rebur.test/api/posts?post=${atomicPost.id}`),{sql,session:async()=>null})).json()).posts.length,0,'no ready subset of the post is published');
+  assert.equal((await (await admin('cases')).json()).cases.some(item=>item.post_id===atomicPost.id),true,'admin review sees the whole attached post');
+  const retry=await create([atomicPhoto,failedUpload],'One post with every chosen attachment',approved,atomicPost.id);
+  assert.equal(retry.status,202);
+  assert.equal((await sql`select count(*)::int count from public_post_media where post_id=${atomicPost.id}`)[0].count,2,'a retry reuses the original full attachment set');
 
   assert.equal((await admin(`posts/${post.id}/review`,{action:'escalate',reason:'Check later'})).status,200);
   assert.equal((await read(photo)).status,404);
