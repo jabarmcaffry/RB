@@ -76,12 +76,12 @@ export async function getTurnstileToken(action:string,signal?:AbortSignal):Promi
   section.appendChild(card);
   const active=document.activeElement as (HTMLElement&{closest?:Function;matches?:Function})|undefined;
   const form=active?.closest?.('form') as (HTMLElement&{querySelector?:Function})|undefined;
-  const actionButton=active?.matches?.('button[type="submit"],button.primary')
+  const actionButton=active?.matches?.('button[type="submit"],button.primary,button.account-primary,.admin-button.primary')
     ? active
-    : form?.querySelector?.('button[type="submit"].primary,button.primary,button[type="submit"]') as HTMLElement|undefined;
-  const actionGroup=actionButton?.closest?.('.dialog-actions,.composer-bottom,.search-actions,.edit-composer-bottom,.account-step-actions') as HTMLElement|undefined;
-  const mountBefore=actionGroup||actionButton;
-  if(mountBefore?.parentElement)mountBefore.parentElement.insertBefore(section,mountBefore);
+    : form?.querySelector?.('button[type="submit"].primary,button.primary,button.account-primary,.admin-button.primary,button[type="submit"],button:not([type])') as HTMLElement|undefined;
+  const actionGroup=actionButton?.closest?.('.dialog-actions,.composer-bottom,.search-actions,.edit-composer-bottom,.account-step-actions,.account-fields,.admin-login-form,.admin-access-form') as HTMLElement|undefined;
+  const mountAfter=actionGroup||actionButton||form;
+  if(mountAfter?.parentElement)mountAfter.parentElement.insertBefore(section,mountAfter.nextSibling);
   else document.body.appendChild(section);
 
   return new Promise((resolve,reject)=>{
