@@ -50,3 +50,44 @@ export async function publicUploadStatus(request,id){
   if(!rows.length)return json({error:'Upload not found'},404);
   return json({uploadId:rows[0].id,state:rows[0].state,kind:rows[0].content_type.startsWith('video/')?'video':'image'});
 }
+
+export async function retryPublicPostMedia(request,postId,dependencies={}){
+  const account=await (dependencies.session||publicSession)(request);
+  await (dependencies.rateLimit||rateLimit)(request,account.id,10);
+  if(!/^[0-9a-f-]{36}$/i.test(postId))throw Object.assign(new Error('Post ID is invalid'),{status:400,code:'invalid_post'});
+  const sql=dependencies.sql||database();
+  const restricted=await sql`select exists(select 1 from public_posts p join public_post_media pm on pm.post_id=p.id join moderation_cases c on c.media_id=pm.media_id left join restricted_case_metadata r on r.case_id=c.id where p.id=${postId} and p.account_id=${account.id} and c.restricted and (c.status<>'resolved' or not (r.reporting_status in ('submitted','not_reportable') and r.reporting_decided_at is not null and r.preservation_state in ('preserved','not_required') and (r.reporting_status<>'submitted' or (r.retention_until is not null and coalesce(jsonb_array_length(r.preservation_manifest),0)>0)))) ) protected`;
+  if(restricted[0]?.protected)throw Object.assign(new Error('This post cannot be retried while a restricted safety case is protected.'),{status:409,code:'restricted_case_protection'});
+  const current=await sql`select p.id,m.id media_id,m.state,j.state job_state from public_posts p join public_post_media pm on pm.post_id=p.id join media_assets m on m.id=pm.media_id left join lateral (select state from job_outbox where job_type='process_upload' and aggregate_id=m.id and coalesce(payload->>'generatePoster','false')<>'true' and coalesce(payload->>'stripPublishedImageMetadata','false')<>'true' order by created_at desc limit 1) j on true where p.id=${postId} and p.account_id=${account.id} and p.publication_state='held' order by pm.position`;
+  if(!current.length)throw Object.assign(new Error('Post not found or not eligible for processing retry.'),{status:404,code:'post_not_found'});
+  const hasFailed=current.some(row=>row.state==='failed'||row.job_state==='dead');
+  const hasActive=current.some(row=>['queued','retry','running'].includes(row.job_state)&&row.state!=='failed');
+  if(!hasFailed&&hasActive)return json({postId,status:'processing',message:'This post is already processing.'},202);
+  if(!hasFailed)throw Object.assign(new Error('There are no failed attachments to retry.'),{status:409,code:'nothing_to_retry'});
+  const result=await sql`with target as (
+      select m.id media_id,j.id job_id,j.state job_state from public_posts p join public_post_media pm on pm.post_id=p.id join media_assets m on m.id=pm.media_id
+      left join lateral (select id,state from job_outbox where job_type='process_upload' and aggregate_id=m.id and coalesce(payload->>'generatePoster','false')<>'true' and coalesce(payload->>'stripPublishedImageMetadata','false')<>'true' order by created_at desc limit 1) j on true
+      where p.id=${postId} and p.account_id=${account.id} and p.publication_state='held' and (m.state='failed' or m.state in ('processing','uploaded') and j.state='dead') and j.state is distinct from 'running'
+        and not exists(select 1 from moderation_cases c left join restricted_case_metadata r on r.case_id=c.id where c.media_id=m.id and c.restricted and (c.status<>'resolved' or not (r.reporting_status in ('submitted','not_reportable') and r.reporting_decided_at is not null and r.preservation_state in ('preserved','not_required') and (r.reporting_status<>'submitted' or (r.retention_until is not null and coalesce(jsonb_array_length(r.preservation_manifest),0)>0)))))
+    ), restarted as (
+      update media_assets m set state='uploaded',updated_at=now() from target t where m.id=t.media_id and (m.state='failed' or m.state in ('processing','uploaded')) returning m.id
+    ), reset_jobs as (
+      update job_outbox j set state='queued',attempts=0,available_at=now(),locked_at=null,last_error_code=null,updated_at=now()
+      from target t join restarted r on r.id=t.media_id where j.id=t.job_id and j.state in ('dead','done','queued','retry') returning j.aggregate_id
+    ), new_jobs as (
+      insert into job_outbox(job_type,aggregate_id,idempotency_key,payload)
+      select 'process_upload',r.id,'author-retry-process-upload:'||r.id::text||':'||gen_random_uuid()::text,'{}'::jsonb
+      from restarted r where not exists(select 1 from target t where t.media_id=r.id and t.job_id is not null)
+      returning aggregate_id
+    ), detectors as (
+      update detector_runs d set state='pending',result_code='queued',safe_summary='Author requested retry; existing attachment processing resumed',completed_at=null
+      where d.provider='upload_processor' and d.state='failed' and d.case_id in(select c.id from moderation_cases c join restarted r on r.id=c.media_id) returning d.id
+    ), logged as (
+      insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value)
+      select ${account.id}::text,'author_retried_post_media','media_asset',r.id::text,${randomUUID()},'Author retried processing for an existing post attachment',jsonb_build_object('postId',${postId}::text)
+      from restarted r returning id
+    ) select (select count(*)::int from restarted) retried_count`;
+  const count=Number(result[0]?.retried_count||0);
+  if(!count)throw Object.assign(new Error('No failed attachments could be retried.'),{status:409,code:'nothing_to_retry'});
+  return json({postId,status:'processing',retried:count,message:'Retry queued for the existing post attachments.'},202);
+}

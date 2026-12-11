@@ -11,6 +11,8 @@ import limits from '../../../src/shared/runtime/content-limits.json' with {type:
 import {discoveryOptions,discoveryPage} from '../../features/discovery/discovery.mjs';
 import {postMediaLimitError} from '../../features/media/post-media-limits.mjs';
 import {verifyTurnstile} from '../../infrastructure/challenge-verification.mjs';
+import {approvedBucket,deleteObject,quarantineBucket} from '../../infrastructure/object-storage.mjs';
+import {deleteHlsObjects} from '../../features/media/hls-objects.mjs';
 
 const MAX_POST_CHARS=limits.publicPostCharacters;
 
@@ -42,6 +44,7 @@ export async function listPublicPosts(request,dependencies={}){
       (select avatar_id from public_profile_photos where account_id=a.id) as avatar_id,
       p.audience,
       profile.private_account,
+      case when p.account_id=v.id then p.publication_state else 'published' end as publication_state,
       coalesce(media_data.attachments,'[]'::jsonb) as attachments,
       p.ai_assisted as ai,
       (p.edited_at is not null) as edited,
@@ -67,7 +70,7 @@ export async function listPublicPosts(request,dependencies={}){
     left join public_posts qrp on qrp.id=qr.post_id
     left join user_accounts qrpa on qrpa.id=qrp.account_id
     left join public_profiles qrpf on qrpf.account_id=qrpa.id
-    left join lateral (select jsonb_agg(jsonb_build_object('id',m.id,'name',pm.display_name,'kind',case when m.content_type like 'video/%' then 'video' else 'image' end,'position',pm.position,'posterUrl',case when m.poster_key is not null then '/api/media/'||m.id::text||'/thumbnail' else null end,'hls',m.approved_key like '%/master.m3u8') order by pm.position) attachments from public_post_media pm join media_assets m on m.id=pm.media_id where pm.post_id=p.id and m.state='published') media_data on true
+    left join lateral (select jsonb_agg(jsonb_build_object('id',m.id,'name',pm.display_name,'kind',case when m.content_type like 'video/%' then 'video' else 'image' end,'position',pm.position,'state',m.state,'processingJobState',(select j.state from job_outbox j where j.job_type='process_upload' and j.aggregate_id=m.id and coalesce(j.payload->>'generatePoster','false')<>'true' and coalesce(j.payload->>'stripPublishedImageMetadata','false')<>'true' order by j.created_at desc limit 1),'processingError',(select j.last_error_code from job_outbox j where j.job_type='process_upload' and j.aggregate_id=m.id and coalesce(j.payload->>'generatePoster','false')<>'true' and coalesce(j.payload->>'stripPublishedImageMetadata','false')<>'true' order by j.created_at desc limit 1),'posterUrl',case when m.poster_key is not null and m.state='published' then '/api/media/'||m.id::text||'/thumbnail' else null end,'hls',m.state='published' and m.approved_key like '%/master.m3u8') order by pm.position) attachments from public_post_media pm join media_assets m on m.id=pm.media_id where pm.post_id=p.id and (m.state='published' or p.account_id=v.id and p.publication_state='held')) media_data on true
     left join lateral (
       select jsonb_agg(jsonb_build_object(
         'id',r.id,
@@ -105,7 +108,9 @@ export async function listPublicPosts(request,dependencies={}){
         round(ts_rank_cd(to_tsvector('simple',p.body||E'\n'||coalesce(qr.body,'')||E'\n'||coalesce(reply_data.search_text,'')),to_tsquery('simple',${tsquery}))::numeric,6)
       end as search_rank
     ) search_score
-    where p.publication_state='published'
+    where (p.publication_state='published' or (p.publication_state='held' and p.account_id=v.id and ${!!authorId||!!postId}::boolean
+      and exists(select 1 from public_post_media own_pm where own_pm.post_id=p.id)
+      and not exists(select 1 from public_post_media own_pm join moderation_cases own_case on own_case.media_id=own_pm.media_id left join restricted_case_metadata own_restricted on own_restricted.case_id=own_case.id where own_pm.post_id=p.id and own_case.restricted and (own_case.status<>'resolved' or not (own_restricted.reporting_status in ('submitted','not_reportable') and own_restricted.reporting_decided_at is not null and own_restricted.preservation_state in ('preserved','not_required') and (own_restricted.reporting_status<>'submitted' or (own_restricted.retention_until is not null and coalesce(jsonb_array_length(own_restricted.preservation_manifest),0)>0)))))))
       and (not (p.search_only or coalesce(qp.search_only,false) or coalesce(qrp.search_only,false)) or ${!!tsquery||!!postId||options.saved||options.liked}::boolean or (p.account_id=v.id and ${!!authorId}::boolean))
       and ${!options.query||!!tsquery}::boolean
       and (${postId}::uuid is null or p.id=${postId}::uuid)
@@ -414,9 +419,33 @@ export async function updatePublicPost(request,id,dependencies={}){
   }
 }
 
-export async function deletePublicPost(request,id){
-  const account=await publicSession(request);await rateLimit(request,account.id,30);if(!uuid.test(id))throw Object.assign(new Error('Post ID is invalid'),{status:400,code:'invalid_post'});
-  const rows=await database()`with deleted as (delete from public_posts where id=${id} and account_id=${account.id} returning id), cleared_text as (delete from moderation_text_targets t using deleted d where t.target_kind='post' and t.target_id=d.id returning t.target_id), resolved as (update moderation_cases c set status='resolved',outcome='rejected',publication_state='removed',reason='Post deleted by its author',resolved_at=now(),updated_at=now(),version=version+1 from deleted d where c.target_kind='post' and c.target_id=d.id and c.status<>'resolved' returning c.id,c.target_id), case_logs as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) select ${account.id}::text,'post_case_closed_by_author_delete','moderation_case',resolved.id::text,${randomUUID()},'Post deleted by its author',jsonb_build_object('publicationState','removed') from resolved returning id), logged as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) select ${account.id}::text,'post_deleted','public_post',deleted.id::text,${randomUUID()},'Post deleted by its author',jsonb_build_object('repliesCascadeDeleted',true) from deleted left join cleared_text on cleared_text.target_id=deleted.id returning id) select deleted.id from deleted join logged on true`;
+export async function deletePublicPost(request,id,dependencies={}){
+  const account=await (dependencies.session||publicSession)(request);await (dependencies.rateLimit||rateLimit)(request,account.id,30);if(!uuid.test(id))throw Object.assign(new Error('Post ID is invalid'),{status:400,code:'invalid_post'});
+  const sql=dependencies.sql||database();
+  const assets=await sql`select m.id,m.content_type,m.quarantine_key,m.derivative_key,m.approved_key,m.poster_key,
+    exists(select 1 from moderation_cases c left join restricted_case_metadata r on r.case_id=c.id where c.media_id=m.id and c.restricted and (c.status<>'resolved' or not (r.reporting_status in ('submitted','not_reportable') and r.reporting_decided_at is not null and r.preservation_state in ('preserved','not_required') and (r.reporting_status<>'submitted' or (r.retention_until is not null and coalesce(jsonb_array_length(r.preservation_manifest),0)>0))))) protected
+    from public_posts p join public_post_media pm on pm.post_id=p.id join media_assets m on m.id=pm.media_id where p.id=${id} and p.account_id=${account.id}`;
+  const rows=await sql`with attachments as materialized (select pm.media_id from public_post_media pm where pm.post_id=${id}),
+    deleted as (delete from public_posts where id=${id} and account_id=${account.id} returning id),
+    media_cases as (update moderation_cases c set status='resolved',outcome='rejected',publication_state='removed',reason='Post deleted by its author',resolved_at=now(),updated_at=now(),version=version+1 from attachments a,deleted d where c.target_kind<>'post' and c.media_id=a.media_id and not c.restricted and c.status<>'resolved' returning c.id),
+    retired as (update media_assets m set state='rejected',updated_at=now() from attachments a,deleted d where m.id=a.media_id and not exists(select 1 from moderation_cases c left join restricted_case_metadata r on r.case_id=c.id where c.media_id=m.id and c.restricted and (c.status<>'resolved' or not (r.reporting_status in ('submitted','not_reportable') and r.reporting_decided_at is not null and r.preservation_state in ('preserved','not_required') and (r.reporting_status<>'submitted' or (r.retention_until is not null and coalesce(jsonb_array_length(r.preservation_manifest),0)>0))))) returning m.id),
+    canceled_jobs as (update job_outbox j set state='done',locked_at=null,last_error_code='author_deleted',updated_at=now() from retired r where j.aggregate_id=r.id and j.job_type='process_upload' and j.state in ('queued','running','retry') returning j.id),
+    cleared_text as (delete from moderation_text_targets t using deleted d where t.target_kind='post' and t.target_id=d.id returning t.target_id),
+    resolved as (update moderation_cases c set status='resolved',outcome='rejected',publication_state='removed',reason='Post deleted by its author',resolved_at=now(),updated_at=now(),version=version+1 from deleted d where c.target_kind='post' and c.target_id=d.id and c.status<>'resolved' returning c.id,c.target_id),
+    case_logs as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) select ${account.id}::text,'post_case_closed_by_author_delete','moderation_case',resolved.id::text,${randomUUID()},'Post deleted by its author',jsonb_build_object('publicationState','removed') from resolved returning id),
+    attachment_logs as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) select ${account.id}::text,'post_media_retired_by_author_delete','media_asset',retired.id::text,${randomUUID()},'Non-restricted post media retired after author deleted the whole post',jsonb_build_object('jobsCanceled',(select count(*) from canceled_jobs)) from retired returning id),
+    logged as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) select ${account.id}::text,'post_deleted','public_post',deleted.id::text,${randomUUID()},'Post deleted by its author',jsonb_build_object('repliesCascadeDeleted',true,'restrictedMediaPreserved',${assets.filter(asset=>asset.protected).length}::integer) from deleted left join cleared_text on cleared_text.target_id=deleted.id returning id)
+    select deleted.id from deleted join logged on true`;
   if(!rows.length)throw Object.assign(new Error('Post not found'),{status:404,code:'post_not_found'});
+  for(const asset of assets){
+    if(asset.protected)continue;
+    const keys=new Set([asset.quarantine_key,asset.derivative_key,asset.approved_key,asset.poster_key].filter(Boolean));
+    if(asset.content_type?.startsWith('video/')){keys.add(`approved/${asset.id}/stream/master.m3u8`);keys.add(`approved/${asset.id}/poster.jpg`);keys.add(`quarantine/posters/${asset.id}.jpg`);}
+    const extension=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/avif':'avif'})[asset.content_type];if(extension)keys.add(`quarantine/processed/${asset.id}.${extension}`);
+    for(const key of keys){
+      try{const bucket=key.startsWith('approved/')?(dependencies.approvedBucket||approvedBucket)():(dependencies.quarantineBucket||quarantineBucket)();if(key.endsWith('/master.m3u8'))await deleteHlsObjects(bucket,key,{remove:dependencies.deleteObject||deleteObject});else await (dependencies.deleteObject||deleteObject)(bucket,key);}
+      catch(error){console.error('Deleted post media cleanup deferred',asset.id,error?.code||'storage_cleanup_failed');}
+    }
+  }
   return json({deleted:true,id:rows[0].id});
 }

@@ -14,7 +14,7 @@ import { handleAdminApi } from './server/http/admin-api.mjs';
 import { handlePublicAuth } from './server/http/public-api/auth.mjs';
 import { handleInboundEmail } from './server/features/support/inbound-email.mjs';
 import { submitReport } from './server/http/public-api/reports.mjs';
-import { completePublicUpload, startPublicUpload, publicUploadStatus, resumePublicUpload } from './server/http/public-api/media.mjs';
+import { completePublicUpload, startPublicUpload, publicUploadStatus, resumePublicUpload, retryPublicPostMedia } from './server/http/public-api/media.mjs';
 import { readPublicMedia, readPublicMediaHls, readPublicMediaThumbnail, readProfilePhoto } from './server/http/public-api/media-read.mjs';
 import { createPublicPost, deletePublicPost, listPublicPosts, updatePublicPost } from './server/http/public-api/posts.mjs';
 import { handlePublicSocial } from './server/http/public-api/social.mjs';
@@ -104,6 +104,7 @@ async function handleRequest(request, response) {
       else if (isPublic&&(requestUrl.pathname==='/api/replies'||/^\/api\/(?:posts\/[0-9a-f-]+\/likes|replies\/[0-9a-f-]+(?:\/likes)?)$/i.test(requestUrl.pathname))) result=await handlePublicContent(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&['/api/profiles','/api/profile','/api/social'].includes(requestUrl.pathname)||isPublic&&/^\/api\/(profiles|follows|follow-requests|blocks)\//.test(requestUrl.pathname)) result=await handlePublicSocial(new Request(requestUrl,{method:request.method,headers:request.headers,body:['GET','HEAD'].includes(request.method)?undefined:requestBody(request,16_384),duplex:'half'}),requestUrl);
       else if (isPublic&&requestUrl.pathname==='/api/posts'&&request.method==='GET') result=await listPublicPosts(new Request(requestUrl,{headers:request.headers}));
+      else if (isPublic&&(requestUrl.pathname.match(/^\/api\/posts\/([0-9a-f-]+)\/retry-media$/i))&&request.method==='POST') result=await retryPublicPostMedia(new Request(requestUrl,{method:request.method,headers:request.headers}),requestUrl.pathname.match(/^\/api\/posts\/([0-9a-f-]+)\/retry-media$/i)[1]);
       else if (isPublic&&requestUrl.pathname.match(/^\/api\/posts\/[0-9a-f-]+\/analytics$/i)&&request.method==='GET') result=await getPublicPostAnalytics(new Request(requestUrl,{headers:request.headers}),requestUrl.pathname.split('/')[3]);
       else if (isPublic&&requestUrl.pathname==='/api/posts'&&request.method==='POST') result=await createPublicPost(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,maxPostRequestBytes),duplex:'half'}));
       else if (isPublic&&(requestUrl.pathname.match(/^\/api\/posts\/([0-9a-f-]+)$/i))&&['PATCH','DELETE'].includes(request.method)) { const id=requestUrl.pathname.match(/^\/api\/posts\/([0-9a-f-]+)$/i)[1]; result=request.method==='PATCH'?await updatePublicPost(new Request(requestUrl,{method:request.method,headers:request.headers,body:requestBody(request,maxPostRequestBytes),duplex:'half'}),id):await deletePublicPost(new Request(requestUrl,{method:request.method,headers:request.headers}),id); }

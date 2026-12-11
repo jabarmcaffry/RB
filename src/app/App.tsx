@@ -1010,13 +1010,12 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       setActionErrors(current=>current.filter(error=>error.target!==pending.id));
       const backup=saveSubmission({kind:'post',entry:pending}).catch(()=>{if(actions.getSnapshot().current===pending.author)setStorageError('Your post could not be backed up on this device.');});
       void actions.run({key:`post:${pending.id}`,apply:current=>putPost(pending.quotedPost||pending.quotedReply?repostState(current,pending.quotedReply?'reply':'post',(pending.quotedReply||pending.quotedPost)!,true,pending.id):current,{...pending,delivery:'sending',deliveryError:undefined}),after:[...(pending.quotedPost?['post:'+pending.quotedPost]:[]),...(pending.quotedReply?['reply:'+pending.quotedReply]:[])],send:async signal=>{await backup;signal.throwIfAborted();return send(signal);},
-        commit:(current,{post,result})=>result.post?.status==='published'?putPost(pending.quotedPost||pending.quotedReply?repostState(current,pending.quotedReply?'reply':'post',(pending.quotedReply||pending.quotedPost)!,true,pending.id):current,{...post,delivery:undefined,deliveryError:undefined}):result.needsUploadResume?putPost(current,{...pending,delivery:'failed',deliveryError:'The post is attached but an upload still needs to finish.'}):{...current,posts:current.posts.filter(item=>item.id!==pending.id)},
+        commit:(current,{post,result})=>result.needsUploadResume?putPost(current,{...pending,delivery:'failed',deliveryError:'The post is attached but an upload still needs to finish.'}):putPost(pending.quotedPost||pending.quotedReply?repostState(current,pending.quotedReply?'reply':'post',(pending.quotedReply||pending.quotedPost)!,true,pending.id):current,{...post,publicationState:result.post?.status==='published'?'published':'held',attachments:result.post?.status==='published'?post.attachments:post.attachments?.map(attachment=>({...attachment,state:'processing',processingJobState:'queued'})),delivery:undefined,deliveryError:undefined}),
         success:({result})=>{
           if(result.needsUploadResume){const message='Your full post is attached and held, but an upload needs to finish. Retry to resume it.';setData(current=>putPost(current,{...pending,delivery:'failed',deliveryError:message}));setPublishing(false);failed(new Error(message),attempt,pending.id);setToast(message);return;}
           submissionRetries.current.delete(pending.id);void removeSubmission(pending.author,pending.id).catch(()=>undefined);onSaved?.();
           if(result.post?.status!=='published'){
             setToast(result.message||'Your post is awaiting review.');
-            if(window.location.pathname===routeHref({page:'post',value:pending.id}))go('profile',person(pending.author)?.username||'');
           }
         },failure:error=>{setData(current=>putPost(current,{...pending,delivery:'failed',deliveryError:error.message}));setPublishing(false);failed(error,attempt,pending.id);}});
     };
@@ -1084,7 +1083,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       const pending:Post={id:uid(),author:actor.id,text:draftText,topic:'',created:Date.now(),audience,ai,serverBacked:true,attachments:previews,blocks:snapshot.flatMap((block):PostBlock[]=>block.type==='text'?[{type:'text',text:block.text}]:[{type:'media',attachment:previews.find(item=>item.id===block.id)!}])};
       setComposing(false);setPostBody('');setDraftBlocks([{id:uid(),type:'text',text:''}]);setDraftAudience(null);caretRef.current=null;setAi(false);
       submitPost(pending,signal=>sendPostSnapshot(pending,snapshot,signal));
-      go('post',pending.id,actor.username,false);return;
+      go('profile',actor.username);return;
     }
     setPublishing(true);
     const blocks:PostBlock[]=[];
@@ -1212,7 +1211,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
           {type==='post'&&<>
             <button type="button" onClick={()=>setAnalyticsOpenId(id)}><BarChart3 size={15}/>Analytics</button>
           </>}
-          <button type="button" onClick={()=>setModal({kind:'edit',id,type})}><Pencil size={15}/>Edit {type}</button>
+          {!(type==='post'&&item&&'publicationState' in item&&item.publicationState==='held')&&<button type="button" onClick={()=>setModal({kind:'edit',id,type})}><Pencil size={15}/>Edit {type}</button>}
           <button type="button" className="danger-text" onClick={()=>setModal({kind:'delete',id,type})}><Trash2 size={15}/>Delete {type}</button>
         </>:<>
           <button type="button" onClick={()=>{if(needAccount())setModal({kind:'report',id,type});}}><Flag size={15}/>Report {type}</button>
@@ -1369,10 +1368,32 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const entry={post:p.id,context:listContext,position:position??rankedPosts.findIndex(item=>item.id===p.id)};
     clickedPlacement.current=entry;setTimeout(()=>{if(clickedPlacement.current===entry)clickedPlacement.current=null;},0);
   };
+  const retryPostProcessing=(p:Post)=>{
+    if(p.delivery==='failed'){submissionRetries.current.get(p.id)?.();return;}
+    if(!me||p.author!==me.id||actions.hasPending(`post:${p.id}`))return;
+    void actions.run({key:`post:${p.id}`,apply:current=>current,
+      send:signal=>actionRequest(fetch,`/api/posts/${p.id}/retry-media`,{method:'POST'},signal),
+      commit:(current,result)=>({...current,posts:current.posts.map(item=>item.id===p.id?{...item,publicationState:'held',attachments:attachmentsOf(item).map(attachment=>attachment.state==='failed'&&Number(result.retried)>0?{...attachment,state:'processing',processingJobState:'queued',processingError:null}:attachment)}:item)}),
+      success:result=>setToast(result.message||'Retry queued for the existing post attachments.'),
+      failure:error=>failed(error,()=>retryPostProcessing(p),p.id)});
+  };
+  const postProcessingStatus=(p:Post)=>{
+    const localUpload=p.delivery==='sending'&&attachmentsOf(p).length>0;
+    if(p.author!==me?.id||(p.publicationState!=='held'&&!localUpload))return null;
+    const attachments=attachmentsOf(p),failedMedia=attachments.some(attachment=>attachment.state==='failed'||attachment.processingJobState==='dead');
+    const active=localUpload||attachments.some(attachment=>['requested','uploaded','processing'].includes(attachment.state||'')||['queued','running','retry'].includes(attachment.processingJobState||''));
+    const label=failedMedia?'Attachment processing failed.':localUpload?'Uploading your post attachments.':active?'Processing your post attachments.':'Your post is waiting for review.';
+    return <div className={`post-processing-status ${failedMedia?'has-processing-error':''}`} role={failedMedia?'alert':'status'}>
+      <div className="post-processing-copy"><strong>{failedMedia?'Processing failed':active?'Processing post':'Awaiting review'}</strong><span>{label}</span></div>
+      {active&&<div className="upload-progress-track" role="progressbar" aria-label="Post attachment processing" aria-valuetext="Processing; status refreshes automatically"><span/></div>}
+      {failedMedia&&<button type="button" className="button secondary small-button" disabled={actions.hasPending(`post:${p.id}`)} onClick={()=>retryPostProcessing(p)}>Retry processing</button>}
+    </div>;
+  };
   const renderPostCard=(p:Post,{position,surface='feed',reply}:{position?:number;surface?:'feed'|'search';reply?:Reply}={})=>{
     const match=reply??(surface==='search'?matchingReply(searchData,p,route.value,searchIndex):undefined);
     const byline=<>{postIdentity(p)}{p.author!==me?.id&&followButton(p.author)}</>;
-    const body=<PostPreviewBody groups={postGroups(p)} href={routeHref({page:'post',value:p.id})} onOpen={()=>go('post',p.id)}
+    const groups=postGroups(p),previewGroups=p.publicationState==='held'?groups.filter(group=>group.type==='text'):groups;
+    const body=<PostPreviewBody groups={previewGroups} href={routeHref({page:'post',value:p.id})} onOpen={()=>go('post',p.id)}
       transform={previewText} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos}
       repost={!!(p.quotedPost||p.quotedReply)} searchQuery={surface==='search'?route.value:undefined}/>;
     const matchPreview=match&&<ConversationPreview person={person(match.author)} entry={match} replyCount={previewReplyCount(match.id)}
@@ -1384,7 +1405,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     return <article className={`result post-thread ${(p.quotedPost||p.quotedReply)?'comment-repost':''}`} key={reply?`reply:${reply.id}`:p.id} onKeyDownCapture={()=>capturePlacement(p,position)} onClickCapture={e=>{capturePlacement(p,position);const anchor=(e.target as Element).closest('a');if(anchor&&anchor.getAttribute('href')===routeHref({page:'post',value:p.id}))noteClick(p.id);}} onClick={e=>{const target=e.target as Element;if(target.closest('button,a,input,textarea,select,.context-preview'))return;go('post',p.id);}} data-post-id={listContext?p.id:undefined} data-context={listContext||undefined} data-position={listContext?(position??rankedPosts.findIndex(item=>item.id===p.id)):undefined} aria-label={(p.quotedPost||p.quotedReply)?`Open repost by ${person(p.author)?.name||'author'}`:`Open post by ${person(p.author)?.name||'author'}`}>
       <div className={`post-thread-chain ${match?'has-match':''}`}>
         <div className="result-meta post-thread-header">{byline}</div>
-        <div className="post-thread-content">{body}{renderQuote(p)}</div>
+        <div className="post-thread-content">{postProcessingStatus(p)}{body}{renderQuote(p)}</div>
         {matchPreview&&<div className="post-thread-match">{matchPreview}</div>}
       </div>
       {postActions(p)}
@@ -1462,7 +1483,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
           {postMenu(post.id,post.author,'post')}
           {post.author!==me?.id&&followButton(post.author)}
         </div>
-      </div><h1 className="sr-only">Post</h1>{postGroups(post).map((group,index)=>group.type==='text'?<div className="post-body" key={index}>{group.text}</div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {renderQuote(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section></div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
+        </div><h1 className="sr-only">Post</h1>{postProcessingStatus(post)}{postGroups(post).filter(group=>post.publicationState!=='held'||group.type==='text').map((group,index)=>group.type==='text'?<div className="post-body" key={index}>{group.text}</div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {renderQuote(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section></div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
       {route.page==='profile'&&<h1 className="sr-only">{profile?`${profile.name} profile`:'Profile'}</h1>}
       {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-top"><Avatar person={profile} size="large"/><div className="profile-identity">
         <div className="profile-name-line"><h2>{profile.name}</h2><span className="profile-username">@{profile.username}</span></div>
@@ -1810,7 +1831,7 @@ function ProfileContributions({data,profile,discovery,submittedPostIds,readRevis
   empty:(title:string,body:string,icon?:ReactNode)=>ReactNode;
 }){
   const [tab,setTab]=useState<'posts'|'reposts'|'replies'|'library'>('posts');
-  const [filter,setFilter]=useState<'all'|'public'|'friends'|'private'>('public');
+  const [filter,setFilter]=useState<'all'|'public'|'friends'|'private'>('all');
   const [library,setLibrary]=useState<'liked'|'saved'>('liked');
   const owner=data.current===profile.id;
   const inLibrary=owner&&tab==='library';
@@ -1821,6 +1842,9 @@ function ProfileContributions({data,profile,discovery,submittedPostIds,readRevis
     authorId:audience?profile.id:undefined,audience,onContent,readRevision,
   });
   const activeDiscovery=inLibrary||audience?filteredDiscovery:discovery;
+  const hasMediaInProgress=owner&&data.posts.some(post=>post.author===profile.id&&post.publicationState==='held'&&post.attachments?.some(attachment=>['requested','uploaded','processing'].includes(attachment.state||'')||['queued','running','retry'].includes(attachment.processingJobState||'')));
+  const refreshRef=useRef(activeDiscovery.refresh);refreshRef.current=activeDiscovery.refresh;
+  useEffect(()=>{if(!hasMediaInProgress)return;const timer=window.setInterval(()=>refreshRef.current(),6000);return()=>window.clearInterval(timer);},[hasMediaInProgress]);
   const contributions=(ids:string[]|null)=>{
     const loaded=ids&&new Set([...ids,...submittedPostIds]);
     return data.posts.filter(post=>post.author===profile.id&&(owner||!post.audience||post.audience==='everyone')&&

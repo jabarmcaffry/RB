@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { moderateTextAndImages } from '../moderation/detectors.mjs';
-import { approvedBucket, deleteObject, presignPrivateRead, storeApprovedObject } from '../../infrastructure/object-storage.mjs';
+import { approvedBucket, deleteObject, presignPrivateRead, quarantineBucket, storeApprovedObject } from '../../infrastructure/object-storage.mjs';
 import { deleteHlsObjects } from './hls-objects.mjs';
 import { publishPostMediaBeforeReview } from './media-policy.mjs';
 
@@ -64,7 +64,7 @@ export async function stagePostMedia(sql,media,bytes,poster,dependencies={}){
   }
 }
 
-export async function finishProcessedPostMedia(sql,job,media,{derivativeKey,posterKey,videoProcessedAt,stage}){
+export async function finishProcessedPostMedia(sql,job,media,{derivativeKey,posterKey,videoProcessedAt,stage,removeObject=deleteObject,approvedBucketForCleanup=approvedBucket,quarantineBucketForCleanup=quarantineBucket}){
   const result=stage?.result;
   const errorCode=stage?.errorCode;
   const restricted=result?.categories?.['sexual/minors']===true;
@@ -131,5 +131,15 @@ export async function finishProcessedPostMedia(sql,job,media,{derivativeKey,post
     )
     select p.approved_key,(select count(*) from released) as released_posts from finished f cross join processed p
   `;
+  if(!finished){
+    const removeUncommitted=async key=>{
+      if(!key)return;
+      const bucket=key.startsWith('approved/')?approvedBucketForCleanup():quarantineBucketForCleanup();
+      if(key.endsWith('/master.m3u8'))await deleteHlsObjects(bucket,key,{remove:removeObject}).catch(()=>{});
+      else await removeObject(bucket,key).catch(()=>{});
+    };
+    await removeUncommitted(derivativeKey);
+    await removeUncommitted(posterKey);
+  }
   if(stage?.key&&finished?.approved_key!==stage.key)await stage.discard();
 }

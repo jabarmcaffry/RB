@@ -1,1 +1,1 @@
-export type Attachment={id:string;name:string;kind:'image'|'video';previewFile?:File;uploadId?:string;posterUrl?:string|null;hls?:boolean};
+export type Attachment={id:string;name:string;kind:'image'|'video';previewFile?:File;uploadId?:string;posterUrl?:string|null;hls?:boolean;state?:'requested'|'uploaded'|'processing'|'processed'|'held'|'published'|'rejected'|'failed';processingJobState?:'queued'|'running'|'retry'|'done'|'dead'|null;processingError?:string|null};

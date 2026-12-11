@@ -7,7 +7,8 @@ import {neonConfig} from '@neondatabase/serverless';
 import {handleAdminApi} from '../../http/admin-api.mjs';
 import {stagePostMedia,finishProcessedPostMedia} from './pending-post-media.mjs';
 import {readPublicMedia,readPublicMediaThumbnail} from '../../http/public-api/media-read.mjs';
-import {createPublicPost,listPublicPosts} from '../../http/public-api/posts.mjs';
+import {retryPublicPostMedia} from '../../http/public-api/media.mjs';
+import {createPublicPost,listPublicPosts,deletePublicPost} from '../../http/public-api/posts.mjs';
 import {postIndexingDirective} from '../seo/indexing.mjs';
 
 test('cleared images and HLS videos can be public while whole-post moderation remains queued',async t=>{
@@ -130,10 +131,25 @@ test('cleared images and HLS videos can be public while whole-post moderation re
   assert.deepEqual(atomicLinks.map(row=>row.media_id).sort(),[atomicPhoto.id,failedUpload.id].sort(),'all attachment links are committed together');
   assert.equal((await sql`select publication_state from public_posts where id=${atomicPost.id}`)[0].publication_state,'held');
   assert.equal((await (await listPublicPosts(new Request(`https://rebur.test/api/posts?post=${atomicPost.id}`),{sql,session:async()=>null})).json()).posts.length,0,'no ready subset of the post is published');
+  assert.equal((await (await listPublicPosts(new Request(`https://rebur.test/api/posts?post=${atomicPost.id}`),{sql,session:async()=>({id:author})})).json()).posts.some(item=>item.id===atomicPost.id),true,'the author can reload the held post detail privately');
   assert.equal((await (await admin('cases')).json()).cases.some(item=>item.post_id===atomicPost.id),true,'admin review sees the whole attached post');
   const failedApproval=await admin(`posts/${atomicPost.id}/review`,{action:'approve',noNudityConfirmed:true});
   assert.equal(failedApproval.status,409);
   assert.match(await failedApproval.text(),new RegExp(`${failedUpload.id} \\(failed\\)`),'the approval response identifies the failed attachment and why it cannot be approved');
+
+  const ownProfile=(await (await listPublicPosts(new Request(`https://rebur.test/api/posts?author=${author}`),{sql,session:async()=>({id:author})})).json()).posts;
+  const ownPending=ownProfile.find(item=>item.id===atomicPost.id);
+  assert.equal(ownPending?.publication_state,'held','the author can reload and still see the held post');
+  assert.deepEqual(ownPending?.attachments.map(item=>({id:item.id,state:item.state})),[{id:atomicPhoto.id,state:'published'},{id:failedUpload.id,state:'failed'}],'the author sees the state of every attachment on the atomic post');
+  const originalCaseCount=(await sql`select count(*)::int count from moderation_cases where target_id=${atomicPost.id} or media_id=${failedUpload.id}`)[0].count;
+  const retryRequest=()=>retryPublicPostMedia(new Request(`https://rebur.test/api/posts/${atomicPost.id}/retry-media`,{method:'POST'}),atomicPost.id,{sql,session:async()=>({id:author}),rateLimit:async()=>{}});
+  const processingRetry=await retryRequest();
+  assert.equal(processingRetry.status,202,await processingRetry.clone().text());
+  assert.equal((await sql`select state from media_assets where id=${failedUpload.id}`)[0].state,'uploaded','retry resets the same failed media asset for the worker');
+  assert.deepEqual((await sql`select state,attempts from job_outbox where aggregate_id=${failedUpload.id} and job_type='process_upload' order by created_at desc limit 1`).map(row=>({state:row.state,attempts:row.attempts})),[{state:'queued',attempts:0}],'retry requeues the existing job rather than creating a second job');
+  assert.equal((await sql`select count(*)::int count from moderation_cases where target_id=${atomicPost.id} or media_id=${failedUpload.id}`)[0].count,originalCaseCount,'processing retry does not create another moderation request');
+  assert.equal((await retryRequest()).status,202,'repeated retry clicks while processing are safe and idempotent');
+  assert.equal((await sql`select count(*)::int count from job_outbox where aggregate_id=${failedUpload.id} and job_type='process_upload'`).map(row=>row.count)[0],1,'repeated retry does not duplicate the worker job');
 
   const delayedId=randomUUID(),delayedCase=randomUUID(),delayedJob=randomUUID();
   await sql`insert into media_assets(id,account_id,quarantine_key,content_type,state,purpose) values (${delayedId},${author},${delayedId},'video/mp4','processing','post')`;
@@ -155,6 +171,17 @@ test('cleared images and HLS videos can be public while whole-post moderation re
   const retry=await create([atomicPhoto,failedUpload],'One post with every chosen attachment',approved,atomicPost.id);
   assert.equal(retry.status,202);
   assert.equal((await sql`select count(*)::int count from public_post_media where post_id=${atomicPost.id}`)[0].count,2,'a retry reuses the original full attachment set');
+  const deletedPending=await deletePublicPost(new Request(`https://rebur.test/api/posts/${atomicPost.id}`,{method:'DELETE'}),atomicPost.id,{sql,session:async()=>({id:author}),rateLimit:async()=>{},deleteObject:async(_bucket,key)=>remove(key),approvedBucket:()=> 'approved-bucket',quarantineBucket:()=> 'quarantine-bucket'});
+  assert.equal(deletedPending.status,200,'the author can delete a held post');
+  assert.equal((await sql`select count(*)::int count from public_posts where id=${atomicPost.id}`)[0].count,0,'deleting removes the post from future account loads');
+  assert.equal((await sql`select count(*)::int count from public_post_media where post_id=${atomicPost.id}`)[0].count,0,'deleting detaches the entire atomic attachment set');
+  assert.equal((await sql`select status,outcome,publication_state from moderation_cases where target_kind='post' and target_id=${atomicPost.id}`).map(row=>`${row.status}:${row.outcome}:${row.publication_state}`).join(','),'resolved:rejected:removed','deletion closes the whole-post review case');
+  assert.equal(objects.has(atomicPhoto.key)||objects.has(failedUpload.key),false,'deleting cleans up the post attachment copies');
+
+  const lateDerivative=`quarantine/processed/${failedUpload.id}.jpg`,canceledJob=(await sql`select id,attempts from job_outbox where aggregate_id=${failedUpload.id} and job_type='process_upload'`)[0];
+  objects.set(lateDerivative,{bytes:Buffer.from('late worker output'),contentType:'image/jpeg'});
+  await finishProcessedPostMedia(sql,canceledJob,{id:failedUpload.id,content_type:'image/jpeg'},{derivativeKey:lateDerivative,posterKey:null,videoProcessedAt:null,stage:null,removeObject:async(_bucket,key)=>remove(key),approvedBucketForCleanup:()=> 'approved-bucket',quarantineBucketForCleanup:()=> 'quarantine-bucket'});
+  assert.equal(objects.has(lateDerivative),false,'a worker finishing after deletion removes its uncommitted derivative');
 
   assert.equal((await admin(`posts/${post.id}/review`,{action:'escalate',reason:'Check later'})).status,200);
   assert.equal((await read(photo)).status,404);

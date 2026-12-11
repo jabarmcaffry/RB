@@ -138,3 +138,13 @@ html[data-theme="dark"] .aside-card button:hover { background: var(--hover-surfa
 .search-box-wrap{width:100%}
 .header:has(> .header-search .search-turnstile-mount:not(:empty)){height:auto;min-height:80px;align-items:flex-start}
 html[data-theme="dark"] .storage-warning { background: #121212; color: var(--text-secondary); }
+
+.post-processing-status{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line,#d9dfdd);border-radius:12px;background:var(--surface-muted,#f5f7f6);color:var(--text,#17221f)}
+.post-processing-copy{display:flex;flex:1 1 230px;flex-direction:column;gap:3px;font-size:.9rem}
+.post-processing-copy strong{font-size:.92rem}
+.post-processing-copy span{color:var(--muted,#56635f)}
+.post-processing-status.has-processing-error{border-color:#c77863;background:#fff7f4}
+.upload-progress-track{height:7px;flex:1 1 180px;overflow:hidden;border-radius:999px;background:#dce5e1}
+.upload-progress-track span{display:block;width:38%;height:100%;border-radius:inherit;background:var(--accent,#367b67);animation:post-processing-indeterminate 1.5s ease-in-out infinite alternate}
+@keyframes post-processing-indeterminate{from{transform:translateX(-65%)}to{transform:translateX(230%)}}
+@media(prefers-reduced-motion:reduce){.upload-progress-track span{animation:none;width:100%;opacity:.65}}
