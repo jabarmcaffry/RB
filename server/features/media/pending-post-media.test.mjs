@@ -151,6 +151,17 @@ test('cleared images and HLS videos can be public while whole-post moderation re
   assert.equal((await retryRequest()).status,202,'repeated retry clicks while processing are safe and idempotent');
   assert.equal((await sql`select count(*)::int count from job_outbox where aggregate_id=${failedUpload.id} and job_type='process_upload'`).map(row=>row.count)[0],1,'repeated retry does not duplicate the worker job');
 
+  await sql`update media_assets set state='processing' where id=${failedUpload.id}`;
+  await sql`update job_outbox set state='running',attempts=3,locked_at=now()-interval '20 minutes' where aggregate_id=${failedUpload.id} and job_type='process_upload'`;
+  const staleProfile=(await (await listPublicPosts(new Request(`https://rebur.test/api/posts?author=${author}`),{sql,session:async()=>({id:author})})).json()).posts;
+  const staleAttachment=staleProfile.find(item=>item.id===atomicPost.id)?.attachments.find(item=>item.id===failedUpload.id);
+  assert.equal(staleAttachment?.state,'failed','a running job without a heartbeat is presented to its author as failed rather than processing forever');
+  assert.equal(staleAttachment?.processingJobState,'dead','the stale job exposes the retry state to the author');
+  assert.equal(staleAttachment?.processingError,'worker_timeout','the UI has a useful sanitized timeout reason');
+  assert.equal((await retryRequest()).status,202,'the author can reclaim a stale running job without uploading the media again');
+  assert.deepEqual((await sql`select state,attempts from job_outbox where aggregate_id=${failedUpload.id} and job_type='process_upload'`).map(row=>({state:row.state,attempts:row.attempts})),[{state:'queued',attempts:0}],'stale retry resets the existing job and clears its expired lock');
+  assert.equal((await sql`select count(*)::int count from moderation_cases where target_id=${atomicPost.id} or media_id=${failedUpload.id}`)[0].count,originalCaseCount,'stale-job recovery reuses the original moderation cases');
+
   const delayedId=randomUUID(),delayedCase=randomUUID(),delayedJob=randomUUID();
   await sql`insert into media_assets(id,account_id,quarantine_key,content_type,state,purpose) values (${delayedId},${author},${delayedId},'video/mp4','processing','post')`;
   await sql`insert into moderation_cases(id,target_kind,target_id,media_id,account_id,source,reason_code) values (${delayedCase},'video',${delayedId},${delayedId},${author},'upload','awaiting_safety_checks')`;

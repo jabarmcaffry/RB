@@ -58,22 +58,24 @@ export async function retryPublicPostMedia(request,postId,dependencies={}){
   const sql=dependencies.sql||database();
   const restricted=await sql`select exists(select 1 from public_posts p join public_post_media pm on pm.post_id=p.id join moderation_cases c on c.media_id=pm.media_id left join restricted_case_metadata r on r.case_id=c.id where p.id=${postId} and p.account_id=${account.id} and c.restricted and (c.status<>'resolved' or not (r.reporting_status in ('submitted','not_reportable') and r.reporting_decided_at is not null and r.preservation_state in ('preserved','not_required') and (r.reporting_status<>'submitted' or (r.retention_until is not null and coalesce(jsonb_array_length(r.preservation_manifest),0)>0)))) ) protected`;
   if(restricted[0]?.protected)throw Object.assign(new Error('This post cannot be retried while a restricted safety case is protected.'),{status:409,code:'restricted_case_protection'});
-  const current=await sql`select p.id,m.id media_id,m.state,j.state job_state from public_posts p join public_post_media pm on pm.post_id=p.id join media_assets m on m.id=pm.media_id left join lateral (select state from job_outbox where job_type='process_upload' and aggregate_id=m.id and coalesce(payload->>'generatePoster','false')<>'true' and coalesce(payload->>'stripPublishedImageMetadata','false')<>'true' order by created_at desc limit 1) j on true where p.id=${postId} and p.account_id=${account.id} and p.publication_state='held' order by pm.position`;
+  const current=await sql`select p.id,m.id media_id,m.state,j.state job_state,(j.state='running' and (j.locked_at is null or j.locked_at<now()-interval '10 minutes')) stale_job from public_posts p join public_post_media pm on pm.post_id=p.id join media_assets m on m.id=pm.media_id left join lateral (select state,locked_at from job_outbox where job_type='process_upload' and aggregate_id=m.id and coalesce(payload->>'generatePoster','false')<>'true' and coalesce(payload->>'stripPublishedImageMetadata','false')<>'true' order by created_at desc limit 1) j on true where p.id=${postId} and p.account_id=${account.id} and p.publication_state='held' order by pm.position`;
   if(!current.length)throw Object.assign(new Error('Post not found or not eligible for processing retry.'),{status:404,code:'post_not_found'});
-  const hasFailed=current.some(row=>row.state==='failed'||row.job_state==='dead');
-  const hasActive=current.some(row=>['queued','retry','running'].includes(row.job_state)&&row.state!=='failed');
+  const hasFailed=current.some(row=>row.state==='failed'||row.job_state==='dead'||row.stale_job===true);
+  const hasActive=current.some(row=>['queued','retry'].includes(row.job_state)||row.job_state==='running'&&row.stale_job!==true&&row.state!=='failed');
   if(!hasFailed&&hasActive)return json({postId,status:'processing',message:'This post is already processing.'},202);
   if(!hasFailed)throw Object.assign(new Error('There are no failed attachments to retry.'),{status:409,code:'nothing_to_retry'});
   const result=await sql`with target as (
-      select m.id media_id,j.id job_id,j.state job_state from public_posts p join public_post_media pm on pm.post_id=p.id join media_assets m on m.id=pm.media_id
-      left join lateral (select id,state from job_outbox where job_type='process_upload' and aggregate_id=m.id and coalesce(payload->>'generatePoster','false')<>'true' and coalesce(payload->>'stripPublishedImageMetadata','false')<>'true' order by created_at desc limit 1) j on true
-      where p.id=${postId} and p.account_id=${account.id} and p.publication_state='held' and (m.state='failed' or m.state in ('processing','uploaded') and j.state='dead') and j.state is distinct from 'running'
+      select m.id media_id,j.id job_id,j.state job_state,j.locked_at from public_posts p join public_post_media pm on pm.post_id=p.id join media_assets m on m.id=pm.media_id
+      left join lateral (select id,state,locked_at from job_outbox where job_type='process_upload' and aggregate_id=m.id and coalesce(payload->>'generatePoster','false')<>'true' and coalesce(payload->>'stripPublishedImageMetadata','false')<>'true' order by created_at desc limit 1) j on true
+      where p.id=${postId} and p.account_id=${account.id} and p.publication_state='held'
+        and (m.state='failed' or m.state in ('processing','uploaded') and (j.state='dead' or j.state='running' and (j.locked_at is null or j.locked_at<now()-interval '10 minutes')))
+        and (j.state is distinct from 'running' or j.locked_at is null or j.locked_at<now()-interval '10 minutes')
         and not exists(select 1 from moderation_cases c left join restricted_case_metadata r on r.case_id=c.id where c.media_id=m.id and c.restricted and (c.status<>'resolved' or not (r.reporting_status in ('submitted','not_reportable') and r.reporting_decided_at is not null and r.preservation_state in ('preserved','not_required') and (r.reporting_status<>'submitted' or (r.retention_until is not null and coalesce(jsonb_array_length(r.preservation_manifest),0)>0)))))
     ), restarted as (
       update media_assets m set state='uploaded',updated_at=now() from target t where m.id=t.media_id and (m.state='failed' or m.state in ('processing','uploaded')) returning m.id
     ), reset_jobs as (
       update job_outbox j set state='queued',attempts=0,available_at=now(),locked_at=null,last_error_code=null,updated_at=now()
-      from target t join restarted r on r.id=t.media_id where j.id=t.job_id and j.state in ('dead','done','queued','retry') returning j.aggregate_id
+      from target t join restarted r on r.id=t.media_id where j.id=t.job_id and j.state in ('dead','done','queued','retry','running') returning j.aggregate_id
     ), new_jobs as (
       insert into job_outbox(job_type,aggregate_id,idempotency_key,payload)
       select 'process_upload',r.id,'author-retry-process-upload:'||r.id::text||':'||gen_random_uuid()::text,'{}'::jsonb

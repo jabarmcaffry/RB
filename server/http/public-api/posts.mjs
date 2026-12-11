@@ -70,7 +70,16 @@ export async function listPublicPosts(request,dependencies={}){
     left join public_posts qrp on qrp.id=qr.post_id
     left join user_accounts qrpa on qrpa.id=qrp.account_id
     left join public_profiles qrpf on qrpf.account_id=qrpa.id
-    left join lateral (select jsonb_agg(jsonb_build_object('id',m.id,'name',pm.display_name,'kind',case when m.content_type like 'video/%' then 'video' else 'image' end,'position',pm.position,'state',m.state,'processingJobState',(select j.state from job_outbox j where j.job_type='process_upload' and j.aggregate_id=m.id and coalesce(j.payload->>'generatePoster','false')<>'true' and coalesce(j.payload->>'stripPublishedImageMetadata','false')<>'true' order by j.created_at desc limit 1),'processingError',(select j.last_error_code from job_outbox j where j.job_type='process_upload' and j.aggregate_id=m.id and coalesce(j.payload->>'generatePoster','false')<>'true' and coalesce(j.payload->>'stripPublishedImageMetadata','false')<>'true' order by j.created_at desc limit 1),'posterUrl',case when m.poster_key is not null and m.state='published' then '/api/media/'||m.id::text||'/thumbnail' else null end,'hls',m.state='published' and m.approved_key like '%/master.m3u8') order by pm.position) attachments from public_post_media pm join media_assets m on m.id=pm.media_id where pm.post_id=p.id and (m.state='published' or p.account_id=v.id and p.publication_state='held')) media_data on true
+    left join lateral (
+      select jsonb_agg(jsonb_build_object('id',m.id,'name',pm.display_name,'kind',case when m.content_type like 'video/%' then 'video' else 'image' end,'position',pm.position,
+        'state',case when m.state in ('uploaded','processing') and (process_job.state='dead' or process_job.state='running' and (process_job.locked_at is null or process_job.locked_at<now()-interval '10 minutes')) then 'failed' else m.state end,
+        'processingJobState',case when process_job.state='running' and (process_job.locked_at is null or process_job.locked_at<now()-interval '10 minutes') then 'dead' else process_job.state end,
+        'processingError',case when process_job.state='running' and (process_job.locked_at is null or process_job.locked_at<now()-interval '10 minutes') then coalesce(process_job.last_error_code,'worker_timeout') else process_job.last_error_code end,
+        'posterUrl',case when m.poster_key is not null and m.state='published' then '/api/media/'||m.id::text||'/thumbnail' else null end,'hls',m.state='published' and m.approved_key like '%/master.m3u8') order by pm.position) attachments
+      from public_post_media pm join media_assets m on m.id=pm.media_id
+      left join lateral (select j.state,j.last_error_code,j.locked_at from job_outbox j where j.job_type='process_upload' and j.aggregate_id=m.id and coalesce(j.payload->>'generatePoster','false')<>'true' and coalesce(j.payload->>'stripPublishedImageMetadata','false')<>'true' order by j.created_at desc limit 1) process_job on true
+      where pm.post_id=p.id and (m.state='published' or p.account_id=v.id and p.publication_state='held')
+    ) media_data on true
     left join lateral (
       select jsonb_agg(jsonb_build_object(
         'id',r.id,

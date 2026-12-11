@@ -10,6 +10,7 @@ import { HLS_RENDITIONS, processVideoHls } from '../../server/features/media/hls
 import { deleteHlsObjects } from '../../server/features/media/hls-objects.mjs';
 import { finishProcessedPostMedia, stagePostMedia } from '../../server/features/media/pending-post-media.mjs';
 import { processLegacyPublishedImage } from '../../server/features/media/legacy-image-cleanup.mjs';
+import { streamObjectBodyToFile } from './worker-io.mjs';
 
 const sql=database();
 const workerId=`render-media-${randomUUID()}`;
@@ -45,17 +46,23 @@ async function processUpload(job){
   const dir=await mkdtemp(join(tmpdir(),'rebur-media-'));
   let stage=null,derivativeKey=null;
   try{
-    const object=await readQuarantinedObject(media.quarantine_key),bytes=await object.Body.transformToByteArray();
-    if(bytes.byteLength!==Number(media.byte_size))throw Object.assign(new Error('Stored upload size mismatch'),{code:'size_mismatch'});
-    const originalSha256=createHash('sha256').update(bytes).digest('hex');
+    const object=await readQuarantinedObject(media.quarantine_key),video=media.content_type.startsWith('video/');
+    let bytes=null,source=null,originalSha256;
+    if(video){
+      source=join(dir,'source');
+      originalSha256=(await streamObjectBodyToFile(object.Body,source,media.byte_size)).sha256;
+    }else{
+      bytes=await object.Body.transformToByteArray();
+      if(bytes.byteLength!==Number(media.byte_size))throw Object.assign(new Error('Stored upload size mismatch'),{code:'size_mismatch'});
+      originalSha256=createHash('sha256').update(bytes).digest('hex');
+    }
     await sql`update media_assets set sha256=decode(${originalSha256},'hex'),sha256_verified_at=now(),updated_at=now() where id=${media.id} and state='processing'`;
     let processed=bytes,posterKey=null,posterBytes=null,videoProcessedAt=null;
-    if(media.content_type.startsWith('video/')){
-      const source=join(dir,'source'),hlsDirectory=join(dir,'hls'),poster=join(dir,'poster.jpg');
-      await writeFile(source,bytes,{flag:'wx'});
+    if(video){
+      const hlsDirectory=join(dir,'hls'),poster=join(dir,'poster.jpg');
       const hls=await processVideoHls(source,hlsDirectory);
       videoProcessedAt=new Date().toISOString();
-      processed=await readFile(hls.masterPath);
+      processed=Buffer.alloc(0);
       derivativeKey=`approved/${media.id}/stream/master.m3u8`;
       const hlsFiles=[];
       for(const rendition of HLS_RENDITIONS){
@@ -104,15 +111,17 @@ console.log(`Rebur media worker ${workerId} starting`);
 await enqueueMissingVideoPosters();
 do{
   const job=await claim();
-  if(!job){if(once)break;await delay(2000);continue;}
-  const posterRepair=job.payload?.generatePoster===true;
-  const metadataRepair=job.payload?.stripPublishedImageMetadata===true;
-  try{
-    if(posterRepair)await generatePublishedVideoPoster(job);
-    else if(metadataRepair)await processLegacyPublishedImage(job);
-    else await processUpload(job);
-  }catch(error){
-    console.error('Media job failed',job.id,error?.code||'processing_failed',String(error?.message||'').slice(0,300));
-    try{await fail(job,error,posterRepair,metadataRepair);}catch(failure){console.error('Could not record media job failure',job.id,failure?.code||'failure_recording_failed');}
-  }
+      if(!job){if(once)break;await delay(2000);continue;}
+      const posterRepair=job.payload?.generatePoster===true;
+      const metadataRepair=job.payload?.stripPublishedImageMetadata===true;
+      const heartbeat=setInterval(()=>{void sql`update job_outbox set locked_at=now(),updated_at=now() where id=${job.id} and state='running' and attempts=${job.attempts}`.catch(error=>console.error('Media job heartbeat failed',job.id,error?.code||'database_error'));},60_000);
+      heartbeat.unref();
+      try{
+        if(posterRepair)await generatePublishedVideoPoster(job);
+        else if(metadataRepair)await processLegacyPublishedImage(job);
+        else await processUpload(job);
+      }catch(error){
+        console.error('Media job failed',job.id,error?.code||'processing_failed',String(error?.message||'').slice(0,300));
+        try{await fail(job,error,posterRepair,metadataRepair);}catch(failure){console.error('Could not record media job failure',job.id,failure?.code||'failure_recording_failed');}
+      }finally{clearInterval(heartbeat);}
 }while(!once);
