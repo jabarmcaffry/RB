@@ -6,6 +6,8 @@ import {handlePublicSocial} from '../../server/http/public-api/social.mjs';
 import {handlePublicState} from '../../server/http/public-api/state.mjs';
 import {emptyData} from '../domain/model';
 import {readRoute} from '../shared/routing/navigation';
+import {redirect} from 'react-router';
+import {canonicalPostPath} from '../shared/routing/post-url.mjs';
 
 type RoutePayload={
   session?:any;
@@ -83,5 +85,13 @@ export async function loadRouteData(request:Request):Promise<RoutePayload>{
     tasks.push(invoke(request,`/api/posts?${params}`,async apiRequest=>listPublicPosts(apiRequest),true).then(value=>{payload.content=value||{posts:[],nextCursor:null};}) as Promise<void>);
   }
   await Promise.all(tasks);
+  if(route.page==='post'){
+    const post=payload.content?.posts?.find((item:any)=>item.id===route.value||item.short_id===route.value);
+    if(post){
+      const canonical=canonicalPostPath(post,route.replyId,post.replies||[]);
+      const currentUrl=new URL(request.url);
+      if(`${currentUrl.pathname}${currentUrl.search}`!==canonical)throw redirect(canonical,{status:301});
+    }
+  }
   return payload;
 }

@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const publicId=/^[0-9A-Za-z]{10}$/;
 const invalid=message=>Object.assign(new Error(message),{status:400,code:'invalid_discovery_request'});
 
 export function discoveryOptions(url) {
@@ -12,7 +13,7 @@ export function discoveryOptions(url) {
   const saved=params.get('saved')==='1';
   const liked=params.get('liked')==='1';
   const postId=params.get('post')||null;
-  if(postId&&!uuid.test(postId))throw invalid('Invalid post.');
+  if(postId&&!uuid.test(postId)&&!publicId.test(postId))throw invalid('Invalid post.');
   const authorId=params.get("author")||null;
   if(authorId&&!uuid.test(authorId))throw invalid("Invalid author.");
   const audience=params.get('audience');

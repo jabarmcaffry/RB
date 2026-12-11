@@ -34,11 +34,12 @@ test('the public information pages use the short canonical URLs',()=>{
 });
 
 
-test('post URLs use p and reject the retired post paths', () => {
+test('public post URLs require a short ID and reject retired UUID and shorthand paths', () => {
   const at = (pathname: string, hash = '') => readRoute(seed, { pathname, search: '', hash });
-  assert.deepEqual(at('/@maya/p/example'), { page: 'post', value: 'example', username: 'maya' });
-  assert.deepEqual(at('/p/example'), { page: 'post', value: 'example' });
-  assert.equal(routeHref(seed, { page: 'post', value: 'example', username: 'maya' }), '/@maya/p/example');
+  assert.deepEqual(at('/@maya/p/ab123456XY/a-descriptive-slug'), { page: 'post', value: 'ab123456XY', username: 'maya' });
+  assert.equal(at('/@maya/p/12345678-1234-4234-8234-123456789abc').page, 'not-found');
+  assert.equal(at('/p/example').page, 'not-found');
+  assert.equal(routeHref(seed, { page: 'post', value: 'ab123456XY', username: 'maya' }), '/@maya/p/ab123456XY');
   assert.equal(at('/@maya/post/example').page, 'not-found');
   assert.equal(at('/post/example').page, 'not-found');
   assert.equal(at('/', '#post/example').page, 'not-found');

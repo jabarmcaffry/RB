@@ -284,7 +284,7 @@ test('cleared images and HLS videos can be public while whole-post moderation re
   assert.equal((await discover('post='+sensitivePost.id))[0].search_only,true);
   assert.ok((await discover('q=protest')).some(item=>item.id===sensitivePost.id));
   assert.ok(!(await discover('')).some(item=>item.id===sensitivePost.id),'public-interest exceptions cannot enter an unprompted feed');
-  assert.equal(await postIndexingDirective('/@author/p/'+sensitivePost.id,sql),'noindex, nofollow, noimageindex');
+  assert.equal(await postIndexingDirective('/@author/p/'+sensitivePost.shortId,sql),'noindex, nofollow, noimageindex');
   await assert.rejects(createPublicPost(new Request('https://rebur.test/api/posts',{method:'POST',body:JSON.stringify({quotedPost:sensitivePost.id})}),{sql,session:async()=>({id:author}),rateLimit:async()=>{}}),error=>error.status===404,'reposts cannot bypass the distribution restriction');
   await sql`update public_posts set body='Edited protest context',edited_at=now() where id=${sensitivePost.id}`;
   assert.equal((await discover('post='+sensitivePost.id)).length,0,'editing an exception restores its publication hold');

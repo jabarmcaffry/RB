@@ -565,8 +565,9 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   // Keep telemetry from moving results while someone is reading the list.
   const results=useMemo(()=>searchConversations(searchData,route.value,searchIndex),[routerLocation.key,data.current,route.value,searchIndex,data.likes,data.dislikes,data.saves,data.blocks,data.reposts,data.replies,data.settings]);
   const resultCount=route.value.startsWith('@')?data.people.filter(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id)).length:results.length;
-  const rawPost=route.page==='post'?data.posts.find(item=>item.id===route.value):undefined;
-  const post=visibleContentData.posts.find(p=>p.id===route.value);
+  const rawPost=route.page==='post'?data.posts.find(item=>item.id===route.value||item.shortId===route.value):undefined;
+  const post=route.page==='post'?visibleContentData.posts.find(item=>item.id===route.value||item.shortId===route.value):undefined;
+  const canonicalPostUrl=post&&!local?routeHref({page:'post',value:post.id}):null;
   const repliesPost=repliesPostId?visibleContentData.posts.find(p=>p.id===repliesPostId):route.page==='post'?post:undefined;
   const privateAppRoute=['search','for-you','following','notifications','analytics','settings','help'].includes(route.page);
   const publicContentRoute=['profile','post'].includes(route.page);
@@ -668,7 +669,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   useEffect(()=>{
     const replyId=route.replyId||(routerLocation.state as {replyId?:string}|null)?.replyId;
     if(route.page!=='post'||!post||!replyId||openedReplyLocation.current===routerLocation.key)return;
-    const reply=visibleContentData.replies.find(reply=>reply.id===replyId&&reply.post===post.id&&!blocked.includes(reply.author));
+    const reply=visibleContentData.replies.find(reply=>(reply.id===replyId||reply.shortId===replyId)&&reply.post===post.id&&!blocked.includes(reply.author));
     if(!reply)return;
     openedReplyLocation.current=routerLocation.key;setRepliesOpen(true);setRepliesPostId(post.id);setReplyNav({stack:[reply.id],depth:1});
   },[routerLocation.key,routerLocation.state,route.page,route.replyId,post,visibleContentData.replies]);
@@ -1011,7 +1012,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       setActionErrors(current=>current.filter(error=>error.target!==pending.id));
       const backup=saveSubmission({kind:'post',entry:pending}).catch(()=>{if(actions.getSnapshot().current===pending.author)setStorageError('Your post could not be backed up on this device.');});
       void actions.run({key:`post:${pending.id}`,apply:current=>putPost(pending.quotedPost||pending.quotedReply?repostState(current,pending.quotedReply?'reply':'post',(pending.quotedReply||pending.quotedPost)!,true,pending.id):current,{...pending,delivery:'sending',deliveryError:undefined}),after:[...(pending.quotedPost?['post:'+pending.quotedPost]:[]),...(pending.quotedReply?['reply:'+pending.quotedReply]:[])],send:async signal=>{await backup;signal.throwIfAborted();return send(signal);},
-        commit:(current,{post,result})=>result.needsUploadResume?putPost(current,{...pending,delivery:'failed',deliveryError:'The post is attached but an upload still needs to finish.'}):putPost(pending.quotedPost||pending.quotedReply?repostState(current,pending.quotedReply?'reply':'post',(pending.quotedReply||pending.quotedPost)!,true,pending.id):current,{...post,publicationState:result.post?.status==='published'?'published':'held',attachments:result.post?.status==='published'?post.attachments:post.attachments?.map(attachment=>({...attachment,state:'processing',processingJobState:'queued'})),delivery:undefined,deliveryError:undefined}),
+        commit:(current,{post,result})=>result.needsUploadResume?putPost(current,{...pending,delivery:'failed',deliveryError:'The post is attached but an upload still needs to finish.'}):putPost(pending.quotedPost||pending.quotedReply?repostState(current,pending.quotedReply?'reply':'post',(pending.quotedReply||pending.quotedPost)!,true,pending.id):current,{...post,shortId:result.post?.shortId||post.shortId,publicationState:result.post?.status==='published'?'published':'held',attachments:result.post?.status==='published'?post.attachments:post.attachments?.map(attachment=>({...attachment,state:'processing',processingJobState:'queued'})),delivery:undefined,deliveryError:undefined}),
         success:({result})=>{
           if(result.needsUploadResume){const message='Your full post is attached and held, but an upload needs to finish. Retry to resume it.';setData(current=>putPost(current,{...pending,delivery:'failed',deliveryError:message}));setPublishing(false);failed(new Error(message),attempt,pending.id);setToast(message);return;}
           submissionRetries.current.delete(pending.id);void removeSubmission(pending.author,pending.id).catch(()=>undefined);onSaved?.();
@@ -1029,7 +1030,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       const backup=saveSubmission({kind:'reply',entry:pending}).catch(()=>{if(actions.getSnapshot().current===pending.author)setStorageError('Your reply could not be backed up on this device.');});
       void actions.run({key:`reply:${pending.id}`,apply:current=>putReply(current,{...pending,delivery:'sending',deliveryError:undefined}),
         after:['post:'+pending.post,...(pending.parent?['reply:'+pending.parent]:[])],send:async signal=>{await backup;signal.throwIfAborted();return actionRequest(fetch,'/api/replies',{method:'POST',body:JSON.stringify({id:pending.id,postId:pending.post,text:pending.text,...(pending.parent?{parentId:pending.parent}:{})})},signal);},
-        commit:(current,result)=>result.status==='published'&&result.reply?putReply(current,{...pending,delivery:undefined,deliveryError:undefined,created:new Date(result.reply.created_at).getTime()}):{...current,replies:current.replies.filter(item=>item.id!==pending.id)},
+        commit:(current,result)=>result.status==='published'&&result.reply?putReply(current,{...pending,shortId:result.reply.shortId||result.reply.short_id,delivery:undefined,deliveryError:undefined,created:new Date(result.reply.created_at).getTime()}):{...current,replies:current.replies.filter(item=>item.id!==pending.id)},
         success:result=>{submissionRetries.current.delete(pending.id);void removeSubmission(pending.author,pending.id).catch(()=>undefined);if(result.status!=='published')setToast(result.message||'Your reply is awaiting review.');},
         failure:error=>{setData(current=>putReply(current,{...pending,delivery:'failed',deliveryError:error.message}));failed(error,attempt,pending.id);}});
     };
@@ -1470,6 +1471,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     />}
     {storageError&&route.page!=='settings'&&<div className="storage-warning" role="alert">{storageError}</div>}
     {robots&&<meta name="robots" content={robots}/>}
+    {canonicalPostUrl&&<link rel="canonical" href={canonicalPostUrl}/>}
     {!me&&!waitlistSession&&browsePage&&!local&&<BetaNotice/>}
     <main id="main-content" className={route.page==='settings'?'settings-main':''}>
       {surpriseQuiet&&route.page!=='home'&&<div className="surprise-note" role="status"><Compass size={17} aria-hidden="true"/>Nothing to explore yet.</div>}

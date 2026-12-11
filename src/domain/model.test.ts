@@ -212,11 +212,12 @@ test('Surprise Me uses an opening statement or question and ignores later lines'
 
 test('new post URLs use the known author before the post state commits',()=>{
   const d=structuredClone(seed);
-  assert.equal(routeHref(d,{page:'post',value:'new-id',username:'new_author'}),'/@new_author/p/new-id');
-  assert.equal(routeHref(d,{page:'post',value:'missing'}),'/p/missing');
+  assert.equal(routeHref(d,{page:'post',value:'ab123456XY',username:'new_author'}),'/@new_author/p/ab123456XY');
+  assert.equal(routeHref(d,{page:'post',value:'missing'}),'/');
   const post=d.posts[0];
-  assert.equal(routeHref(d,{page:'post',value:post.id,username:'unknown'}),'/@maya/p/'+post.id);
-  assert.equal(routeHref(d,{page:'post',value:'slower'}),'/p/slower');
+  post.shortId='K9Xm2pQ7L4';
+  assert.equal(routeHref(d,{page:'post',value:post.id,username:'unknown'}),'/@maya/p/K9Xm2pQ7L4/what-daily-habit-has-had-the-greatest-impact-on-your-routine');
+  assert.equal(routeHref(d,{page:'post',value:'slower'}),'/');
 });
 
 
@@ -259,8 +260,9 @@ test('reposts are independent posts with their own URLs and engagement',()=>{
   const d=structuredClone(seed);d.current='sam';const original=d.posts[0];
   const added=toggleRepost(d,original.id,123,'  My take  ','repost-id');
   const repost=added.posts.find(p=>p.id==='repost-id')!;
+  repost.shortId='cD3456efGH';
   assert.equal(repost.author,'sam');assert.equal(repost.text,'My take');assert.equal(repost.quotedPost,original.id);
-  assert.equal(routeHref(added,{page:'post',value:repost.id}),'/@sam/p/repost-id');
+  assert.equal(routeHref(added,{page:'post',value:repost.id}),'/@sam/p/cD3456efGH/my-take');
   assert.ok(feedEntries(added).some(e=>e.post.id===original.id));
   assert.ok(feedEntries(added).some(e=>e.post.id===repost.id));
   added.likes[repost.id]=['alex'];added.saves.alex=[repost.id,original.id];

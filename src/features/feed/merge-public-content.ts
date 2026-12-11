@@ -28,6 +28,13 @@ export function mergePublicContent(current:Data,payload:any):Data{
     }
     rememberLike(item.id,item.liked_by_viewer===true);
   }
+  for(const item of payload.posts){
+    const post=remotePosts.find(candidate=>candidate.id===item.id);
+    if(post){post.shortId=item.short_id||undefined;if(post.quotedReplyData&&item.quoted_reply_data)post.quotedReplyData.shortId=item.quoted_reply_data.short_id||undefined;}
+    const quoted=item.quoted_post_data&&remotePosts.find(candidate=>candidate.id===item.quoted_post_data.id);
+    if(quoted)quoted.shortId=item.quoted_post_data.short_id||undefined;
+    for(const entry of item.replies||[]){const reply=remoteReplies.find(candidate=>candidate.id===entry.id);if(reply)reply.shortId=entry.shortId||entry.short_id||undefined;}
+  }
   const settings={...current.settings};for(const item of payload.posts){if(typeof item.private_account==='boolean')settings[item.author]={...settings[item.author],privateAccount:item.private_account};const quote=item.quoted_post_data;if(quote&&typeof quote.privateAccount==='boolean')settings[quote.author]={...settings[quote.author],privateAccount:quote.privateAccount};}
   const refreshedPosts=new Set<string>(payload.posts.map((post:{id:string})=>post.id));
   const people=[...current.people.filter(person=>!remotePeople.has(person.id)),...remotePeople.values()],posts=new Map([...current.posts,...remotePosts].map(post=>[post.id,post])),replies=new Map([...current.replies.filter(reply=>!reply.serverBacked||!refreshedPosts.has(reply.post)),...remoteReplies].map(reply=>[reply.id,reply]));return {...current,people,settings,posts:[...posts.values()],replies:[...replies.values()],likes};

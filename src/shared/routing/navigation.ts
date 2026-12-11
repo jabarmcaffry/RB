@@ -1,9 +1,12 @@
 import {isLocalPath, LOCAL_PREFIX} from '../runtime/app-mode';
 import type { Data } from '../../domain/model';
 import {getSettings} from '../../domain/settings';
+import {canonicalPostPath} from './post-url.mjs';
 
 export type Route = { page: string; value: string; username?: string; replyId?:string };
 const routePages=new Set(['home','for-you','following','search','profile','post','notifications','settings','analytics','terms','privacy','guidelines','help']);
+const publicPostId=/^[0-9A-Za-z]{10}$/;
+const internalPostId=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function homepagePreference(data: Data, account = data.current) {
   return account ? data.preferences?.[account] || 'for-you' : 'home';
@@ -26,10 +29,11 @@ export function readRoute(data: Data, location: { pathname: string; search: stri
   try {
     if (location.hash) {
       const [page = 'home', ...rest] = location.hash.slice(1).split('/');
-      const target=page==='p'?'post':page||'home';
+      const target=page||'home';
       return { page: page==='post'||!routePages.has(target)?'not-found':target, value: decodeURIComponent(rest.join('/')) };
     }
-    const pathname = isLocalPath(location.pathname) ? location.pathname.slice(LOCAL_PREFIX.length) || '/' : location.pathname;
+    const local=isLocalPath(location.pathname);
+    const pathname = local ? location.pathname.slice(LOCAL_PREFIX.length) || '/' : location.pathname;
     const path = pathname.replace(/\/+$/, '') || '/';
     if (path === '/') return { page: defaultTab(data), value: '' };
     if (path === '/404') return { page: 'not-found', value: new URLSearchParams(location.search).get('from') || '' };
@@ -38,15 +42,17 @@ export function readRoute(data: Data, location: { pathname: string; search: stri
       return { page: value.trim() ? 'search' : 'home', value };
     }
     const [page, ...parts] = path.slice(1).split('/').map(part => decodeURIComponent(part));
-    const replyId=new URLSearchParams(location.search).get('reply')||undefined;
+    const params=new URLSearchParams(location.search);
+    const replyId=params.get('r')||undefined;
     if(page==='settings'&&parts[0]==='support')return {page:'not-found',value:''};
     if (page.startsWith('@')) {
       const username = page.slice(1);
       if (!parts.length) return { page: 'profile', value: username };
-      return parts[0] === 'p' && parts[1] ? { page: 'post', value: parts[1], username, ...(replyId?{replyId}:{}) } : { page: 'not-found', value: '' };
+      return parts[0]==='p'&&parts.length>=2&&parts.length<=3&&(publicPostId.test(parts[1])||local&&internalPostId.test(parts[1]))
+        ?{page:'post',value:parts[1],username,...(replyId?{replyId}:{})}
+        :{page:'not-found',value:''};
     }
-    const target=page==='p'?'post':page;
-    return { page: page==='post'||!routePages.has(target)?'not-found':target, value: parts.join('/'),...(page==='p'&&replyId?{replyId}:{}) };
+    return { page: page==='post'||!routePages.has(page)?'not-found':page, value: parts.join('/') };
   } catch {
     return { page: 'not-found', value: '' };
   }
@@ -54,7 +60,7 @@ export function readRoute(data: Data, location: { pathname: string; search: stri
 
 export function routeHref(data: Data, target: Route, basePath = ''): string {
   if(target.page==='saved')return notFoundHref({pathname:basePath?`${basePath}/saved`:'/saved'});
-  const href = publicRouteHref(data, target);
+  const href = publicRouteHref(data, target, isLocalPath(basePath));
   return basePath + (href === '/' ? '' : href) || '/';
 }
 
@@ -82,7 +88,7 @@ export function normalizeRouteDataUrl(url:URL){
   return normalized;
 }
 
-function publicRouteHref(data: Data, target: Route): string {
+function publicRouteHref(data: Data, target: Route, local=false): string {
   const { value } = target;
   const page=target.page;
   if (page === 'home' || page === 'for-you' || page === 'following') {
@@ -91,11 +97,10 @@ function publicRouteHref(data: Data, target: Route): string {
   if (page === 'search') return value.trim() ? `/search?q=${encodeURIComponent(value)}` : '/search';
   if (page === 'profile') return `/@${encodeURIComponent(value.replace(/^@/, ''))}`;
   if (page === 'post') {
-    const post = data.posts.find(post => post.id === value);
+    const post = data.posts.find(post => post.id === value||post.shortId===value);
     const username = data.people.find(person => person.id === post?.author)?.username || target.username;
-    // Publishing passes the known username before React commits the new post.
-    const path=username ? `/@${encodeURIComponent(username)}/p/${encodeURIComponent(value)}` : `/p/${encodeURIComponent(value)}`;
-    return path+(target.replyId?`?reply=${encodeURIComponent(target.replyId)}`:'');
+    // Public IDs remain stable; the username and slug are canonical description only.
+    return canonicalPostPath({...post,id:post?.shortId||post?.id||value,username:username||'',text:post?.text||''},target.replyId,data.replies,local);
   }
   return `/${page}${value ? `/${encodeURIComponent(value)}` : ''}`;
 }

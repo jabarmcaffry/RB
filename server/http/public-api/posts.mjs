@@ -13,6 +13,7 @@ import {postMediaLimitError} from '../../features/media/post-media-limits.mjs';
 import {verifyTurnstile} from '../../infrastructure/challenge-verification.mjs';
 import {approvedBucket,deleteObject,quarantineBucket} from '../../infrastructure/object-storage.mjs';
 import {deleteHlsObjects} from '../../features/media/hls-objects.mjs';
+import {generatePublicId,insertWithPublicIdRetry} from '../../features/posts/public-ids.mjs';
 
 const MAX_POST_CHARS=limits.publicPostCharacters;
 
@@ -29,6 +30,7 @@ export async function listPublicPosts(request,dependencies={}){
     with viewer as (select ${viewer?.id||null}::uuid as id)
     select
       p.id,
+      p.short_id,
       to_char((case when ${following}::boolean then p.created_at else coalesce(p.published_at,p.created_at) end) at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
       search_score.search_rank,
       p.body as text,
@@ -36,8 +38,8 @@ export async function listPublicPosts(request,dependencies={}){
       p.content_blocks,
       p.quoted_post_id as quoted_post,
       p.quoted_reply_id as quoted_reply,
-      case when qr.id is null then null else jsonb_build_object('id',qr.id,'post',qr.post_id,'text',qr.body,'author',qra.id,'username',qra.username,'name',qra.display_name,'avatar_id',(select avatar_id from public_profile_photos where account_id=qra.id),'created',qr.created_at,'edited',(qr.edited_at is not null)) end as quoted_reply_data,
-      case when qp.id is null then null else jsonb_build_object('id',qp.id,'search_only',qp.search_only,'text',qp.body,'author',qa.id,'username',qa.username,'name',qa.display_name,'avatar_id',(select avatar_id from public_profile_photos where account_id=qa.id),'created',qp.created_at,'ai',qp.ai_assisted,'audience',qp.audience,'edited',(qp.edited_at is not null),'privateAccount',(select private_account from public_profiles where account_id=qp.account_id)) end as quoted_post_data,
+      case when qr.id is null then null else jsonb_build_object('id',qr.id,'short_id',qr.short_id,'post',qr.post_id,'text',qr.body,'author',qra.id,'username',qra.username,'name',qra.display_name,'avatar_id',(select avatar_id from public_profile_photos where account_id=qra.id),'created',qr.created_at,'edited',(qr.edited_at is not null)) end as quoted_reply_data,
+      case when qp.id is null then null else jsonb_build_object('id',qp.id,'short_id',qp.short_id,'search_only',qp.search_only,'text',qp.body,'author',qa.id,'username',qa.username,'name',qa.display_name,'avatar_id',(select avatar_id from public_profile_photos where account_id=qa.id),'created',qp.created_at,'ai',qp.ai_assisted,'audience',qp.audience,'edited',(qp.edited_at is not null),'privateAccount',(select private_account from public_profiles where account_id=qp.account_id)) end as quoted_post_data,
       p.account_id as author,
       a.username,
       a.display_name as name,
@@ -83,6 +85,7 @@ export async function listPublicPosts(request,dependencies={}){
     left join lateral (
       select jsonb_agg(jsonb_build_object(
         'id',r.id,
+        'shortId',r.short_id,
         'post',r.post_id,
         'author',r.account_id,
         'username',ra.username,
@@ -122,7 +125,7 @@ export async function listPublicPosts(request,dependencies={}){
       and not exists(select 1 from public_post_media own_pm join moderation_cases own_case on own_case.media_id=own_pm.media_id left join restricted_case_metadata own_restricted on own_restricted.case_id=own_case.id where own_pm.post_id=p.id and own_case.restricted and (own_case.status<>'resolved' or not (own_restricted.reporting_status in ('submitted','not_reportable') and own_restricted.reporting_decided_at is not null and own_restricted.preservation_state in ('preserved','not_required') and (own_restricted.reporting_status<>'submitted' or (own_restricted.retention_until is not null and coalesce(jsonb_array_length(own_restricted.preservation_manifest),0)>0)))))))
       and (not (p.search_only or coalesce(qp.search_only,false) or coalesce(qrp.search_only,false)) or ${!!tsquery||!!postId||options.saved||options.liked}::boolean or (p.account_id=v.id and ${!!authorId}::boolean))
       and ${!options.query||!!tsquery}::boolean
-      and (${postId}::uuid is null or p.id=${postId}::uuid)
+      and (${postId}::text is null or p.id::text=${postId}::text or p.short_id=${postId}::text)
       and (${authorId}::uuid is null or (p.account_id=${authorId}::uuid and (p.account_id=v.id or p.audience='everyone')))
       and (${audience}::text is null or (p.audience=${audience}::text and p.quoted_post_id is null and p.quoted_reply_id is null))
       and (${!options.saved}::boolean or (v.id is not null and exists(
@@ -221,12 +224,12 @@ export async function createPublicPost(request,dependencies={}){
     await sendNotification(sql,recipient,account.id,source[0].target_id,'repost',`${account.display_name} reposted your ${replyQuoteId?'reply':'post'}.`,'notifyReposts');
   };
   if(isRepost&&!text&&!attachments.length){
-    const inserted=await sql`with post as (insert into public_posts(id,account_id,body,audience,ai_assisted,quoted_post_id,quoted_reply_id,publication_state,published_at) values (${id},${account.id},'',${audience},false,${quoteId},${replyQuoteId},'published',now()) on conflict(id) do nothing returning id,quoted_post_id,quoted_reply_id),logged as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) select ${account.id}::text,'post_reposted','public_post',post.id::text,${requestId},'Repost of a published public contribution',jsonb_build_object('quotedPostId',post.quoted_post_id,'quotedReplyId',post.quoted_reply_id) from post returning id) select post.id from post join logged on true`;
+    const inserted=await insertWithPublicIdRetry(shortId=>sql`with post as (insert into public_posts(id,short_id,account_id,body,audience,ai_assisted,quoted_post_id,quoted_reply_id,publication_state,published_at) values (${id},${shortId},${account.id},'',${audience},false,${quoteId},${replyQuoteId},'published',now()) on conflict(id) do nothing returning id,short_id,quoted_post_id,quoted_reply_id),logged as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) select ${account.id}::text,'post_reposted','public_post',post.id::text,${requestId},'Repost of a published public contribution',jsonb_build_object('quotedPostId',post.quoted_post_id,'quotedReplyId',post.quoted_reply_id) from post returning id) select post.id,post.short_id from post join logged on true`,'public_posts_short_id_key',dependencies.generatePublicId||generatePublicId);
     if(!inserted.length){const receipt=await existing();if(receipt)return json(receipt,receipt.post.status==='published'?200:202);}
     if(audience!=='private')await sendRepostNotification();
-    return json({post:{id,status:'published',quotedPost:quoteId,quotedReply:replyQuoteId},message:'Repost published.'},201);
+    return json({post:{id,shortId:inserted[0]?.short_id,status:'published',quotedPost:quoteId,quotedReply:replyQuoteId},message:'Repost published.'},201);
   }
-  const rows=await sql`with post as (insert into public_posts(id,account_id,body,content_blocks,audience,ai_assisted,quoted_post_id,quoted_reply_id) values (${id},${account.id},${text},${JSON.stringify(contentBlocks)}::jsonb,${audience},${data.ai===true},${quoteId},${replyQuoteId}) on conflict(id) do nothing returning id,account_id,body,quoted_post_id,quoted_reply_id), media_links as (insert into public_post_media(post_id,media_id,position,display_name) select post.id,x.id,x.position,x.name from post cross join jsonb_to_recordset(${JSON.stringify(attachments)}::jsonb) as x(id uuid,name text,kind text,position integer) returning post_id), target as (insert into moderation_text_targets(target_kind,target_id,body) select 'post',id,body from post returning target_id), moderation as (insert into moderation_cases(target_kind,target_id,account_id,source,reason_code,priority,status,publication_state) select 'post',id,account_id,'prepublication','automated_text_check','normal','pending','held' from post returning id,target_id), detector as (insert into detector_runs(case_id,provider,model_version,state,required,result_code,safe_summary) select id,'openai',${process.env.OPENAI_MODERATION_MODEL||'omni-moderation-latest'},'pending',true,'queued','Text safety check pending' from moderation returning id), logged as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) select ${account.id}::text,'post_submitted','public_post',post.id::text,${requestId},'Awaiting required moderation',jsonb_build_object('accountId',post.account_id,'audience',${audience}::text,'quotedPostId',post.quoted_post_id,'quotedReplyId',post.quoted_reply_id,'mediaCount',${attachments.length}::integer) from post join target on target.target_id=post.id returning id) select post.id,moderation.id case_id from post join moderation on moderation.target_id=post.id join detector on true join logged on true limit 1`;
+  const rows=await insertWithPublicIdRetry(shortId=>sql`with post as (insert into public_posts(id,short_id,account_id,body,content_blocks,audience,ai_assisted,quoted_post_id,quoted_reply_id) values (${id},${shortId},${account.id},${text},${JSON.stringify(contentBlocks)}::jsonb,${audience},${data.ai===true},${quoteId},${replyQuoteId}) on conflict(id) do nothing returning id,short_id,account_id,body,quoted_post_id,quoted_reply_id), media_links as (insert into public_post_media(post_id,media_id,position,display_name) select post.id,x.id,x.position,x.name from post cross join jsonb_to_recordset(${JSON.stringify(attachments)}::jsonb) as x(id uuid,name text,kind text,position integer) returning post_id), target as (insert into moderation_text_targets(target_kind,target_id,body) select 'post',id,body from post returning target_id), moderation as (insert into moderation_cases(target_kind,target_id,account_id,source,reason_code,priority,status,publication_state) select 'post',id,account_id,'prepublication','automated_text_check','normal','pending','held' from post returning id,target_id), detector as (insert into detector_runs(case_id,provider,model_version,state,required,result_code,safe_summary) select id,'openai',${process.env.OPENAI_MODERATION_MODEL||'omni-moderation-latest'},'pending',true,'queued','Text safety check pending' from moderation returning id), logged as (insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,new_value) select ${account.id}::text,'post_submitted','public_post',post.id::text,${requestId},'Awaiting required moderation',jsonb_build_object('accountId',post.account_id,'audience',${audience}::text,'quotedPostId',post.quoted_post_id,'quotedReplyId',post.quoted_reply_id,'mediaCount',${attachments.length}::integer) from post join target on target.target_id=post.id returning id) select post.id,post.short_id,moderation.id case_id from post join moderation on moderation.target_id=post.id join detector on true join logged on true limit 1`,'public_posts_short_id_key',dependencies.generatePublicId||generatePublicId);
   if(!rows.length){const receipt=await existing();if(receipt)return json(receipt,receipt.post.status==='published'?200:202);}
   if(publishPostContentBeforeReview()){
     let result,error;
@@ -236,7 +239,7 @@ export async function createPublicPost(request,dependencies={}){
       if(isRepost)await sendRepostNotification();
       else{const recipients=await sql`select f.recipient_id from public_follows f where f.requester_id=${account.id} and coalesce((select state->'settings'->>'notifyFollowedPosts' from public_account_state where account_id=f.recipient_id),'true')<>'false'`;for(const recipient of recipients)await sendNotification(sql,recipient.recipient_id,account.id,id,'post',`${account.display_name} published a post.`,'notifyFollowedPosts');const mentioned=await sql`select a.id from user_accounts a where a.id<>${account.id} and lower(${text}) like '%@'||lower(a.username)||'%'`;for(const recipient of mentioned)await sendNotification(sql,recipient.id,account.id,id,'mention',`${account.display_name} mentioned you in a post.`,'notifyMentions');}
     }catch(error){console.error('Post publication notification failed:',error?.code||'notification_failed');}
-    return json({post:{id,status:published?'published':'held',caseId:rows[0].case_id},message:published?'Post published.':'Post is held for reviewer assessment.'},published?201:202);
+    return json({post:{id,shortId:rows[0].short_id,status:published?'published':'held',caseId:rows[0].case_id},message:published?'Post published.':'Post is held for reviewer assessment.'},published?201:202);
   }
   try{
     const result=text?await moderate(text):{provider:'openai',model:'not_applicable',flagged:false,scores:{}};
@@ -285,11 +288,11 @@ export async function createPublicPost(request,dependencies={}){
       if(published&&audience!=='private'&&isRepost)await sendRepostNotification();
       else if(published&&audience!=='private'){const recipients=await sql`select f.recipient_id from public_follows f where f.requester_id=${account.id} and coalesce((select state->'settings'->>'notifyFollowedPosts' from public_account_state where account_id=f.recipient_id),'true')<>'false'`;for(const recipient of recipients)await sendNotification(sql,recipient.recipient_id,account.id,id,'post',`${account.display_name} published a post.`,'notifyFollowedPosts');const mentioned=await sql`select a.id from user_accounts a where a.id<>${account.id} and lower(${text}) like '%@'||lower(a.username)||'%' and coalesce((select state->'settings'->>'notifyMentions' from public_account_state where account_id=a.id),'true')<>'false'`;for(const recipient of mentioned)await sendNotification(sql,recipient.id,account.id,id,'mention',`${account.display_name} mentioned you in a post.`,'notifyMentions');}
     }catch(error){console.error('Post publication notification failed:',error?.code||'notification_failed');}
-    return json({post:{id,status:published?'published':'held',caseId:updated[0]?.case_id},message:published?'Post published.':'Post is held for reviewer assessment.'},published?201:202);
+    return json({post:{id,shortId:rows[0].short_id,status:published?'published':'held',caseId:updated[0]?.case_id},message:published?'Post published.':'Post is held for reviewer assessment.'},published?201:202);
   }catch(error){
     const code=String(error?.code||'detector_failed').replace(/[^a-z0-9_-]/gi,'_').slice(0,80);
     await sql`with failed as (update detector_runs set state='failed',result_code=${code},safe_summary='Required automated text check unavailable; post remains unpublished',completed_at=now() where case_id=${rows[0].case_id} and provider='openai' and state='pending' returning case_id), logged as (insert into audit_events(event_type,entity_type,entity_id,request_id,reason,new_value) values ('post_moderation_failed','public_post',${id},${randomUUID()},${code},jsonb_build_object('publicationState','held')) returning id) select 1`;
-    return json({post:{id,status:'held',caseId:rows[0].case_id},message:'Post is held because the required moderation check is unavailable.'},202);
+    return json({post:{id,shortId:rows[0].short_id,status:'held',caseId:rows[0].case_id},message:'Post is held because the required moderation check is unavailable.'},202);
   }
 }
 

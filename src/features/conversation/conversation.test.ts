@@ -72,12 +72,13 @@ test('saved comments remain independent items and unavailable or blocked content
 });
 
 test('shared comment URLs keep their selected reply through parsing and canonicalization',()=>{
-  const data=emptyData(),postId='11111111-1111-4111-8111-111111111111',replyId='22222222-2222-4222-8222-222222222222';
-  data.people=[{id:'author',name:'Author',username:'author',bio:'',color:'sage'}];data.posts=[{id:postId,author:'author',text:'Post',created:1,topic:''}];
+  const data=emptyData(),postId='11111111-1111-4111-8111-111111111111',postShortId='pA12bc34De',replyId='22222222-2222-4222-8222-222222222222',replyShortId='rA12bc34De';
+  data.people=[{id:'author',name:'Author',username:'author',bio:'',color:'sage'}];data.posts=[{id:postId,shortId:postShortId,author:'author',text:'Post',created:1,topic:''}];
+  data.replies=[{id:replyId,shortId:replyShortId,post:postId,author:'author',text:'Reply',created:2}];
   for(const base of ['', '/local']){
     const href=routeHref(data,{page:'post',value:postId,replyId},base),url=new URL(href,'https://rebur.test');
     const parsed=readRoute(data,{pathname:url.pathname,search:url.search,hash:''});
-    assert.equal(parsed.replyId,replyId);assert.equal(parsed.value,postId);
+    assert.equal(parsed.replyId,replyShortId);assert.equal(parsed.value,postShortId);
     assert.equal(routeHref(data,parsed,base),href);
   }
 });

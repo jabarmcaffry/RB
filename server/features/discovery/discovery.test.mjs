@@ -168,16 +168,21 @@ test('real PostgreSQL search covers old posts and replies, respects visibility, 
       rateLimit:async()=>{},moderate:async()=>({provider:'test',model:'test',flagged:false,scores:{}}),
       notify:async(...args)=>notifications.push(args),
     });
-    assert.equal((await submit(accounts.author,{id:secretId,text:secretText})).status,201);
+    const submission=await submit(accounts.author,{id:secretId,text:secretText});
+    assert.equal(submission.status,201);
+    const {post:secretPost}=await submission.json();
     assert.deepEqual(notifications,[]);
     assert.deepEqual((await get(authorQuery+'&audience=private',accounts.author)).posts.map(post=>post.id),[secretId]);
+    const shortIdLookup=await get('post='+secretPost.shortId,accounts.author);
+    assert.deepEqual(shortIdLookup.posts.map(post=>post.id),[secretId]);
+    assert.equal(shortIdLookup.posts[0].short_id,secretPost.shortId);
     for(const viewer of [accounts.reader,null]){
       for(const params of ['post='+secretId,authorQuery+'&audience=private','q=cedar']){
         assert.deepEqual((await get(params,viewer)).posts,[]);
       }
       assert.ok(!(await get('feed=following',viewer)).posts.some(post=>post.id===secretId));
     }
-    assert.equal(await postIndexingDirective('/@author/p/'+secretId,sql),'noindex, nofollow, noimageindex');
+    assert.equal(await postIndexingDirective('/@author/p/'+secretPost.shortId,sql),'noindex, nofollow, noimageindex');
     await assert.rejects(submit(accounts.author,{quotedPost:secretId,text:''}),error=>error.status===404);
     const [privateReply]=await reply(secretId,'author','A private follow-up');
     for(const [path,body] of [
