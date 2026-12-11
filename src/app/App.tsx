@@ -264,6 +264,7 @@ export async function loader({request}:LoaderFunctionArgs) {
   const normalizedPath=pathname.replace(/\/+$/,'')||'/';
   if(normalizedPath==='/settings/support')return Response.json({},{status:404});
   if(parsed.page==='not-found'&&normalizedPath!=='/404')return redirect(notFoundHref({pathname:url.pathname,search:url.search}));
+  if(parsed.page==='not-found'&&!isLocalPath(url.pathname))return Response.json({}, {status:404});
   if(isLocalPath(url.pathname)||parsed.page==='not-found')return Response.json({});
   const payload=await loadRouteData(routeRequest);
   if(parsed.page==='settings'&&!payload.session?.user)return redirect('/?login=1');
