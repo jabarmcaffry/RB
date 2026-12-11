@@ -11,6 +11,7 @@ import { deleteHlsObjects } from '../../server/features/media/hls-objects.mjs';
 import { finishProcessedPostMedia, stagePostMedia } from '../../server/features/media/pending-post-media.mjs';
 import { processLegacyPublishedImage } from '../../server/features/media/legacy-image-cleanup.mjs';
 import { streamObjectBodyToFile } from './worker-io.mjs';
+import { claimNextMediaJob } from './worker-jobs.mjs';
 
 const sql=database();
 const workerId=`render-media-${randomUUID()}`;
@@ -22,8 +23,7 @@ async function enqueueMissingVideoPosters(){
   if(rows.length)console.log(`Queued opening-frame thumbnails for ${rows.length} existing video${rows.length===1?'':'s'}`);
 }
 async function claim(){
-  const rows=await sql`with candidate as (select id from job_outbox where job_type='process_upload' and ((state in ('queued','retry') and available_at<=now()) or (state='running' and locked_at<now()-interval '10 minutes')) order by created_at for update skip locked limit 1), claimed as (update job_outbox j set state='running',attempts=j.attempts+1,locked_at=now(),updated_at=now(),payload=coalesce(j.payload,'{}'::jsonb)||jsonb_build_object('progressStage','claimed','progressAt',now()) from candidate c where j.id=c.id returning j.id,j.aggregate_id,j.attempts,j.payload) select * from claimed`;
-  return rows[0];
+  return claimNextMediaJob(sql);
 }
 async function generatePublishedVideoPoster(job){
   const rows=await sql`select id,approved_key from media_assets where id=${job.aggregate_id} and state='published' and content_type like 'video/%' and approved_key is not null and approved_key not like '%/master.m3u8' and poster_key is null limit 1`;
