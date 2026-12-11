@@ -131,6 +131,9 @@ test('cleared images and HLS videos can be public while whole-post moderation re
   assert.equal((await sql`select publication_state from public_posts where id=${atomicPost.id}`)[0].publication_state,'held');
   assert.equal((await (await listPublicPosts(new Request(`https://rebur.test/api/posts?post=${atomicPost.id}`),{sql,session:async()=>null})).json()).posts.length,0,'no ready subset of the post is published');
   assert.equal((await (await admin('cases')).json()).cases.some(item=>item.post_id===atomicPost.id),true,'admin review sees the whole attached post');
+  const failedApproval=await admin(`posts/${atomicPost.id}/review`,{action:'approve',noNudityConfirmed:true});
+  assert.equal(failedApproval.status,409);
+  assert.match(await failedApproval.text(),new RegExp(`${failedUpload.id} \\(failed\\)`),'the approval response identifies the failed attachment and why it cannot be approved');
 
   const delayedId=randomUUID(),delayedCase=randomUUID(),delayedJob=randomUUID();
   await sql`insert into media_assets(id,account_id,quarantine_key,content_type,state,purpose) values (${delayedId},${author},${delayedId},'video/mp4','processing','post')`;
@@ -160,6 +163,16 @@ test('cleared images and HLS videos can be public while whole-post moderation re
   assert.equal((await read(photo)).status,302);
   assert.equal((await thumbnail(video)).status,302);
   assert.ok(objects.has(photo.key)&&objects.has(video.key),'whole-post approval retains the serving image and HLS master');
+
+  const recoveryMedia=await complete('image/png');
+  const recoveryPost=(await (await create([recoveryMedia],'Held attachment case recovery')).json()).post;
+  await sql`update media_assets set state='held' where id=${recoveryMedia.id}`;
+  await sql`update moderation_cases set status='resolved',outcome='approved',publication_state='published',resolved_at=now() where id=${recoveryMedia.caseId}`;
+  const recoveredApproval=await admin(`posts/${recoveryPost.id}/review`,{action:'approve',noNudityConfirmed:true});
+  assert.equal(recoveredApproval.status,200,await recoveredApproval.clone().text());
+  assert.equal((await sql`select status,outcome from moderation_cases where id=${recoveryMedia.caseId}`).map(row=>`${row.status}:${row.outcome}`).join(','),'resolved:approved','a previously resolved audit record is preserved');
+  assert.equal((await sql`select count(*)::int count from moderation_cases where media_id=${recoveryMedia.id} and status='resolved' and outcome='approved'`)[0].count,1,'the original attachment case is resolved again as part of the whole-post decision');
+  assert.equal((await sql`select count(*)::int count from audit_events where event_type='moderation_attachment_case_reopened' and entity_type='moderation_case' and entity_id in(select id::text from moderation_cases where media_id=${recoveryMedia.id})`)[0].count,1,'reopening is recorded in the audit log');
 
   const unreviewed=await complete('video/mp4');
   const unreviewedPost=(await (await create([unreviewed])).json()).post;
