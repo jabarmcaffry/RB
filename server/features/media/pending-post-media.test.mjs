@@ -152,12 +152,22 @@ test('cleared images and HLS videos can be public while whole-post moderation re
   assert.equal((await sql`select count(*)::int count from job_outbox where aggregate_id=${failedUpload.id} and job_type='process_upload'`).map(row=>row.count)[0],1,'repeated retry does not duplicate the worker job');
 
   await sql`update media_assets set state='processing' where id=${failedUpload.id}`;
-  await sql`update job_outbox set state='running',attempts=3,locked_at=now()-interval '20 minutes' where aggregate_id=${failedUpload.id} and job_type='process_upload'`;
+  await sql`update job_outbox set state='running',attempts=3,locked_at=now()-interval '20 minutes',payload=jsonb_build_object('progressStage','transcoding_hls','progressAt',now()-interval '20 minutes') where aggregate_id=${failedUpload.id} and job_type='process_upload'`;
   const staleProfile=(await (await listPublicPosts(new Request(`https://rebur.test/api/posts?author=${author}`),{sql,session:async()=>({id:author})})).json()).posts;
   const staleAttachment=staleProfile.find(item=>item.id===atomicPost.id)?.attachments.find(item=>item.id===failedUpload.id);
   assert.equal(staleAttachment?.state,'failed','a running job without a heartbeat is presented to its author as failed rather than processing forever');
   assert.equal(staleAttachment?.processingJobState,'dead','the stale job exposes the retry state to the author');
   assert.equal(staleAttachment?.processingError,'worker_timeout','the UI has a useful sanitized timeout reason');
+  const healthResponse=await admin('health');
+  assert.equal(healthResponse.status,200,await healthResponse.clone().text());
+  const healthJobs=(await healthResponse.json()).activeJobs;
+  const videoJobId=(await sql`select id from job_outbox where aggregate_id=${failedUpload.id} and job_type='process_upload'`)[0].id;
+  const videoJob=healthJobs.find(row=>row.id===videoJobId);
+  assert.equal(videoJob?.aggregate_id,failedUpload.id,'System Health includes the active video media ID');
+  assert.equal(videoJob?.media_type,'video/mp4','System Health identifies the active job media type');
+  assert.equal(videoJob?.progress_stage,'transcoding_hls','System Health displays the worker processing stage');
+  assert.equal(videoJob?.stale_lock,true,'System Health marks a job without a worker heartbeat as stale');
+  assert.ok(Number(videoJob?.lock_age_seconds)>=1200,'System Health shows the time since the last worker heartbeat');
   assert.equal((await retryRequest()).status,202,'the author can reclaim a stale running job without uploading the media again');
   assert.deepEqual((await sql`select state,attempts from job_outbox where aggregate_id=${failedUpload.id} and job_type='process_upload'`).map(row=>({state:row.state,attempts:row.attempts})),[{state:'queued',attempts:0}],'stale retry resets the existing job and clears its expired lock');
   assert.equal((await sql`select count(*)::int count from moderation_cases where target_id=${atomicPost.id} or media_id=${failedUpload.id}`)[0].count,originalCaseCount,'stale-job recovery reuses the original moderation cases');

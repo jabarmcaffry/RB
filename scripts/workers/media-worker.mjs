@@ -16,12 +16,13 @@ const sql=database();
 const workerId=`render-media-${randomUUID()}`;
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const imageExtension=type=>({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/avif':'avif'})[type]||'unsupported';
+async function reportProgress(job,stage){await sql`update job_outbox set payload=coalesce(payload,'{}'::jsonb)||jsonb_build_object('progressStage',${stage}::text,'progressAt',now()),updated_at=now() where id=${job.id} and state='running' and attempts=${job.attempts}`;}
 async function enqueueMissingVideoPosters(){
   const rows=await sql`insert into job_outbox(job_type,aggregate_id,idempotency_key,payload) select 'process_upload',m.id,'generate-video-poster:'||m.id::text,jsonb_build_object('generatePoster',true) from media_assets m where m.state='published' and m.content_type like 'video/%' and m.approved_key is not null and m.approved_key not like '%/master.m3u8' and m.poster_key is null on conflict(idempotency_key) do nothing returning id`;
   if(rows.length)console.log(`Queued opening-frame thumbnails for ${rows.length} existing video${rows.length===1?'':'s'}`);
 }
 async function claim(){
-  const rows=await sql`with candidate as (select id from job_outbox where job_type='process_upload' and ((state in ('queued','retry') and available_at<=now()) or (state='running' and locked_at<now()-interval '10 minutes')) order by created_at for update skip locked limit 1), claimed as (update job_outbox j set state='running',attempts=j.attempts+1,locked_at=now(),updated_at=now() from candidate c where j.id=c.id returning j.id,j.aggregate_id,j.attempts,j.payload) select * from claimed`;
+  const rows=await sql`with candidate as (select id from job_outbox where job_type='process_upload' and ((state in ('queued','retry') and available_at<=now()) or (state='running' and locked_at<now()-interval '10 minutes')) order by created_at for update skip locked limit 1), claimed as (update job_outbox j set state='running',attempts=j.attempts+1,locked_at=now(),updated_at=now(),payload=coalesce(j.payload,'{}'::jsonb)||jsonb_build_object('progressStage','claimed','progressAt',now()) from candidate c where j.id=c.id returning j.id,j.aggregate_id,j.attempts,j.payload) select * from claimed`;
   return rows[0];
 }
 async function generatePublishedVideoPoster(job){
@@ -46,6 +47,7 @@ async function processUpload(job){
   const dir=await mkdtemp(join(tmpdir(),'rebur-media-'));
   let stage=null,derivativeKey=null;
   try{
+    await reportProgress(job,'downloading_source');
     const object=await readQuarantinedObject(media.quarantine_key),video=media.content_type.startsWith('video/');
     let bytes=null,source=null,originalSha256;
     if(video){
@@ -57,9 +59,11 @@ async function processUpload(job){
       originalSha256=createHash('sha256').update(bytes).digest('hex');
     }
     await sql`update media_assets set sha256=decode(${originalSha256},'hex'),sha256_verified_at=now(),updated_at=now() where id=${media.id} and state='processing'`;
+    await reportProgress(job,'source_verified');
     let processed=bytes,posterKey=null,posterBytes=null,videoProcessedAt=null;
     if(video){
       const hlsDirectory=join(dir,'hls'),poster=join(dir,'poster.jpg');
+      await reportProgress(job,'transcoding_hls');
       const hls=await processVideoHls(source,hlsDirectory);
       videoProcessedAt=new Date().toISOString();
       processed=Buffer.alloc(0);
@@ -70,8 +74,10 @@ async function processUpload(job){
         hlsFiles.push({path:join(hlsDirectory,rendition.quality,'stream.ts'),key:`approved/${media.id}/stream/${rendition.quality}/stream.ts`,type:'video/mp2t'});
       }
       hlsFiles.push({path:hls.masterPath,key:derivativeKey,type:'application/vnd.apple.mpegurl'});
+      await reportProgress(job,'uploading_hls');
       for(const file of hlsFiles){const info=await stat(file.path);await storeApprovedObject(file.key,createReadStream(file.path),file.type,info.size);}
       try{
+        await reportProgress(job,'generating_video_poster');
         await extractVideoPoster(source,poster);
         const frame=await readFile(poster),key=`quarantine/posters/${media.id}.jpg`;
         await storeQuarantinedObject(key,frame,'image/jpeg',frame.byteLength);
@@ -80,12 +86,15 @@ async function processUpload(job){
     }else if(media.content_type.startsWith('image/')){
       const extension=imageExtension(media.content_type),source=join(dir,`source.${extension}`),output=join(dir,`processed.${extension}`);
       await writeFile(source,bytes,{flag:'wx'});
+      await reportProgress(job,'stripping_image_metadata');
       await stripImageMetadata(source,output,media.content_type);
       processed=await readFile(output);
       derivativeKey=`quarantine/processed/${media.id}.${extension}`;
       await storeQuarantinedObject(derivativeKey,processed,media.content_type,processed.byteLength);
     }
+    await reportProgress(job,'moderating_media');
     stage=await stagePostMedia(sql,media,processed,posterBytes);
+    await reportProgress(job,'finalizing_post');
     await finishProcessedPostMedia(sql,job,media,{derivativeKey,posterKey,videoProcessedAt,stage});
   }catch(error){
     if(derivativeKey?.endsWith('/master.m3u8')){
