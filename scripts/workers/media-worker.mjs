@@ -1,16 +1,15 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { database } from '../../server/infrastructure/database.mjs';
 import { approvedBucket, readApprovedObject, readQuarantinedObject, storeApprovedObject, storeQuarantinedObject } from '../../server/infrastructure/object-storage.mjs';
 import { extractVideoPoster, isPermanentVideoValidationError, stripImageMetadata } from '../../server/features/media/fast-start.ts';
-import { HLS_RENDITIONS, processVideoHls } from '../../server/features/media/hls.ts';
+import { processVideoHls } from '../../server/features/media/hls.ts';
 import { deleteHlsObjects } from '../../server/features/media/hls-objects.mjs';
 import { finishProcessedPostMedia, stagePostMedia } from '../../server/features/media/pending-post-media.mjs';
 import { processLegacyPublishedImage } from '../../server/features/media/legacy-image-cleanup.mjs';
-import { streamObjectBodyToFile } from './worker-io.mjs';
+import { cleanupAbandonedWorkerTempDirectories, createWorkerTempDirectory, streamObjectBodyToFile } from './worker-io.mjs';
 import { claimNextMediaJob } from './worker-jobs.mjs';
 
 const sql=database();
@@ -26,11 +25,11 @@ async function claim(){
   return claimNextMediaJob(sql);
 }
 async function generatePublishedVideoPoster(job){
-  const rows=await sql`select id,approved_key from media_assets where id=${job.aggregate_id} and state='published' and content_type like 'video/%' and approved_key is not null and approved_key not like '%/master.m3u8' and poster_key is null limit 1`;
+  const rows=await sql`select id,approved_key,byte_size from media_assets where id=${job.aggregate_id} and state='published' and content_type like 'video/%' and approved_key is not null and approved_key not like '%/master.m3u8' and poster_key is null limit 1`;
   if(!rows.length){await sql`update job_outbox set state='done',locked_at=null,updated_at=now() where id=${job.id}`;return;}
-  const media=rows[0],dir=await mkdtemp(join(tmpdir(),'rebur-video-poster-')),source=join(dir,'source.mp4'),poster=join(dir,'poster.jpg'),posterKey=`approved/${media.id}/poster.jpg`;
+  const media=rows[0],dir=await createWorkerTempDirectory('rebur-video-poster-'),source=join(dir,'source.mp4'),poster=join(dir,'poster.jpg'),posterKey=`approved/${media.id}/poster.jpg`;
   try{
-    const object=await readApprovedObject(media.approved_key),bytes=await object.Body.transformToByteArray();await writeFile(source,bytes,{flag:'wx'});await extractVideoPoster(source,poster);const posterBytes=await readFile(poster);await storeApprovedObject(posterKey,posterBytes,'image/jpeg',posterBytes.byteLength);
+    const object=await readApprovedObject(media.approved_key);await streamObjectBodyToFile(object.Body,source,media.byte_size);await extractVideoPoster(source,poster);const posterBytes=await readFile(poster);await storeApprovedObject(posterKey,posterBytes,'image/jpeg',posterBytes.byteLength);
     await sql`with changed as (update media_assets set poster_key=${posterKey},updated_at=now() where id=${media.id} and state='published' and poster_key is null returning id), logged as (insert into audit_events(event_type,entity_type,entity_id,request_id,reason,new_value) select 'published_video_thumbnail_generated','media_asset',id::text,${randomUUID()},'Generated a private opening-frame image for approved video preview',jsonb_build_object('posterKey',${posterKey}::text) from changed returning id), finished as (update job_outbox set state='done',locked_at=null,last_error_code=null,updated_at=now() where id=${job.id} returning id) select changed.id from finished cross join changed cross join logged`;
   }finally{await rm(dir,{recursive:true,force:true});}
 }
@@ -44,7 +43,7 @@ async function processUpload(job){
     await sql`update job_outbox set state='done',locked_at=null,updated_at=now() where id=${job.id} and attempts=${job.attempts}`;
     return;
   }
-  const dir=await mkdtemp(join(tmpdir(),'rebur-media-'));
+  const dir=await createWorkerTempDirectory('rebur-media-');
   let stage=null,derivativeKey=null;
   try{
     await reportProgress(job,'downloading_source');
@@ -64,18 +63,19 @@ async function processUpload(job){
     if(video){
       const hlsDirectory=join(dir,'hls'),poster=join(dir,'poster.jpg');
       await reportProgress(job,'transcoding_hls');
-      const hls=await processVideoHls(source,hlsDirectory);
+      derivativeKey=`approved/${media.id}/stream/master.m3u8`;
+      const hls=await processVideoHls(source,hlsDirectory,{onRenditionStart:async()=>reportProgress(job,'transcoding_hls'),onRendition:async(rendition,files)=>{
+        await reportProgress(job,'uploading_hls');
+        const segment=await stat(files.segmentPath);
+        await storeApprovedObject(`approved/${media.id}/stream/${rendition.quality}/stream.ts`,createReadStream(files.segmentPath),'video/mp2t',segment.size);
+        const playlist=await stat(files.playlistPath);
+        await storeApprovedObject(`approved/${media.id}/stream/${rendition.quality}/index.m3u8`,createReadStream(files.playlistPath),'application/vnd.apple.mpegurl',playlist.size);
+      }});
       videoProcessedAt=new Date().toISOString();
       processed=Buffer.alloc(0);
-      derivativeKey=`approved/${media.id}/stream/master.m3u8`;
-      const hlsFiles=[];
-      for(const rendition of HLS_RENDITIONS){
-        hlsFiles.push({path:join(hlsDirectory,rendition.quality,'index.m3u8'),key:`approved/${media.id}/stream/${rendition.quality}/index.m3u8`,type:'application/vnd.apple.mpegurl'});
-        hlsFiles.push({path:join(hlsDirectory,rendition.quality,'stream.ts'),key:`approved/${media.id}/stream/${rendition.quality}/stream.ts`,type:'video/mp2t'});
-      }
-      hlsFiles.push({path:hls.masterPath,key:derivativeKey,type:'application/vnd.apple.mpegurl'});
       await reportProgress(job,'uploading_hls');
-      for(const file of hlsFiles){const info=await stat(file.path);await storeApprovedObject(file.key,createReadStream(file.path),file.type,info.size);}
+      const master=await stat(hls.masterPath);
+      await storeApprovedObject(derivativeKey,createReadStream(hls.masterPath),'application/vnd.apple.mpegurl',master.size);
       try{
         await reportProgress(job,'generating_video_poster');
         await extractVideoPoster(source,poster);
@@ -117,6 +117,8 @@ async function fail(job,error,posterRepair=false,metadataRepair=false){
 const once=process.argv.includes('--once');
 if(!process.env.DATABASE_URL||!process.env.R2_ENDPOINT_URL)throw new Error('DATABASE_URL and R2 configuration are required for the media worker');
 console.log(`Rebur media worker ${workerId} starting`);
+const removedTempDirectories=await cleanupAbandonedWorkerTempDirectories();
+if(removedTempDirectories)console.log(`Removed ${removedTempDirectories} abandoned media worker temp director${removedTempDirectories===1?'y':'ies'}`);
 await enqueueMissingVideoPosters();
 do{
   const job=await claim();

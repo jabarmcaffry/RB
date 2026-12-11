@@ -144,7 +144,7 @@ export async function processVideoFastStart(inputPath:string,outputPath:string,o
 export async function extractVideoPoster(inputPath:string,outputPath:string,options:{ffmpegPath?:string;timeoutMs?:number}={}):Promise<{path:string;bytes:number}>{
   const ffmpeg=options.ffmpegPath||process.env.FFMPEG_PATH||'ffmpeg';
   const timeoutMs=options.timeoutMs||60_000;
-  await run(ffmpeg,['-nostdin','-hide_banner','-loglevel','error','-y','-i',inputPath,'-map','0:v:0','-frames:v','1','-vf',"scale='min(640,iw)':'min(480,ih)':force_original_aspect_ratio=decrease",'-q:v','4','-f','image2',outputPath],timeoutMs);
+  await run(ffmpeg,['-nostdin','-hide_banner','-loglevel','error','-y','-filter_threads','1','-threads','1','-i',inputPath,'-map','0:v:0','-frames:v','1','-vf',"scale='min(640,iw)':'min(480,ih)':force_original_aspect_ratio=decrease",'-threads:v','1','-q:v','4','-f','image2',outputPath],timeoutMs);
   const output=await stat(outputPath);
   if(output.size<1)throw new Error('Video poster extraction produced an empty image');
   return {path:outputPath,bytes:output.size};
