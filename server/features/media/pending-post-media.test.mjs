@@ -97,9 +97,11 @@ test('cleared images and HLS videos can be public while whole-post moderation re
   await sql`update media_assets set state='failed' where id=${failedUpload.id}`;
   await sql`update detector_runs set state='failed',result_code='ffmpeg_failed',safe_summary='Upload processing failed; media remains held' where case_id=${failedUpload.caseId} and provider='upload_processor'`;
   const failedCases=(await (await admin('cases')).json()).cases;
-  assert.equal(failedCases.length,1,'a failed post-purpose upload remains visible for admin investigation');
-  assert.equal(failedCases[0].media_id,failedUpload.id);
-  assert.equal(failedCases[0].post_id,null,'failed unattached uploads are not represented as post reviews');
+  assert.equal(failedCases.length,0,'an unattached failed upload is not a moderation review item');
+  const cleanupResponse=await admin('cleanup-inventory?username=author');
+  assert.equal(cleanupResponse.status,200,await cleanupResponse.clone().text());
+  const orphanedUploads=(await cleanupResponse.json()).orphanedUploads;
+  assert.ok(orphanedUploads.some(item=>item.id===failedUpload.id),'an unattached failed upload appears in Content Cleanup');
   assert.equal((await read(photo)).status,404,'an unattached serving copy stays private');
   assert.equal(moderationCalls.length,1);
   assert.equal(video.key,`approved/${video.id}/stream/master.m3u8`,'a processed video has an approved HLS master before human review');
