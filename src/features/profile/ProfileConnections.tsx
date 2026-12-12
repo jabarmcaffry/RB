@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {Check,ChevronRight,Plus} from 'lucide-react';
 import {Avatar} from '../../shared/ui/Avatar';
+import {VerifiedBadge} from '../../shared/ui/VerifiedBadge';
 import {appFetch,isLocalMode} from '../../shared/runtime/app-mode';
 import type {Data,Person} from '../../domain/model';
 import {getSettings} from '../../domain/settings';
@@ -47,7 +48,7 @@ export function ProfileConnections({data,profile,list,onOpen,onFollow}:{data:Dat
       const following=!!viewer&&(data.follows[viewer]||[]).includes(person.id);
       return <div className="person-result connection-result" key={person.id}>
         <button type="button" className="connection-person" onClick={()=>onOpen(person.username)}>
-          <Avatar person={person}/><span className="person-summary"><strong>{person.name}</strong><small>@{person.username}</small></span><ChevronRight size={17}/>
+          <Avatar person={person}/><span className="person-summary"><strong>{person.name}<VerifiedBadge verified={person.verified}/></strong><small>@{person.username}</small></span><ChevronRight size={17}/>
         </button>
         {person.id!==viewer&&<button type="button" className={`button secondary small-button connection-follow ${following?'is-following':''}`} aria-pressed={following} onClick={()=>onFollow(person.id)}>
           {following?<Check size={14}/>:<Plus size={14}/>}<span>{following?'Following':'Follow'}</span>

@@ -6,6 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 import {applyTestMigrations} from '../../test-support/migrations.mjs';
 import { neonConfig } from '@neondatabase/serverless';
 import {handlePublicAuth,publicSession} from './auth.mjs';
+import {handlePublicSocial} from './social.mjs';
 import {loginCodeHash} from '../../features/auth/email-codes.mjs';
 import {rateLimitScope} from '../../features/auth/rate-limit.mjs';
 import { adminSession,beginLogin,resendAdminLoginCode,verifyAdminLoginCode } from '../../features/admin/auth.mjs';
@@ -114,6 +115,10 @@ test('account security flows require reauthentication, separate codes, and inval
   assert.equal(verified.status,200);
   assert.equal((await publicPost('login/verify-code',{challengeId:publicId,code:publicCode})).status,401);
   const publicCookie=verified.headers.get('set-cookie').split(';')[0];
+  assert.equal((await verified.clone().json()).user.verified,false);
+  const publicSessionUrl=new URL('/api/auth/session',origin);
+  const publicSessionResponse=await handlePublicAuth(new Request(publicSessionUrl,{headers:{cookie:publicCookie}}),publicSessionUrl);
+  assert.equal((await publicSessionResponse.json()).user.verified,false);
   assert.equal((await publicSession(new Request(origin,{headers:{cookie:publicCookie}}))).id,account);
 
   const resendAdmin=()=>resendAdminLoginCode(request(adminOrigin+'/api/admin/auth/login/resend',{challengeId:adminId}));
@@ -130,6 +135,33 @@ test('account security flows require reauthentication, separate codes, and inval
   const target=randomUUID(),targetToken='target-session';
   await db.query("insert into user_accounts(beta_access,id,username,email,email_verified_at,terms_accepted_at,terms_version) values ('approved',$1,'target','target@rebur.test',now(),now(),$2)",[target,legalVersion.version]);
   await db.query("insert into public_sessions(token_hash,account_id,expires_at) values ($1,$2,now()+interval '1 day')",[createHash('sha256').update(targetToken).digest(),target]);
+  const profileUrl=new URL('/api/profiles/target',origin);
+  const readTargetProfile=async()=>{
+    const response=await handlePublicSocial(new Request(profileUrl),profileUrl);
+    assert.equal(response.status,200);
+    return (await response.json()).profile;
+  };
+  assert.equal((await readTargetProfile()).verified,false,'email verification alone must not award the profile badge');
+  const setProfileVerified=(verified,reason='Admin-awarded verification test',cookie=adminCookie)=>{
+    const url=new URL(`/api/admin/users/${target}/profile-verification`,adminOrigin);
+    return handleAdminApi(request(url,{verified,reason},{cookie}),url);
+  };
+  await assert.rejects(setProfileVerified(true,'Award without admin access',publicCookie),error=>error.status===401);
+  await assert.rejects(setProfileVerified(true,''),error=>error.status===400);
+  const granted=await setProfileVerified(true);
+  assert.equal(granted.status,200);
+  assert.equal((await granted.json()).user.verified,true);
+  assert.equal((await readTargetProfile()).verified,true);
+  assert.equal((await setProfileVerified(true)).status,409,'duplicate grants are rejected');
+  const revoked=await setProfileVerified(false,'Verification no longer applies');
+  assert.equal(revoked.status,200);
+  assert.equal((await revoked.json()).user.verified,false);
+  assert.equal((await readTargetProfile()).verified,false,'revocation removes the public badge');
+  const verificationAudit=(await db.query("select event_type,reason,previous_value->>'verified' previous_verified,new_value->>'verified' next_verified from audit_events where entity_type='user_account' and entity_id=$1 order by id",[target])).rows;
+  assert.equal(verificationAudit.length,2);
+  assert.deepEqual(new Set(verificationAudit.map(row=>row.event_type)),new Set(['profile_verified','profile_verification_revoked']));
+  assert.equal(verificationAudit.find(row=>row.event_type==='profile_verified').next_verified,'true');
+  assert.equal(verificationAudit.find(row=>row.event_type==='profile_verification_revoked').previous_verified,'true');
   const enforce=action=>{
     const url=new URL(`/api/admin/users/${target}/${action}`,adminOrigin);
     return handleAdminApi(request(url,{reason:'Testing account enforcement'},{cookie:adminCookie}),url);

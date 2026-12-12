@@ -4,7 +4,7 @@ import {validLocalSupportTickets,type SupportTicket} from './support';
 import {getSettings,validSettings,type PostAudience,type UserSettings} from './settings';
 import type {Attachment} from './media';
 import {validEngagement, type Engagement} from './engagement';
-export type Person = { id: string; name: string; firstName?:string|null; lastName?:string|null; username: string; usernameChangedAt?:number; bio: string; color: string; avatarId?:string|null; avatarReview?:'pending'|'unavailable'|null; sample?: boolean; followers?:number; followingCount?:number; postCount?:number };
+export type Person = { id: string; name: string; firstName?:string|null; lastName?:string|null; username: string; usernameChangedAt?:number; bio: string; color: string; avatarId?:string|null; avatarReview?:'pending'|'unavailable'|null; verified?:boolean; sample?: boolean; followers?:number; followingCount?:number; postCount?:number };
 export type PostBlock = { type: 'text'; text: string } | { type: 'media'; attachment: Attachment };
 export type PostGroup = { type: 'text'; text: string } | { type: 'media'; attachments: Attachment[] };
 export type ContentVersion={text:string;savedAt:number|string};

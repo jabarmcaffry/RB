@@ -10,7 +10,7 @@ const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const bad=(message,status=400)=>Object.assign(new Error(message),{status,code:'invalid_input'});
 async function body(request){try{const value=await request.json();if(!value||typeof value!=='object'||Array.isArray(value))throw 0;return value;}catch{throw bad('Expected a JSON object');}}
-function publicProfile(row){return {id:row.id,username:row.username,name:row.display_name,bio:row.bio||'',avatarId:row.avatar_id??null,privateAccount:!!row.private_account,allowCrawling:!!row.allow_crawling,allowReplies:row.allow_replies||'everyone',allowMentions:row.allow_mentions||'everyone',postAudience:row.post_audience||'everyone',followers:Number(row.followers||0),following:Number(row.following||0),posts:Number(row.posts||0)};}
+function publicProfile(row){return {id:row.id,username:row.username,name:row.display_name,bio:row.bio||'',avatarId:row.avatar_id??null,verified:!!row.profile_verified_at,privateAccount:!!row.private_account,allowCrawling:!!row.allow_crawling,allowReplies:row.allow_replies||'everyone',allowMentions:row.allow_mentions||'everyone',postAudience:row.post_audience||'everyone',followers:Number(row.followers||0),following:Number(row.following||0),posts:Number(row.posts||0)};}
 async function notify(sql,recipient,actor,targetKind,targetId,kind,text,setting){
   await deliverNotification(recipient,actor,targetKind,targetId,kind,text,setting);
 }
@@ -37,7 +37,7 @@ export async function handlePublicSocial(request,url,dependencies={}){
         )
       )
       select connection.* from visible_profile p left join lateral (
-        select a.id,a.username,a.display_name,photo.avatar_id
+        select a.id,a.username,a.display_name,a.profile_verified_at,photo.avatar_id
         from public_follows f
         join user_accounts a on a.id=case when ${followers}::boolean then f.requester_id else f.recipient_id end
         join public_profile_photos photo on photo.account_id=a.id
@@ -50,17 +50,17 @@ export async function handlePublicSocial(request,url,dependencies={}){
       ) connection on true order by connection.username,connection.id
     `;
     if(!rows.length)return json({error:'This list is unavailable.'},404);
-    const people=rows.filter(row=>row.id).slice(0,30).map(row=>({id:row.id,username:row.username,name:row.display_name,avatarId:row.avatar_id}));
+    const people=rows.filter(row=>row.id).slice(0,30).map(row=>({id:row.id,username:row.username,name:row.display_name,avatarId:row.avatar_id,verified:!!row.profile_verified_at}));
     return json({people,nextOffset:rows.length>30?offset+30:null});
   }
   if(path==='/api/profiles'&&request.method==='GET'){
     const query=(url.searchParams.get('q')||'').trim().replace(/^@/,'').slice(0,50);if(query.length<2)return json({profiles:[]});
-    const rows=await sql`select a.id,a.username,a.display_name,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id,(select count(*) from public_follows f where f.recipient_id=a.id) followers,(select count(*) from public_follows f where f.requester_id=a.id) following,(select count(*) from public_posts x where x.account_id=a.id and x.publication_state='published' and x.audience<>'private' and x.quoted_post_id is null) posts from user_accounts a join public_profiles p on p.account_id=a.id where a.status in ('active','warned') and a.beta_access='approved' and a.email_verified_at is not null and lower(a.username) like ${query.toLowerCase()+'%'} order by a.username limit 20`;
+    const rows=await sql`select a.id,a.username,a.display_name,a.profile_verified_at,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id,(select count(*) from public_follows f where f.recipient_id=a.id) followers,(select count(*) from public_follows f where f.requester_id=a.id) following,(select count(*) from public_posts x where x.account_id=a.id and x.publication_state='published' and x.audience<>'private' and x.quoted_post_id is null) posts from user_accounts a join public_profiles p on p.account_id=a.id where a.status in ('active','warned') and a.beta_access='approved' and a.email_verified_at is not null and lower(a.username) like ${query.toLowerCase()+'%'} order by a.username limit 20`;
     return json({profiles:rows.map(publicProfile)});
   }
   const match=path.match(/^\/api\/profiles\/([a-zA-Z0-9_.-]{1,50})$/);
   if(match&&request.method==='GET'){
-    const rows=await sql`select a.id,a.username,a.display_name,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id,(select count(*) from public_follows f where f.recipient_id=a.id) followers,(select count(*) from public_follows f where f.requester_id=a.id) following,(select count(*) from public_posts x where x.account_id=a.id and x.publication_state='published' and x.audience<>'private' and x.quoted_post_id is null) posts from user_accounts a join public_profiles p on p.account_id=a.id where lower(a.username)=lower(${match[1]}) and a.status in ('active','warned') and a.beta_access='approved' and a.email_verified_at is not null limit 1`;
+    const rows=await sql`select a.id,a.username,a.display_name,a.profile_verified_at,p.bio,p.private_account,p.allow_crawling,p.allow_replies,p.allow_mentions,p.post_audience,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id,(select count(*) from public_follows f where f.recipient_id=a.id) followers,(select count(*) from public_follows f where f.requester_id=a.id) following,(select count(*) from public_posts x where x.account_id=a.id and x.publication_state='published' and x.audience<>'private' and x.quoted_post_id is null) posts from user_accounts a join public_profiles p on p.account_id=a.id where lower(a.username)=lower(${match[1]}) and a.status in ('active','warned') and a.beta_access='approved' and a.email_verified_at is not null limit 1`;
     if(!rows.length)return json({error:'Profile not found'},404);
     let viewer=null;try{viewer=await session(request);}catch{}
     const profile=rows[0];let relation={following:false,requested:false,blocked:false};
@@ -95,7 +95,7 @@ export async function handlePublicSocial(request,url,dependencies={}){
         updated_at=now()
       where id=${viewer.id} and (not ${changePhoto}::boolean or ${avatarId}::uuid is null or exists(select 1 from eligible_photo))
         and (${username}::text is null or ${username}::text=lower(username) or username_changed_at is null or username_changed_at<=now()-interval '14 days')
-      returning id,username,display_name,first_name,last_name
+      returning id,username,display_name,first_name,last_name,profile_verified_at
     ), profile as (insert into public_profiles(account_id,bio,private_account,allow_crawling,allow_replies,allow_mentions,post_audience,avatar_media_id) select id,coalesce(${bio}::text,''),coalesce(${privateAccount},false),coalesce(${allowCrawling},true),coalesce(${allowReplies},'everyone'),coalesce(${allowMentions},'everyone'),coalesce(${postAudience},'everyone'),${avatarId}::uuid from account where true on conflict(account_id) do update set bio=coalesce(${bio}::text,public_profiles.bio),private_account=coalesce(${privateAccount},public_profiles.private_account),allow_crawling=coalesce(${allowCrawling},public_profiles.allow_crawling),allow_replies=coalesce(${allowReplies},public_profiles.allow_replies),allow_mentions=coalesce(${allowMentions},public_profiles.allow_mentions),post_audience=coalesce(${postAudience},public_profiles.post_audience),
       avatar_media_id=case when ${changePhoto}::boolean then excluded.avatar_media_id else public_profiles.avatar_media_id end,
       avatar_previous_id=case
@@ -125,10 +125,10 @@ export async function handlePublicSocial(request,url,dependencies={}){
   if(path==='/api/social'&&request.method==='GET'){
     const viewer=await session(request);const [follows,requests,blocked]=await Promise.all([
       sql`select f.requester_id,f.recipient_id from public_follows f where f.requester_id=${viewer.id} or f.recipient_id=${viewer.id}`,
-      sql`select r.requester_id,r.recipient_id,r.created_at,a.username,a.display_name,p.bio,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id from public_follow_requests r join user_accounts a on a.id=r.requester_id join public_profiles p on p.account_id=a.id where r.recipient_id=${viewer.id} or r.requester_id=${viewer.id} order by r.created_at`,
+      sql`select r.requester_id,r.recipient_id,r.created_at,a.username,a.display_name,a.profile_verified_at,p.bio,(select avatar_id from public_profile_photos where account_id=a.id) avatar_id from public_follow_requests r join user_accounts a on a.id=r.requester_id join public_profiles p on p.account_id=a.id where r.recipient_id=${viewer.id} or r.requester_id=${viewer.id} order by r.created_at`,
       sql`select blocker_id,blocked_id from public_blocks where blocker_id=${viewer.id} or blocked_id=${viewer.id}`
     ]);
-    return json({follows:follows.map(row=>({requester:row.requester_id,recipient:row.recipient_id})),requests:requests.map(row=>({requester:row.requester_id,recipient:row.recipient_id,created:Date.parse(row.created_at),person:{id:row.requester_id,username:row.username,name:row.display_name,bio:row.bio||'',avatarId:row.avatar_id}})),blocks:blocked.map(row=>({blocker:row.blocker_id,blocked:row.blocked_id}))});
+    return json({follows:follows.map(row=>({requester:row.requester_id,recipient:row.recipient_id})),requests:requests.map(row=>({requester:row.requester_id,recipient:row.recipient_id,created:Date.parse(row.created_at),person:{id:row.requester_id,username:row.username,name:row.display_name,bio:row.bio||'',avatarId:row.avatar_id,verified:!!row.profile_verified_at}})),blocks:blocked.map(row=>({blocker:row.blocker_id,blocked:row.blocked_id}))});
   }
   const follow=path.match(/^\/api\/follows\/([0-9a-f-]+)$/i);
   if(follow&&['POST','DELETE'].includes(request.method)){

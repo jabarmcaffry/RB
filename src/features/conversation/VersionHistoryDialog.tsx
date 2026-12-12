@@ -35,6 +35,7 @@ export function VersionHistoryDialog({target,currentText,localHistory,local,fetc
   const orderedVersions=local?[...versions].reverse():versions;
 
   return <Dialog title={`${target.type==='post'?'Post':'Reply'} edit history`} close={close}>
+    <div className="history-dialog-content">
     <p className="dialog-description">Current text and earlier saved text versions. Changes to attached media are not included.</p>
     <section className="history-version history-current" aria-label="Current version">
       <div className="history-version-heading"><strong>Current version</strong></div>
@@ -48,5 +49,6 @@ export function VersionHistoryDialog({target,currentText,localHistory,local,fetc
       <summary className="history-version-heading"><strong>Previous version</strong><time>{dateLabel(version.savedAt)}</time></summary>
       <p className="history-version-body">{version.text?<LinkifiedText text={version.text}/>:<span className="history-empty-text">No text in this version.</span>}</p>
     </details>)}
+    </div>
   </Dialog>;
 }

@@ -11,6 +11,7 @@ export function mergePublicContent(current:Data,payload:any):Data{
     const known=knownPeople.get(item.author);
     const person:Person={
       bio:'',color:'sage',...known,id:item.author,name:item.name||item.username,username:item.username,
+      ...(typeof item.verified==='boolean'?{verified:item.verified}:{}),
       ...(item.avatar_id!==undefined?{avatarId:item.avatar_id}:{}),
     };
     remotePeople.set(person.id,person);

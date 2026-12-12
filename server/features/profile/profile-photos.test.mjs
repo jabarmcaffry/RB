@@ -16,6 +16,7 @@ test('profile photos retain the approved image during review and follow visibili
   const owner=randomUUID(),visitor=randomUUID(),initial=randomUUID(),pending=randomUUID(),foreign=randomUUID();
   for(const [id,name] of [[owner,'owner'],[visitor,'visitor']])
     await sql`insert into user_accounts(beta_access,id,username,display_name,email,email_verified_at,status) values ('approved',${id},${name},${name},${name+'@example.test'},now(),'active')`;
+  await sql`update user_accounts set profile_verified_at=now() where id=${owner}`;
   assert.equal((await sql`select allow_crawling from public_profiles where account_id=${owner}`)[0].allow_crawling,true,'new profiles allow search indexing by default');
   const legacyOwner=randomUUID();
   await sql`insert into user_accounts(beta_access,id,username,display_name,email,email_verified_at,status) values ('approved',${legacyOwner},'legacy_owner','Legacy Owner','legacy@example.test',now(),'active')`;
@@ -43,6 +44,7 @@ test('profile photos retain the approved image during review and follow visibili
   assert.equal((await sql`select display_name from user_accounts where id=${owner}`)[0].display_name,'owner');
   let profile=(await (await update({avatarId:initial})).json()).profile;
   assert.equal(profile.avatarId,initial);
+  assert.equal(profile.verified,true);
   profile=(await (await update({avatarId:pending})).json()).profile;
   assert.equal(profile.avatarId,initial);
   assert.equal(profile.avatarReview,'pending');
@@ -57,6 +59,9 @@ test('profile photos retain the approved image during review and follow visibili
   await sql`insert into public_follows(requester_id,recipient_id) values (${visitor},${owner})`;
   assert.equal((await read(initial,visitor)).status,302);
   assert.deepEqual((await (await followers(visitor)).json()).people.map(person=>person.id),[visitor]);
+  const followingUrl=new URL('https://rebur.test/api/profiles/visitor/following');
+  const following=await handlePublicSocial(new Request(followingUrl),followingUrl,{sql,session:async()=>({id:visitor})});
+  assert.equal((await following.json()).people[0].verified,true,'connection payloads include the followed profile verification state');
   await sql`insert into public_blocks(blocker_id,blocked_id) values (${owner},${visitor})`;
   assert.equal((await read(initial,visitor)).status,404);
   assert.equal((await followers(visitor)).status,404);
@@ -88,9 +93,13 @@ test('profile photos retain the approved image during review and follow visibili
     const url=new URL('https://rebur.test/api/profiles/mary_jane');
     const get=viewer=>handlePublicSocial(new Request(url),url,{sql,session:async()=>({id:viewer})}).then(response=>response.json());
     assert.equal((await get(owner)).profile.allowCrawling,false,'an explicit opt-out is retained');
+    assert.equal((await get(owner)).profile.verified,true);
     assert.equal((await get(owner)).profile.firstName,'Mary Jane');
     assert.equal((await get(owner)).profile.lastName,'De León');
     assert.equal((await get(visitor)).profile.firstName,undefined);
+    const searchUrl=new URL('https://rebur.test/api/profiles?q=mary');
+    const search=await handlePublicSocial(new Request(searchUrl),searchUrl,{sql,session:async()=>null});
+    assert.equal((await search.json()).profiles[0].verified,true,'profile search payloads include verification');
     const single=(await (await update({firstName:'Mary Jane',lastName:''})).json()).profile;
     assert.equal(single.lastName,'');
     assert.equal(single.name,'Mary Jane');

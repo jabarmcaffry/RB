@@ -325,13 +325,45 @@ export async function handleAdminApi(request, url, dependencies={}) {
   if (path === '/api/admin/users' && request.method === 'GET') {
     await adminSession(request, roleMap.users);
     const q = (url.searchParams.get('q') || '').trim().slice(0, 80);
-    const rows = await sql`select a.id,a.username,a.status,a.created_at,coalesce(jsonb_agg(jsonb_build_object('action',e.action,'reason',e.reason,'createdAt',e.created_at) order by e.created_at desc) filter (where e.id is not null),'[]'::jsonb) history from user_accounts a left join enforcement_actions e on e.account_id=a.id where ${q}='' or a.username ilike ${`%${q}%`} or a.id::text=${q} group by a.id order by a.created_at desc limit 100`;
+    const rows = await sql`select a.id,a.username,a.status,a.profile_verified_at,a.created_at,coalesce(jsonb_agg(jsonb_build_object('action',e.action,'reason',e.reason,'createdAt',e.created_at) order by e.created_at desc) filter (where e.id is not null),'[]'::jsonb) history from user_accounts a left join enforcement_actions e on e.account_id=a.id where ${q}='' or a.username ilike ${`%${q}%`} or a.id::text=${q} group by a.id order by a.created_at desc limit 100`;
     return json({ users: rows });
   }
   if (path === '/api/admin/appeals' && request.method === 'GET') {
     await adminSession(request, roleMap.users);
     const rows = await sql`select a.id,a.account_id,u.username,a.action_id,e.action enforcement_action,e.reason enforcement_reason,a.status,a.appeal_text,a.created_at from enforcement_appeals a join user_accounts u on u.id=a.account_id join enforcement_actions e on e.id=a.action_id where a.status in ('open','reviewing','escalated') order by a.created_at asc limit 100`;
     return json({ appeals:rows });
+  }
+  const profileVerificationMatch=path.match(/^\/api\/admin\/users\/([0-9a-f-]+)\/profile-verification$/i);
+  if(profileVerificationMatch&&request.method==='POST'){
+    const [,accountId]=profileVerificationMatch;
+    const actor=await adminSession(request,['admin']);
+    const input=await body(request);
+    if(typeof input.verified!=='boolean')return json({error:'Specify verified as true or false.'},400);
+    const reason=requiredText(input.reason,'Reason',2000);
+    const results=await sql`
+      with prior as materialized (
+        select id,profile_verified_at from user_accounts where id=${accountId} for update
+      ), changed as (
+        update user_accounts a set profile_verified_at=case when ${input.verified}::boolean then now() else null end,updated_at=now()
+        from prior p where a.id=p.id and (p.profile_verified_at is not null) is distinct from ${input.verified}::boolean
+        returning a.id,a.username,a.profile_verified_at,p.profile_verified_at previous_verified_at
+      ), logged as (
+        insert into audit_events(actor_subject,event_type,entity_type,entity_id,request_id,reason,previous_value,new_value)
+        select ${actor.subject},case when c.profile_verified_at is null then 'profile_verification_revoked' else 'profile_verified' end,
+          'user_account',c.id::text,${randomUUID()},${reason},
+          jsonb_build_object('verified',c.previous_verified_at is not null),
+          jsonb_build_object('verified',c.profile_verified_at is not null,'verifiedAt',c.profile_verified_at)
+        from changed c returning id
+      )
+      select c.* from changed c join logged l on true
+    `;
+    if(!results.length){
+      const account=await sql`select id from user_accounts where id=${accountId} limit 1`;
+      if(!account.length)return json({error:'Account not found.'},404);
+      return json({error:input.verified?'This profile is already verified.':'This profile is not verified.'},409);
+    }
+    const result=results[0],verified=result.profile_verified_at!==null;
+    return json({user:{id:result.id,username:result.username,verified,verifiedAt:result.profile_verified_at},message:verified?'Profile verified.':'Profile verification revoked.'});
   }
   const appealMatch = path.match(/^\/api\/admin\/appeals\/([0-9a-f-]+)\/(uphold|reverse|escalate)$/i);
   if (appealMatch && request.method === 'POST') {

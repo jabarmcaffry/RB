@@ -1,6 +1,7 @@
 import type {ReactNode} from 'react';
 import {ArrowRight,Repeat2} from 'lucide-react';
 import {Avatar} from '../../shared/ui/Avatar';
+import {VerifiedBadge} from '../../shared/ui/VerifiedBadge';
 import type {Person,Post} from '../../domain/model';
 
 type PreviewEntry=Pick<Post,'created'|'edited'|'views'>;
@@ -12,7 +13,7 @@ export function PostBylineMeta({entry,timeLabel,onHistory}:{entry:PreviewEntry;t
     <span className="post-view-count">
       <span className="byline-separator" aria-hidden="true">·</span><span>{views.toLocaleString()} {views===1?'view':'views'}</span>
     </span>
-    {entry.edited&&<span className="byline-item edited-byline"><span className="byline-separator" aria-hidden="true">·</span>{onHistory?<button type="button" className="edited-history-button" aria-haspopup="dialog" onClick={event=>{event.stopPropagation();onHistory();}}>Edited</button>:<span>Edited</span>}</span>}
+    {entry.edited&&<span className="byline-item edited-byline"><span className="byline-separator" aria-hidden="true">·</span>{onHistory?<button type="button" className="edited-history-button" aria-haspopup="dialog" onClick={event=>{event.stopPropagation();onHistory();}}>edited</button>:<span>edited</span>}</span>}
   </div>;
 }
 
@@ -29,7 +30,7 @@ export function ConversationPreview({person,entry,timeLabel,onProfile,onOpen,onH
     <button type="button" className="reply-preview-avatar" aria-label={`View ${person?.name||(kind==='reply'?'reply author':'author')} profile`} onClick={onProfile}><Avatar person={person} size="small"/></button>
     <div className="reply-preview-main">
       <div className={`reply-preview-byline ${kind==='post'?'quoted-post-byline':''}`}>
-        <button type="button" className="reply-preview-person" aria-label={`View @${person?.username||'unknown'} profile`} onClick={onProfile}><strong>{person?.name||'Deleted profile'}</strong><span>@{person?.username||'unknown'}</span></button>
+        <button type="button" className="reply-preview-person" aria-label={`View @${person?.username||'unknown'} profile`} onClick={onProfile}><strong>{person?.name||'Deleted profile'}<VerifiedBadge verified={person?.verified}/></strong><span>@{person?.username||'unknown'}</span></button>
         <PostBylineMeta entry={entry} timeLabel={timeLabel} onHistory={onHistory}/>
         {label&&<span className="reply-preview-label">
           {variant==='quote'&&<Repeat2 size={12} aria-hidden="true"/>}{label}

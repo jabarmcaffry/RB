@@ -90,8 +90,8 @@ html[data-theme="dark"] :is(.brand-logo,.admin-brand img,.admin-auth img){filter
 .post-byline-meta{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:0 4px;align-self:flex-start;min-width:0;padding-top:2px;font-size:11px;color:var(--muted)}
 .post-byline-meta time{padding-top:0;font-size:inherit}
 .post-byline-meta .byline-item,.post-view-count{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap}
-.edited-history-button{padding:0;color:inherit;font:inherit;background:transparent;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
-.edited-history-button:hover{color:var(--ink)}
+.edited-history-button{padding:0;color:inherit;font:inherit;background:transparent;text-decoration:none;cursor:pointer}
+.edited-history-button:hover{color:var(--accent);text-decoration:none}
 @media(max-width:600px){.post-byline-meta{font-size:10px}}
 
 .composer-options{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -837,3 +837,49 @@ html[data-theme="dark"] .account-panel{background:var(--surface-raised);border-c
 .beta-notice p{flex:1;margin:0}
 @media(max-width:600px){.beta-notice{gap:9px;padding:0 18px}}
 .dropdown{background:var(--surface-raised);border-color:var(--line-strong)}
+
+
+/* Shared public verification marker. */
+.verified-badge{display:inline-block;width:1em;height:1em;margin-inline-start:.28em;color:#1d9bf0;vertical-align:-.16em;flex:0 0 auto}
+.profile-name-line h2 .verified-badge{width:19px;height:19px;margin-inline-start:6px;vertical-align:-2px}
+
+/* Focused edit surfaces: use the active Rebur theme rather than fixed white/gray fills. */
+dialog:has(.edit-post-composer){
+  width:min(680px,calc(100% - 28px));
+  max-width:680px;
+  max-height:min(850px,calc(100dvh - 28px));
+  margin:auto;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  border-radius:20px;
+  background:var(--surface);
+  color:var(--ink);
+}
+dialog:has(.edit-post-composer) .plain-dialog-close{left:auto;right:12px;top:12px}
+.edit-post-composer{padding:24px!important;color:var(--ink)}
+.edit-post-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin:0 0 18px;padding:0 40px 16px 0;border-bottom:1px solid var(--line)}
+.edit-post-heading>div{display:flex;flex-direction:column;gap:5px}
+.edit-post-heading h2{color:var(--ink);font-size:20px;font-weight:650;letter-spacing:-.5px;line-height:1.2}
+.edit-post-kicker{color:var(--text-muted);font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.edit-post-heading p{max-width:250px;margin:5px 0 0;color:var(--text-muted);font-size:11px;line-height:1.6}
+.edit-post-composer .result-meta{margin:0 0 10px}
+.edit-post-composer .create-post-body{min-height:136px!important;margin-top:10px;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised);color:var(--ink);font-size:14px;line-height:1.7}
+.edit-post-composer .create-post-body:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+.edit-post-composer .composer-toolbar{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);background:var(--surface)}
+.edit-post-composer .composer-options .button{color:var(--ink)}
+.edit-post-composer .composer-options .button:hover:not(:disabled){background:var(--surface-hover)}
+.edit-post-composer .composer-bottom small{color:var(--text-muted)}
+.edit-post-composer .composer-media-item{border:1px solid var(--line);border-radius:14px;background:var(--surface-raised)}
+.edit-post-composer .composer-media-limit{color:var(--text-muted)}
+dialog:has(.edit-composer) .dialog-inner{padding:24px}
+.edit-composer{gap:14px;padding:0;background:transparent;border:0;box-shadow:none;color:var(--ink)}
+.edit-composer textarea{min-height:180px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised);color:var(--ink);font-size:14px;line-height:1.7;resize:vertical}
+.edit-composer textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent);outline:none}
+.edit-composer-bottom{margin-top:0}
+@media(max-width:600px){
+  .edit-post-composer{padding:18px 15px!important}
+  .edit-post-heading{gap:10px;margin-bottom:14px;padding-right:38px}
+  .edit-post-heading p{max-width:150px;font-size:10px}
+  .edit-composer textarea{min-height:150px}
+}

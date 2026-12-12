@@ -18,6 +18,7 @@ import {appFetch as fetch, isLocalMode, isLocalPath, isPublicServer, LOCAL_PREFI
 import {AnalyticsPage} from '../features/creator/CreatorTools';
 import {Avatar} from '../shared/ui/Avatar';
 import {PersonName} from '../shared/ui/PersonName';
+import {VerifiedBadge} from '../shared/ui/VerifiedBadge';
 import {SearchGreeting} from '../shared/ui/SearchGreeting';
 import {Dialog} from '../shared/ui/Dialog';
 import {LinkifiedText} from '../shared/ui/LinkifiedText';
@@ -220,7 +221,7 @@ function EditPostForm({post,author,dataSaver,onSave}:{post:Post;author?:Person;d
     return next;
   });
 
-  return <form className="composer notes-composer create-post-composer" onSubmit={event=>{
+  return <form className="composer notes-composer create-post-composer edit-post-composer" onSubmit={event=>{
     event.preventDefault();
     if(valid)onSave({
       ...(audienceChanged?{audience}:{}),
@@ -229,6 +230,7 @@ function EditPostForm({post,author,dataSaver,onSave}:{post:Post;author?:Person;d
         :block.text.trim()?[{type:'text',text:block.text.trim()}]:[])}:{}),
     });
   }}>
+    <div className="edit-post-heading"><div><span className="edit-post-kicker">EDITING</span><h2>Edit post</h2></div><p>Update the text, attachments, or audience for this post.</p></div>
     <PostComposerAuthor person={author} audience={<PostAudienceSelect value={audience} onChange={setAudience}/>}/>
     <div className="composer-blocks">{blocks.map((block,index)=>{
       if(block.type==='media')return <ComposerMediaRow key={block.key} name={block.attachment.name}
@@ -292,7 +294,7 @@ function hydrateRouteData(current:Data,routeData:RouteData):Data{
   }
   if(user){
     const existing=next.people.find(person=>person.id===user.id);
-    const account:Person={id:user.id,color:'sage',...existing,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:user.bio||'',avatarId:user.avatarId,avatarReview:user.avatarReview};
+    const account:Person={id:user.id,color:'sage',...existing,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:user.bio||'',avatarId:user.avatarId,avatarReview:user.avatarReview,verified:user.verified===true};
     const home=routeData.session.homePreferences;
     next={...next,people:existing?next.people.map(person=>person.id===account.id?account:person):[...next.people,account],current:account.id,
       privacy:routeData.session.privacy,personalizationRestricted:routeData.session.privacy?.personalizationRestricted??true,
@@ -328,14 +330,14 @@ function hydrateRouteData(current:Data,routeData:RouteData):Data{
   }
   const profile=routeData.profile?.profile;
   if(profile){
-    const person:Person={id:profile.id,name:profile.name,firstName:profile.firstName,lastName:profile.lastName,username:profile.username,bio:profile.bio||'',avatarId:profile.avatarId,avatarReview:profile.avatarReview,color:'sage',followers:profile.followers,followingCount:profile.following,postCount:profile.posts};
+    const person:Person={id:profile.id,name:profile.name,firstName:profile.firstName,lastName:profile.lastName,username:profile.username,bio:profile.bio||'',avatarId:profile.avatarId,avatarReview:profile.avatarReview,color:'sage',verified:profile.verified===true,followers:profile.followers,followingCount:profile.following,postCount:profile.posts};
     next={...next,people:[...next.people.filter(item=>item.id!==person.id),person],
       settings:{...next.settings,[person.id]:{...next.settings?.[person.id],privateAccount:profile.privateAccount,allowCrawling:profile.allowCrawling,allowReplies:profile.allowReplies,allowMentions:profile.allowMentions,postAudience:profile.postAudience}}};
     if(routeData.profile.relation?.following&&user)next={...next,follows:{...next.follows,[user.id]:[...new Set([...(next.follows[user.id]||[]),person.id])]}};
   }
   if(routeData.profiles?.profiles){
     const people=new Map(next.people.map(person=>[person.id,person]));
-    for(const remote of routeData.profiles.profiles)people.set(remote.id,{color:'sage',...people.get(remote.id),id:remote.id,name:remote.name,username:remote.username,bio:remote.bio||'',avatarId:remote.avatarId,followers:remote.followers,followingCount:remote.following,postCount:remote.posts});
+    for(const remote of routeData.profiles.profiles)people.set(remote.id,{color:'sage',...people.get(remote.id),id:remote.id,name:remote.name,username:remote.username,bio:remote.bio||'',avatarId:remote.avatarId,verified:remote.verified===true,followers:remote.followers,followingCount:remote.following,postCount:remote.posts});
     next={...next,people:[...people.values()]};
   }
   if(routeData.content)next=mergePublicContent(next,routeData.content);
@@ -1496,7 +1498,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
         </div><h1 className="sr-only">Post</h1>{postProcessingStatus(post)}{postGroups(post).filter(group=>post.publicationState!=='held'||group.type==='text').map((group,index)=>group.type==='text'?<div className="post-body" key={index}><LinkifiedText text={group.text}/></div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {renderQuote(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section></div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
       {route.page==='profile'&&<h1 className="sr-only">{profile?`${profile.name} profile`:'Profile'}</h1>}
       {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-top"><Avatar person={profile} size="large"/><div className="profile-identity">
-        <div className="profile-name-line"><h2>{profile.name}</h2><span className="profile-username">@{profile.username}</span></div>
+        <div className="profile-name-line"><h2>{profile.name}<VerifiedBadge verified={profile.verified}/></h2><span className="profile-username">@{profile.username}</span></div>
         <div className="profile-counts">
           <button type="button" onClick={()=>setConnectionList('following')}><strong>{profile.followingCount??(data.follows[profile.id]||[]).length}</strong> Following</button>
           <button type="button" onClick={()=>setConnectionList('followers')}><strong>{profile.followers??Object.values(data.follows).filter(ids=>ids.includes(profile.id)).length}</strong> Followers</button>
@@ -1641,7 +1643,7 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
     finally{setBusy(false);}
   };
   const submit=async(event:FormEvent)=>{event.preventDefault();if(busy||forgotBusy)return;const normalizedEmail=email.trim().toLowerCase();if(email!==normalizedEmail)setEmail(normalizedEmail);setBusy(true);setError('');setMessage('');setUnverified(false);try{
-    if(challenge){const response=await authRequest('/api/auth/login/verify-code',{challengeId:challenge.id,code},'login_verify');const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not verify the sign-in code.');const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage'},user.twoStepEnabled===true,user.postAudience);return;}
+    if(challenge){const response=await authRequest('/api/auth/login/verify-code',{challengeId:challenge.id,code},'login_verify');const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not verify the sign-in code.');const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage',verified:user.verified===true},user.twoStepEnabled===true,user.postAudience);return;}
     if(mode==='signup'&&signupStep===0){
       if(ageIneligible)return;
       const response=await authRequest('/api/auth/signup/eligibility',{birthday},'signup_eligibility');
@@ -1658,7 +1660,7 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
     if(mode==='signup'){setPassword('');setBirthday('');setWaitlist({verified:false});setMessage('');return;}
     if(result.waitlisted){onWaitlisted();setPassword('');setWaitlist({verified:true,username:result.username});return;}
     if(result.twoStepRequired){setChallenge({id:result.challengeId,resendAt:result.resendAt,emailHint:result.emailHint});setPassword('');setCode('');return;}
-    const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage'},user.twoStepEnabled===true,user.postAudience);
+    const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage',verified:user.verified===true},user.twoStepEnabled===true,user.postAudience);
   }catch(e){setError(e instanceof Error?e.message:'Account request failed.');}finally{setBusy(false);}};
   const forgot=async()=>{const normalizedEmail=email.trim().toLowerCase();if(!normalizedEmail){setError('Enter your email first.');return;}setForgotBusy(true);setError('');setMessage('');try{const response=await authRequest('/api/auth/password/forgot',{email:normalizedEmail},'password_forgot');const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not request a password reset.');setMessage(result.message||'If an account exists, a reset link is on its way.');}catch(error){setError(error instanceof Error?error.message:'Could not request a password reset.');}finally{setForgotBusy(false);}};
   const switchMode=()=>{

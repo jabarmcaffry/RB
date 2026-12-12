@@ -42,6 +42,7 @@ test('real PostgreSQL search covers old posts and replies, respects visibility, 
   const sql=async(strings,...values)=>(await db.query(strings.reduce((query,part,index)=>query+(index?'$'+index:'')+part,''),values)).rows;
   const accounts={reader:randomUUID(),author:randomUUID(),private:randomUUID(),blocked:randomUUID(),helper:randomUUID(),suspended:randomUUID()};
   for(const [name,id] of Object.entries(accounts))await sql`insert into user_accounts(beta_access,id,username,display_name,email,email_verified_at,status) values ('approved',${id},${name},${name},${name+'@example.test'},now(),${name==='suspended'?'suspended':'active'})`;
+  await sql`update user_accounts set profile_verified_at=now() where id in (${accounts.author},${accounts.helper})`;
   await sql`update public_profiles set private_account=true where account_id=${accounts.private}`;
   await sql`insert into public_blocks(blocker_id,blocked_id) values (${accounts.reader},${accounts.blocked})`;
   const post=async(author,text,options={})=>{
@@ -70,7 +71,9 @@ test('real PostgreSQL search covers old posts and replies, respects visibility, 
   };
   const found=await get('q=orchid%20drainage');
   assert.deepEqual(new Set(found.posts.map(post=>post.id)),new Set([old,parent]));
+  assert.equal(found.posts.find(post=>post.id===parent).verified,true);
   assert.equal(found.posts.find(post=>post.id===parent).replies[0].text,'Orchid drainage advice');
+  assert.equal(found.posts.find(post=>post.id===parent).replies[0].verified,true);
   assert.deepEqual((await get('q=aeration')).posts,[]);
   assert.ok((await get('post='+parent)).posts[0].replies.some(item=>item.id===nestedReply.id&&item.parent===directReply.id));
   for(const term of ['Hiddenword','Heldword','Suspendedword'])assert.deepEqual((await get('q='+term)).posts,[]);
@@ -108,6 +111,16 @@ test('real PostgreSQL search covers old posts and replies, respects visibility, 
   assert.equal(ids.length,new Set(ids).size);
   assert.ok(ids.includes(old));
   assert.equal(ids.length,109);
+
+  const quotePost=await post('reader','A post quoting a verified author',{at:'2026-03-01T00:00:00.000001Z'});
+  await sql`update public_posts set quoted_post_id=${old} where id=${quotePost}`;
+  const quotePayload=(await get('post='+quotePost,accounts.reader)).posts[0];
+  assert.equal(quotePayload.quoted_post_data.verified,true);
+  const [quotedReply]=await reply(parent,'helper','A verified reply being quoted');
+  const replyQuotePost=await post('reader','A post quoting a verified reply',{at:'2026-03-02T00:00:00.000001Z'});
+  await sql`update public_posts set quoted_reply_id=${quotedReply.id} where id=${replyQuotePost}`;
+  const replyQuotePayload=(await get('post='+replyQuotePost,accounts.reader)).posts[0];
+  assert.equal(replyQuotePayload.quoted_reply_data.verified,true);
 
   await sql`insert into public_follows(requester_id,recipient_id) values (${accounts.reader},${accounts.author})`;
   const authorQuery='author='+accounts.author;
