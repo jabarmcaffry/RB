@@ -381,6 +381,10 @@ export async function updatePublicPost(request,id,dependencies={}){
       where id=${id} and account_id=${account.id} and publication_state='published'
         and edited_at is not distinct from ${post.edited_at}::timestamptz
       returning id,account_id,body,audience
+    ), archived as (
+      insert into public_post_versions(post_id,editor_account_id,body)
+      select updated.id,${account.id},${post.body} from updated where ${text!==post.body}
+      returning post_id
     ), retained as (
       select * from jsonb_to_recordset(${JSON.stringify(retained)}::jsonb) as media(id uuid,position integer)
     ), reordered as (

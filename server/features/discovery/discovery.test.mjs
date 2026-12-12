@@ -266,6 +266,37 @@ test('real PostgreSQL search covers old posts and replies, respects visibility, 
     await assert.rejects(patch({text:'',contentBlocks:[]}),error=>error.code==='invalid_content_blocks');
   });
 
+  await t.test('post and reply edits preserve visible prior text versions and cascade on deletion',async()=>{
+    const id=await post('author','Original post text');
+    const dependencies={sql,session:async()=>({id:accounts.author}),rateLimit:async()=>{},moderate:async()=>({provider:'test',model:'test',flagged:false,scores:{}})};
+    const postEdit=await updatePublicPost(new Request(`https://rebur.test/api/posts/${id}`,{method:'PATCH',body:JSON.stringify({text:'Updated post text'})}),id,dependencies);
+    assert.equal(postEdit.status,200);
+    assert.deepEqual((await sql`select body from public_post_versions where post_id=${id}`).map(row=>row.body),['Original post text']);
+    const postHistoryUrl=new URL(`https://rebur.test/api/posts/${id}/history`);
+    const postHistory=await handlePublicContent(new Request(postHistoryUrl),postHistoryUrl,{sql,session:async()=>null});
+    assert.equal(postHistory.status,200);
+    assert.deepEqual((await postHistory.json()).versions.map(version=>version.text),['Original post text']);
+
+    const [replyRow]=await reply(id,'author','Original reply text');
+    const replyId=replyRow.id,replyUrl=new URL(`https://rebur.test/api/replies/${replyId}`);
+    const replyEdit=await handlePublicContent(new Request(replyUrl,{method:'PATCH',body:JSON.stringify({text:'Updated reply text'})}),replyUrl,dependencies);
+    assert.equal(replyEdit.status,200);
+    assert.deepEqual((await sql`select body from public_reply_versions where reply_id=${replyId}`).map(row=>row.body),['Original reply text']);
+    const replyHistoryUrl=new URL(`https://rebur.test/api/replies/${replyId}/history`);
+    const replyHistory=await handlePublicContent(new Request(replyHistoryUrl),replyHistoryUrl,{sql,session:async()=>null});
+    assert.equal(replyHistory.status,200);
+    assert.deepEqual((await replyHistory.json()).versions.map(version=>version.text),['Original reply text']);
+
+    const privateId=await post('author','Private history',{audience:'private'});
+    await sql`insert into public_post_versions(post_id,editor_account_id,body) values (${privateId},${accounts.author},'Private prior text')`;
+    const privateUrl=new URL(`https://rebur.test/api/posts/${privateId}/history`);
+    const denied=await handlePublicContent(new Request(privateUrl),privateUrl,{sql,session:async()=>null});
+    assert.equal(denied.status,404);
+    await sql`delete from public_posts where id=${id}`;
+    assert.equal((await sql`select count(*)::int count from public_post_versions where post_id=${id}`)[0].count,0);
+    assert.equal((await sql`select count(*)::int count from public_reply_versions where reply_id=${replyId}`)[0].count,0);
+  });
+
   await t.test('the post character limit applies to both create and edit',async()=>{
     const id=randomUUID(),text='a'.repeat(2048),replacement='b'.repeat(2048);
     const dependencies={

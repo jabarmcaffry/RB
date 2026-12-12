@@ -20,6 +20,8 @@ import {Avatar} from '../shared/ui/Avatar';
 import {PersonName} from '../shared/ui/PersonName';
 import {SearchGreeting} from '../shared/ui/SearchGreeting';
 import {Dialog} from '../shared/ui/Dialog';
+import {LinkifiedText} from '../shared/ui/LinkifiedText';
+import {VersionHistoryDialog,type ContentVersion,type HistoryTarget} from '../features/conversation/VersionHistoryDialog';
 import {PostComposerAuthor,ComposerMediaRow,PostAudienceSelect,ComposerMediaControls} from '../features/composer/ComposerControls';
 import {ProfileForm,type ProfileDetails} from '../features/profile/ProfileForm';
 import {ProfileConnections,type ConnectionList} from '../features/profile/ProfileConnections';
@@ -56,14 +58,14 @@ function makeNotices(data:Data,actor:string,post:string,kind:NoticeKind,text:str
     data.people.some(person=>person.id===user)&&notificationsEnabled(data,user,kind==='followRequest'?'follow':kind))
     .map(user=>({id:uid(),user,actor,post,kind,text,read:false,created}));
 }
-type ReplyViewProps={replies:Reply[];person:(id:string)=>Person|undefined;postMenu:(id:string,author:string,type:'post'|'reply')=>ReactNode;actions:(reply:Reply)=>ReactNode;onOpen:(id:string)=>void;onProfile:(id:string)=>void};
+type ReplyViewProps={replies:Reply[];person:(id:string)=>Person|undefined;postMenu:(id:string,author:string,type:'post'|'reply')=>ReactNode;actions:(reply:Reply)=>ReactNode;onOpen:(id:string)=>void;onProfile:(id:string)=>void;openHistory:(type:HistoryTarget['type'],id:string,text:string,versions?:ContentVersion[])=>void};
 const compactNumber=(n:number)=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n);
 function ReplyArticle({reply,detail=false,...v}:ReplyViewProps&{reply:Reply;detail?:boolean}) {
   return <article className={detail?'reply reply-detail':'reply'}>
     <button type="button" className="reply-author-avatar" aria-label={'View '+(v.person(reply.author)?.name||'reply author')+' profile'} onClick={()=>v.onProfile(reply.author)}><Avatar person={v.person(reply.author)} size="small"/></button>
     <div className="reply-main">
-      <div className="reply-header"><button type="button" className="reply-author-profile" aria-label={'View @'+(v.person(reply.author)?.username||'unknown')+' profile'} onClick={()=>v.onProfile(reply.author)}><PersonName person={v.person(reply.author)}/></button><PostBylineMeta entry={reply} timeLabel={relative(reply.created)}/>{v.postMenu(reply.id,reply.author,'reply')}</div>
-      <p>{detail?reply.text:<button type="button" className="reply-content-open" title={'Open reply by '+(v.person(reply.author)?.name||'author')} onClick={()=>v.onOpen(reply.id)}>{reply.text}</button>}</p>
+      <div className="reply-header"><button type="button" className="reply-author-profile" aria-label={'View @'+(v.person(reply.author)?.username||'unknown')+' profile'} onClick={()=>v.onProfile(reply.author)}><PersonName person={v.person(reply.author)}/></button><PostBylineMeta entry={reply} timeLabel={relative(reply.created)} onHistory={()=>v.openHistory('reply',reply.id,reply.text,reply.history)}/>{v.postMenu(reply.id,reply.author,'reply')}</div>
+      <p>{detail?<LinkifiedText text={reply.text}/>:<button type="button" className="reply-content-open" title={'Open reply by '+(v.person(reply.author)?.name||'author')} onClick={()=>v.onOpen(reply.id)}>{reply.text}</button>}</p>
       {v.actions(reply)}
     </div>
   </article>;
@@ -392,6 +394,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const [feedSearchOpen,setFeedSearchOpen]=useState(false);
   const [surpriseQuiet,setSurpriseQuiet]=useState(false);
   const [modal,setModal]=useState<Modal>(null);
+  const [historyEntry,setHistoryEntry]=useState<{target:HistoryTarget;currentText:string;versions?:ContentVersion[]}|null>(null);
+  const openHistory=(type:HistoryTarget['type'],id:string,currentText:string,versions?:ContentVersion[])=>setHistoryEntry({target:{type,id},currentText,versions});
   const [waitlistSession,setWaitlistSession]=useState(()=>routeData.session?.waitlisted===true);
   const [signupReferral]=useState(()=>new URLSearchParams(routerLocation.search).get('ref')||'');
   useEffect(()=>{
@@ -846,7 +850,9 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     if(!mentionsAllowed(text))return;
     const reply=data.replies.find(item=>item.id===id&&item.author===me?.id);
     if(!reply)return;
-    const apply=(current:Data):Data=>({...current,replies:current.replies.map(item=>item.id===id?{...item,text,edited:true}:item)});
+    if(text===reply.text){setModal(null);return;}
+    const previousVersion:ContentVersion={text:reply.text,savedAt:Date.now()};
+    const apply=(current:Data):Data=>({...current,replies:current.replies.map(item=>item.id===id?{...item,text,edited:true,history:[...(item.history||[]),previousVersion]}:item)});
     if(isPublicServer()&&reply.serverBacked){
       const attempt=()=>void actions.run({key:`reply:${id}`,apply,
         send:signal=>actionRequest(fetch,`/api/replies/${id}`,{method:'PATCH',body:JSON.stringify({text})},signal),
@@ -863,8 +869,9 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const saveEditedPost=(post:Post,{audience,blocks}:PostEdit)=>{
     const content=blocks&&blocksSummary(blocks);
     if(content&&content.text!==post.text&&!mentionsAllowed(content.text))return;
+    const previousVersion:ContentVersion|undefined=content&&content.text!==post.text?{text:post.text,savedAt:Date.now()}:undefined;
     const apply=(current:Data):Data=>({...current,posts:current.posts.map(item=>item.id===post.id?{
-      ...item,...(audience?{audience}:{}),...(content?{...content,blocks,edited:true}:{}),
+      ...item,...(audience?{audience}:{}),...(content?{...content,blocks,edited:true,...(previousVersion?{history:[...(item.history||[]),previousVersion]}:{})}:{}),
     }:item)});
     if(isPublicServer()&&post.serverBacked){
       const contentBlocks=blocks?.map(block=>block.type==='text'?block:{type:'media',mediaId:block.attachment.id});
@@ -1231,7 +1238,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     if(!threads.length)return <div className="reply-empty">No replies yet.</div>;
     const preview=threads[Math.abs([...id].reduce((sum,char)=>sum+char.charCodeAt(0),0))%threads.length].root;
     const previewPerson=person(preview.author);
-    return <ConversationPreview variant="detail" person={previewPerson} entry={preview} replyCount={previewReplyCount(preview.id)} timeLabel={relative(preview.created)} onProfile={()=>go('profile',previewPerson?.username||'')} onOpen={()=>{openReplies(id);setReplyNav({stack:[preview.id],depth:1});}}>{preview.text}</ConversationPreview>;
+    return <ConversationPreview variant="detail" person={previewPerson} entry={preview} replyCount={previewReplyCount(preview.id)} timeLabel={relative(preview.created)} onProfile={()=>go('profile',previewPerson?.username||'')} onHistory={()=>openHistory('reply',preview.id,preview.text,preview.history)} onOpen={()=>{openReplies(id);setReplyNav({stack:[preview.id],depth:1});}}>{preview.text}</ConversationPreview>;
   };
   const closeReplies=()=>{repliesSwitchRequest.current?.abort();setRepliesHistory([]);setRepliesOpen(false);setRepliesPostId(null);setReplyParent(undefined);resetReplyNav();};
   const openReplies=(id:string)=>{repliesSwitchRequest.current?.abort();if(!repliesOpen)setRepliesHistory([]);setRepliesPostId(id);setReplyParent(undefined);resetReplyNav();setRepliesOpen(true);};
@@ -1276,8 +1283,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const selectedId=replyNav.depth?replyNav.stack[replyNav.depth-1]:undefined;
     const targetReply=conversationReplyTarget(replies,p.id,selectedId,replyParent);
     const author=person(p.author),replyingTo=targetReply?person(targetReply.author):replyParent===null?person(p.author):undefined;
-    const view:ReplyViewProps={replies,person,postMenu,actions:replyActions,onOpen:openReply,onProfile:id=>go('profile',person(id)?.username||'')};
-    const content=postGroups(p).map((group,index)=>group.type==='text'?<a className="post-body conversation-post-link" key={index} href={routeHref({page:'post',value:p.id})} onClick={event=>{if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();go('post',p.id);}}}>{group.text}</a>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>);
+    const view:ReplyViewProps={replies,person,postMenu,actions:replyActions,onOpen:openReply,onProfile:id=>go('profile',person(id)?.username||''),openHistory};
+    const content=postGroups(p).map((group,index)=>group.type==='text'?<div className="post-body conversation-post-link" key={index}><LinkifiedText text={group.text}/></div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>);
     return <ConversationSheet onClose={closeReplies} onBack={replyNav.depth||repliesHistory.length?backConversation:undefined}
       footer={<form className="reply-composer notes-composer" onSubmit={sendReply}>
         {(targetReply||replyParent===null)&&<div className="replying-to"><span>Replying to @{replyingTo?.username||'unknown'}</span>{replyParent!==undefined&&<button type="button" className="icon-button" aria-label="Cancel reply to person" onClick={()=>setReplyParent(undefined)}><X size={14}/></button>}</div>}
@@ -1330,7 +1337,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
         <Avatar person={author}/>
         <PersonName person={author}/>
       </button>
-      <PostBylineMeta entry={post} timeLabel={relative(post.created)}/>
+      <PostBylineMeta entry={post} timeLabel={relative(post.created)} onHistory={()=>openHistory('post',post.id,post.text,post.history)}/>
       {post.audience==='private'&&<span className="post-private-mark" title="Private · Only you"><LockKeyhole size={13}/><span className="sr-only">Private post</span></span>}
     </div>;
   };
@@ -1340,7 +1347,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       const reply=p.quotedReplyData||visibleContentData.replies.find(reply=>reply.id===p.quotedReply);
       if(!reply||blocked.includes(reply.author))return <div className="context-preview quote-context unavailable-quote">Original reply unavailable.</div>;
       const author=person(reply.author);
-      return <ConversationPreview person={author} entry={reply} timeLabel={relative(reply.created)} variant="quote" label="Reposted reply"
+      return <ConversationPreview person={author} entry={reply} timeLabel={relative(reply.created)} variant="quote" label="Reposted reply" onHistory={()=>openHistory('reply',reply.id,reply.text,reply.history)}
         onProfile={()=>go('profile',author?.username||'')} onOpen={()=>{
           if(inReplies){void openOriginalInReplies(reply.post,reply.id);return;}
           const sourceLoaded=visibleContentData.posts.some(post=>post.id===reply.post);
@@ -1358,7 +1365,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const original=visibleContentData.posts.find(candidate=>candidate.id===p.quotedPost);
     if(!original||blocked.includes(original.author))return <div className="context-preview quote-context unavailable-quote">Original post unavailable.</div>;
     const author=person(original.author),attachments=attachmentsOf(original);
-    return <ConversationPreview person={author} entry={original} timeLabel={relative(original.created)} kind="post" variant="quote" label="Reposted"
+    return <ConversationPreview person={author} entry={original} timeLabel={relative(original.created)} kind="post" variant="quote" label="Reposted" onHistory={()=>openHistory('post',original.id,original.text,original.history)}
       href={routeHref({page:'post',value:original.id})} onOpen={()=>{if(inReplies)void openOriginalInReplies(original.id);else go('post',original.id);}} onProfile={()=>go('profile',author?.username||'')}
       media={<>{attachments.length>0&&<MediaSet dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={attachments} preview/>}
         {original.ai&&<span className="ai-label">AI-assisted</span>}</>}>
@@ -1398,7 +1405,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const body=<PostPreviewBody groups={previewGroups} href={routeHref({page:'post',value:p.id})} onOpen={()=>go('post',p.id)}
       transform={previewText} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos}
       repost={!!(p.quotedPost||p.quotedReply)} searchQuery={surface==='search'?route.value:undefined}/>;
-    const matchPreview=match&&<ConversationPreview person={person(match.author)} entry={match} replyCount={previewReplyCount(match.id)}
+    const matchPreview=match&&<ConversationPreview person={person(match.author)} entry={match} replyCount={previewReplyCount(match.id)} onHistory={()=>openHistory('reply',match.id,match.text,match.history)}
       timeLabel={relative(match.created)} variant="search"
       onProfile={()=>go('profile',person(match.author)?.username||'')}
       onOpen={()=>{openReplies(p.id);setReplyNav({stack:[match.id],depth:1});}}>
@@ -1416,7 +1423,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const postCard=(p:Post)=>renderPostCard(p);
   const libraryReplyCard=(post:Post,reply:Reply,kind:'liked'|'saved')=><div className="saved-reply-card" key={kind+':'+reply.id}>
     <span className="saved-reply-label">{kind==='liked'?'Liked reply':'Saved reply'}</span>
-    <ConversationPreview person={person(reply.author)} entry={reply} timeLabel={relative(reply.created)} variant="search"
+    <ConversationPreview person={person(reply.author)} entry={reply} timeLabel={relative(reply.created)} variant="search" onHistory={()=>openHistory('reply',reply.id,reply.text,reply.history)}
       href={routeHref({page:'post',value:post.id,replyId:reply.id})}
       onProfile={()=>go('profile',person(reply.author)?.username||'')}
       onOpen={()=>{openReplies(post.id);setReplyNav({stack:[reply.id],depth:1});}}
@@ -1486,7 +1493,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
           {postMenu(post.id,post.author,'post')}
           {post.author!==me?.id&&followButton(post.author)}
         </div>
-        </div><h1 className="sr-only">Post</h1>{postProcessingStatus(post)}{postGroups(post).filter(group=>post.publicationState!=='held'||group.type==='text').map((group,index)=>group.type==='text'?<div className="post-body" key={index}>{group.text}</div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {renderQuote(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section></div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
+        </div><h1 className="sr-only">Post</h1>{postProcessingStatus(post)}{postGroups(post).filter(group=>post.publicationState!=='held'||group.type==='text').map((group,index)=>group.type==='text'?<div className="post-body" key={index}><LinkifiedText text={group.text}/></div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {renderQuote(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section></div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
       {route.page==='profile'&&<h1 className="sr-only">{profile?`${profile.name} profile`:'Profile'}</h1>}
       {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-top"><Avatar person={profile} size="large"/><div className="profile-identity">
         <div className="profile-name-line"><h2>{profile.name}</h2><span className="profile-username">@{profile.username}</span></div>
@@ -1495,7 +1502,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
           <button type="button" onClick={()=>setConnectionList('followers')}><strong>{profile.followers??Object.values(data.follows).filter(ids=>ids.includes(profile.id)).length}</strong> Followers</button>
         </div>
       </div>
-      {profile.bio&&<p className="profile-bio">{profile.bio}</p>}
+      {profile.bio&&<p className="profile-bio"><LinkifiedText text={profile.bio}/></p>}
       <div className="profile-follow-button">{profile.id===me?.id
         ?<button type="button" className="button secondary follow-result profile-edit-button" onClick={()=>setModal({kind:'editProfile'})}>Edit profile</button>
         :followButton(profile.id)}</div>
@@ -1516,6 +1523,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       <ProfileConnections key={profile.id+connectionList} data={data} profile={profile} list={connectionList} onOpen={username=>{setConnectionList(null);go('profile',username);}} onFollow={follow}/>
     </Dialog>}
     {analyticsOpenId&&<Dialog title="Post analytics" close={()=>setAnalyticsOpenId(null)}><AnalyticsPage data={data} id={analyticsOpenId} onBack={()=>setAnalyticsOpenId(null)}/></Dialog>}
+    {historyEntry&&<VersionHistoryDialog key={`${historyEntry.target.type}:${historyEntry.target.id}`} target={historyEntry.target} currentText={historyEntry.currentText} localHistory={historyEntry.versions} local={local} fetcher={fetch} close={()=>setHistoryEntry(null)}/>}
     {(browsePage||officialPage)&&<Footer local={local}/>}
     {actionErrors.length>0&&<div className="action-errors" aria-label="Unsaved actions">{actionErrors.filter(error=>route.page!=='post'||error.target!==post?.id).map(error=><div key={error.id} className="action-error" role="alert"><span>{error.message}</span>{error.retry&&<button type="button" className="text-action" onClick={()=>{setActionErrors(items=>items.filter(item=>item.id!==error.id));error.retry?.();}}>Try again</button>}<button type="button" className="icon-button" aria-label="Dismiss error" onClick={()=>setActionErrors(items=>items.filter(item=>item.id!==error.id))}><X size={16}/></button></div>)}</div>}
     {toast&&<div className="toast" role="status"><Check size={16}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={15}/></button></div>}

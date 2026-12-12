@@ -5,19 +5,19 @@ import type {Person,Post} from '../../domain/model';
 
 type PreviewEntry=Pick<Post,'created'|'edited'|'views'>;
 
-export function PostBylineMeta({entry,timeLabel}:{entry:PreviewEntry;timeLabel:string}){
+export function PostBylineMeta({entry,timeLabel,onHistory}:{entry:PreviewEntry;timeLabel:string;onHistory?:()=>void}){
   const views=entry.views||0;
   return <div className="post-byline-meta">
     <span className="byline-item"><span className="byline-separator" aria-hidden="true">·</span><time dateTime={new Date(entry.created).toISOString()}>{timeLabel}</time></span>
-    {entry.edited&&<span className="byline-item"><span className="byline-separator" aria-hidden="true">·</span><span>edited</span></span>}
     <span className="post-view-count">
       <span className="byline-separator" aria-hidden="true">·</span><span>{views.toLocaleString()} {views===1?'view':'views'}</span>
     </span>
+    {entry.edited&&<span className="byline-item edited-byline"><span className="byline-separator" aria-hidden="true">·</span>{onHistory?<button type="button" className="edited-history-button" aria-haspopup="dialog" onClick={event=>{event.stopPropagation();onHistory();}}>Edited</button>:<span>Edited</span>}</span>}
   </div>;
 }
 
-export function ConversationPreview({person,entry,timeLabel,onProfile,onOpen,kind='reply',label,variant='plain',href,media,replyCount,children}:{
-  person?:Person;entry:PreviewEntry;timeLabel:string;onProfile:()=>void;onOpen:()=>void;
+export function ConversationPreview({person,entry,timeLabel,onProfile,onOpen,onHistory,kind='reply',label,variant='plain',href,media,replyCount,children}:{
+  person?:Person;entry:PreviewEntry;timeLabel:string;onProfile:()=>void;onOpen:()=>void;onHistory?:()=>void;
   kind?:'post'|'reply';label?:string;variant?:'plain'|'search'|'quote'|'detail';href?:string;media?:ReactNode;replyCount?:number;children?:ReactNode;
 }) {
   const openLabel=kind==='post'?'View original post':'View reply in conversation';
@@ -30,7 +30,7 @@ export function ConversationPreview({person,entry,timeLabel,onProfile,onOpen,kin
     <div className="reply-preview-main">
       <div className={`reply-preview-byline ${kind==='post'?'quoted-post-byline':''}`}>
         <button type="button" className="reply-preview-person" aria-label={`View @${person?.username||'unknown'} profile`} onClick={onProfile}><strong>{person?.name||'Deleted profile'}</strong><span>@{person?.username||'unknown'}</span></button>
-        <PostBylineMeta entry={entry} timeLabel={timeLabel}/>
+        <PostBylineMeta entry={entry} timeLabel={timeLabel} onHistory={onHistory}/>
         {label&&<span className="reply-preview-label">
           {variant==='quote'&&<Repeat2 size={12} aria-hidden="true"/>}{label}
         </span>}

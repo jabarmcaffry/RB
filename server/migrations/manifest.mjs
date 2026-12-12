@@ -47,4 +47,5 @@ export const MIGRATIONS = Object.freeze([
   '044_hls_video_processing.sql',
   '045_video_openai_not_applicable.sql',
   '046_public_post_reply_short_ids.sql',
+  '047_content_edit_history.sql',
 ]);

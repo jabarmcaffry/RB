@@ -90,6 +90,8 @@ html[data-theme="dark"] :is(.brand-logo,.admin-brand img,.admin-auth img){filter
 .post-byline-meta{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:0 4px;align-self:flex-start;min-width:0;padding-top:2px;font-size:11px;color:var(--muted)}
 .post-byline-meta time{padding-top:0;font-size:inherit}
 .post-byline-meta .byline-item,.post-view-count{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap}
+.edited-history-button{padding:0;color:inherit;font:inherit;background:transparent;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.edited-history-button:hover{color:var(--ink)}
 @media(max-width:600px){.post-byline-meta{font-size:10px}}
 
 .composer-options{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
