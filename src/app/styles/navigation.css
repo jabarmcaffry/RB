@@ -102,10 +102,10 @@ html[data-theme="dark"] :is(.brand-logo,.admin-brand img,.admin-auth img){filter
 .post-media.has-video .video-poster{display:block;width:100%;height:auto;max-height:480px;object-fit:contain}
 .post-media.has-video.has-played .video-poster-frame{visibility:hidden}
 .post-media.has-video .video-frame{position:absolute;inset:0;z-index:1;width:100%;height:100%;max-height:none}
-.post-media.has-video:fullscreen,.post-media.has-video.is-fullscreen:not(:fullscreen){position:fixed;inset:0;z-index:1000;display:flex;width:100vw;height:100vh;height:100dvh;max-height:none;align-items:center;justify-content:center;overflow:hidden;margin:0;border-radius:0;background:#000}
-.post-media.has-video:fullscreen .video-poster-frame,.post-media.has-video.is-fullscreen:not(:fullscreen) .video-poster-frame{position:absolute;inset:0;width:100%;height:100%;max-height:none}
-.post-media.has-video:fullscreen .video-poster,.post-media.has-video.is-fullscreen:not(:fullscreen) .video-poster{width:100%;height:100%;max-height:none;object-fit:contain}
-.post-media.has-video:fullscreen .video-frame,.post-media.has-video.is-fullscreen:not(:fullscreen) .video-frame{width:100%;height:100%;max-height:none;object-fit:contain}
+.post-media.has-video:fullscreen,.post-media.has-video:popover-open,.post-media.has-video.is-fullscreen:not(:fullscreen):not(:popover-open){position:fixed;inset:0;z-index:1000;display:flex;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;align-items:center;justify-content:center;overflow:hidden;margin:0;padding:0;border:0;border-radius:0;background:#000;color:#fff}
+.post-media.has-video:fullscreen .video-poster-frame,.post-media.has-video:popover-open .video-poster-frame,.post-media.has-video.is-fullscreen:not(:fullscreen):not(:popover-open) .video-poster-frame{position:absolute;inset:0;width:100%;height:100%;max-height:none}
+.post-media.has-video:fullscreen .video-poster,.post-media.has-video:popover-open .video-poster,.post-media.has-video.is-fullscreen:not(:fullscreen):not(:popover-open) .video-poster{width:100%;height:100%;max-height:none;object-fit:contain}
+.post-media.has-video:fullscreen .video-frame,.post-media.has-video:popover-open .video-frame,.post-media.has-video.is-fullscreen:not(:fullscreen):not(:popover-open) .video-frame{width:100%;height:100%;max-height:none;object-fit:contain}
 .post-media.has-video .video-source{position:absolute;top:0;left:0;width:1px;height:1px;max-height:none;opacity:0;overflow:hidden;clip-path:inset(50%);pointer-events:none}
 .post-media.has-video .video-source::-webkit-media-controls,
 .post-media.has-video .video-source::-webkit-media-controls-enclosure,

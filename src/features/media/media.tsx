@@ -185,10 +185,10 @@ export function PostMedia({attachment,file,blob,src,ready=true,preview=false,dat
   useEffect(()=>()=>{if(hideControlsTimer.current!==undefined)window.clearTimeout(hideControlsTimer.current);if(holdTimer.current!==undefined)window.clearTimeout(holdTimer.current);},[]);
   useEffect(()=>{
     const updateFullscreen=()=>setFullscreen(document.fullscreenElement===surfaceRef.current);
-    const onKeyDown=(event:KeyboardEvent)=>{if(event.key==='Escape'&&fullscreen&&document.fullscreenElement!==surfaceRef.current)setFullscreen(false);};
+    const onKeyDown=(event:KeyboardEvent)=>{if(event.key==='Escape'&&fullscreen&&document.fullscreenElement!==surfaceRef.current){const surface=surfaceRef.current;if(surface&&typeof surface.hidePopover==='function'){try{surface.hidePopover();}catch{}}setFullscreen(false);}};
     document.addEventListener('fullscreenchange',updateFullscreen);document.addEventListener('keydown',onKeyDown);
     return()=>{document.removeEventListener('fullscreenchange',updateFullscreen);document.removeEventListener('keydown',onKeyDown);};
-  },[fullscreen]);
+    },[fullscreen]);
   useEffect(()=>{
     const video=videoRef.current,canvas=canvasRef.current,context=canvas?.getContext('2d');
     if(kind!=='video'||!video||!canvas||!context)return;
@@ -232,9 +232,16 @@ export function PostMedia({attachment,file,blob,src,ready=true,preview=false,dat
   const startHold=()=>{if(holdTimer.current!==undefined)window.clearTimeout(holdTimer.current);holdTriggered.current=false;holdTimer.current=window.setTimeout(()=>{holdTriggered.current=true;revealControls();},420);};
   const endHold=()=>{if(holdTimer.current!==undefined){window.clearTimeout(holdTimer.current);holdTimer.current=undefined;}};
   const handleSurfaceClick=(event:React.MouseEvent)=>{event.preventDefault();event.stopPropagation();if(holdTriggered.current){holdTriggered.current=false;return;}if(!controlsVisible){revealControls();return;}togglePlayback();revealControls();};
-  const toggleFullscreen=async()=>{const surface=surfaceRef.current;if(!surface)return;if(document.fullscreenElement===surface){if(document.exitFullscreen)await document.exitFullscreen().catch(()=>undefined);else setFullscreen(false);return;}if(fullscreen){setFullscreen(false);return;}try{if(surface.requestFullscreen){await surface.requestFullscreen();return;}const safariSurface=surface as HTMLSpanElement&{webkitRequestFullscreen?:()=>Promise<void>};if(safariSurface.webkitRequestFullscreen){await safariSurface.webkitRequestFullscreen();return;}}catch{}setFullscreen(true);};
+  const toggleFullscreen=async()=>{
+    const surface=surfaceRef.current;if(!surface)return;
+    if(document.fullscreenElement===surface){if(document.exitFullscreen)await document.exitFullscreen().catch(()=>undefined);else setFullscreen(false);return;}
+    if(fullscreen){if(typeof surface.hidePopover==='function'){try{surface.hidePopover();}catch{}}setFullscreen(false);return;}
+    try{if(surface.requestFullscreen){await surface.requestFullscreen();return;}}catch{}
+    if(typeof surface.showPopover==='function'){try{surface.showPopover();setFullscreen(true);return;}catch{}}
+    setFullscreen(true);
+  };
   const changePlaybackRate=(value:string)=>{const rate=Number(value);setPlaybackRate(rate);if(videoRef.current)videoRef.current.playbackRate=rate;revealControls();};
-  return <span ref={kind==='video'?surfaceRef:undefined} className={`post-media${kind==='video'?' has-video':''}${hasPlayed?' has-played':''}${fullscreen?' is-fullscreen':''}`} onPointerMove={kind==='video'?revealControls:undefined}>
+  return <span ref={kind==='video'?surfaceRef:undefined} popover={kind==='video'?'manual':undefined} className={`post-media${kind==='video'?' has-video':''}${hasPlayed?' has-played':''}${fullscreen?' is-fullscreen':''}`} onPointerMove={kind==='video'?revealControls:undefined}>
     {kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'} loading="eager" decoding="async"/>:<>
         {posterUrl&&<span className="video-poster-frame" aria-hidden="true"><img className="video-poster" src={posterUrl} alt="" decoding="async"/></span>}
         <canvas ref={canvasRef} className="video-frame" role="img" aria-label={attachment?.name||file?.name||'Attached video'}/>

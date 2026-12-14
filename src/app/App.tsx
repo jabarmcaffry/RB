@@ -1472,8 +1472,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     {!browsePage&&route.page!=='not-found'&&<PageBar
       title={pageTitle} onBack={back}
       backLabel={settingsSection&&(!canGoBack||backState?.settingsParent)?'Back to Settings':'Go back'}
-      actions={route.page==='post'?
-        <button type="button" onClick={surprise} aria-label="Surprise me" title="Surprise me"><Shuffle size={18}/><span className="page-action-label">Surprise me</span></button>
+      actions={route.page==='post'
+        ?(post&&!blocked.includes(post.author)?postMenu(post.id,post.author,'post'):undefined)
         :route.page==='profile'?profilePageActions:undefined}
     />}
     {storageError&&route.page!=='settings'&&<div className="storage-warning" role="alert">{storageError}</div>}
@@ -1490,7 +1490,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       {route.page==='post'&&(post&&!blocked.includes(post.author)?<div className="discussion-shell"><article className="discussion"><div className="discussion-meta">
         {postIdentity(post)}
         <div className="discussion-controls" key={post.id}>
-          {postMenu(post.id,post.author,'post')}
           {post.author!==me?.id&&followButton(post.author)}
         </div>
         </div><h1 className="sr-only">Post</h1>{postProcessingStatus(post)}{postGroups(post).filter(group=>post.publicationState!=='held'||group.type==='text').map((group,index)=>group.type==='text'?<div className="post-body" key={index}><LinkifiedText text={group.text}/></div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {renderQuote(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section></div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
