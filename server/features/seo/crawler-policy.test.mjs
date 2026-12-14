@@ -22,6 +22,13 @@ test('search results, personalized app, and API surfaces are not indexable',()=>
   }
 });
 
+test('Terms, Privacy, and Guidelines pages are noindex but remain public routes',()=>{
+  for(const path of ['/terms','/privacy','/guidelines','/terms/']){
+    assert.equal(privateAppPath(path),false,path);
+    assert.equal(crawlerDirective(path),'noindex, nofollow, noimageindex, noai, noimageai',path);
+  }
+});
+
 test('only AI search and user-requested fetch crawlers are allowed; all others inherit the wildcard block',async()=>{
   const robots=await readFile(new URL('../../../public/robots.txt',import.meta.url),'utf8');
   const rulesFor=agent=>robots.split(/(?=^User-agent: )/m).find(group=>group.startsWith(`User-agent: ${agent}\n`));

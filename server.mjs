@@ -132,7 +132,7 @@ async function handleRequest(request, response) {
     return;
   }
   if(isPublic){const directive=await postIndexingDirective(requestUrl.pathname)||await profileIndexingDirective(requestUrl.pathname);response.setHeader('x-robots-tag',directive||crawlerDirective(requestUrl.pathname));}
-  if(isPublic&&requestUrl.pathname==='/sitemaps.xml'){
+  if(isPublic&&(requestUrl.pathname==='/sitemaps.xml'||requestUrl.pathname.startsWith('/sitemaps/'))){
     try{
       const result=await handlePublicSitemap(new Request(requestUrl,{method:request.method}));
       response.statusCode=result.status;

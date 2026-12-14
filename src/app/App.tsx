@@ -577,8 +577,9 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const repliesPost=repliesPostId?visibleContentData.posts.find(p=>p.id===repliesPostId):route.page==='post'?post:undefined;
   const privateAppRoute=['search','for-you','following','notifications','analytics','settings','help'].includes(route.page);
   const publicContentRoute=['profile','post'].includes(route.page);
+  const nonIndexablePublicInfoRoute=['terms','privacy','guidelines'].includes(route.page);
   const contentDirective=indexingDirective(data,route.page==='profile'?profile?.id:rawPost?.author,rawPost);
-  const robots=local||privateAppRoute||route.page==='not-found'?'noindex, nofollow, noimageindex, noai, noimageai':publicContentRoute?(contentDirective?`${contentDirective}, noai, noimageai`:'noai, noimageai'):'noai, noimageai';
+  const robots=local||privateAppRoute||nonIndexablePublicInfoRoute||route.page==='not-found'?'noindex, nofollow, noimageindex, noai, noimageai':publicContentRoute?(contentDirective?`${contentDirective}, noai, noimageai`:'noai, noimageai'):'noai, noimageai';
   const [guestViewer]=useState(guestViewerId);
   const viewer=data.current?`person:${data.current}`:guestViewer;
   const viewedPost=useRef<string|null>(null);
