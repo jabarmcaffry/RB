@@ -1,5 +1,5 @@
-import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {ArrowLeft,Maximize2,Minimize2,X} from 'lucide-react';
+import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent,type ReactNode} from 'react';
+import {ArrowLeft,X} from 'lucide-react';
 import './conversation-sheet.css';
 
 export function ConversationSheet({onClose,onBack,children,footer}:{
@@ -9,6 +9,19 @@ export function ConversationSheet({onClose,onBack,children,footer}:{
   const [expanded,setExpanded]=useState(false);
   const ref=useRef<HTMLDivElement>(null);
   const dragStart=useRef<number|null>(null),dragged=useRef(false);
+  const beginDrag=(event:ReactPointerEvent<HTMLElement>)=>{
+    if(!event.currentTarget.classList.contains('conversation-handle')&&event.target instanceof Element&&event.target.closest('button,a,input,textarea,select'))return;
+    dragStart.current=event.clientY;dragged.current=false;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const endDrag=(event:ReactPointerEvent<HTMLElement>)=>{
+    if(dragStart.current===null)return;
+    const distance=event.clientY-dragStart.current;dragStart.current=null;
+    if(Math.abs(distance)<35)return;
+    dragged.current=true;
+    if(distance<0)setExpanded(true);else if(expanded)setExpanded(false);else onClose();
+  };
+  const cancelDrag=()=>{dragStart.current=null;};
   useEffect(()=>{
     const previousFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
     const previousOverflow=document.body.style.overflow;
@@ -32,18 +45,11 @@ export function ConversationSheet({onClose,onBack,children,footer}:{
   }}>
     <div className="replies-sheet-backdrop" onClick={onClose}/>
     <section className="replies-sheet conversation-sheet">
-      <button type="button" className="conversation-handle" aria-label={expanded?'Collapse conversation':'Expand conversation'} aria-expanded={expanded} onPointerDown={event=>{dragStart.current=event.clientY;dragged.current=false;event.currentTarget.setPointerCapture(event.pointerId);}} onPointerUp={event=>{
-        if(dragStart.current===null)return;
-        const distance=event.clientY-dragStart.current;dragStart.current=null;
-        if(Math.abs(distance)<35)return;
-        dragged.current=true;
-        if(distance<0)setExpanded(true);else if(expanded)setExpanded(false);else onClose();
-      }} onPointerCancel={()=>{dragStart.current=null;}} onClick={()=>{if(dragged.current){dragged.current=false;return;}setExpanded(value=>!value);}}><span/></button>
-      <header className="conversation-header">
+      <button type="button" className="conversation-handle" aria-label={expanded?'Collapse conversation':'Expand conversation'} aria-expanded={expanded} onPointerDown={beginDrag} onPointerUp={endDrag} onPointerCancel={cancelDrag} onClick={()=>{if(dragged.current){dragged.current=false;return;}setExpanded(value=>!value);}}><span/></button>
+      <header className="conversation-header" onPointerDown={beginDrag} onPointerUp={endDrag} onPointerCancel={cancelDrag}>
         <button type="button" className="icon-button conversation-back" aria-label={onBack?'Back to conversation':'Close conversation'} onClick={onBack||onClose}><ArrowLeft size={22}/></button>
         <h2>Post</h2>
         <div className="conversation-header-actions">
-          <button type="button" className="icon-button" aria-label={expanded?'Collapse conversation':'Expand conversation'} aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?<Minimize2 size={17}/>:<Maximize2 size={17}/>}</button>
           <button type="button" className="icon-button" aria-label="Close replies" onClick={onClose}><X size={21}/></button>
         </div>
       </header>
