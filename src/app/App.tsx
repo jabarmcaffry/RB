@@ -1301,11 +1301,9 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const voteButtons=(p:Post)=><span className="post-votes" role="group" aria-label="Post feedback">{(['like','dislike'] as const).map(direction=>{const active=direction==='like'?isLiked(p.id):!!me&&(data.dislikes?.[p.id]||[]).includes(me.id);const Icon=direction==='like'?ThumbsUp:ThumbsDown;return <button key={direction} className={`vote-button ${active?'active':''}`} title={direction==='like'?'Show me more like this':'Show me less of this post'} aria-label={direction==='like'?'Show me more like this':'Show me less of this post'} aria-pressed={!!active} onClick={()=>vote(p.id,direction)}><Icon size={17} fill={active?'currentColor':'none'}/>{direction==='like'&&<span className="action-count">{compactCount(p.serverBacked?(p.serverLikeCount||0):(data.likes[p.id]||[]).length)}</span>}</button>;})}</span>;
   const shareButton=(p:Post)=>p.audience==='private'?null:<button className="post-action" title="Share post" aria-label="Share post" onClick={()=>void share(p)}><Share2 size={17}/><span className="action-label">Share</span></button>;
   const postStats=(p:Post,detail=false)=>{
-    const ownPost=p.author===me?.id;
     const showAi=p.ai&&!detail;
-    if(!ownPost&&!showAi)return null;
+    if(!showAi)return null;
     return <div className="post-stats">
-      {ownPost&&<button className="creator-post-tool" aria-label="View post analytics" onClick={()=>setAnalyticsOpenId(p.id)}><BarChart3 size={14}/>Analytics</button>}
       {showAi&&<span className="ai-label">AI-assisted</span>}
     </div>;
   };
