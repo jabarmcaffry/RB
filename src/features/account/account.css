@@ -80,7 +80,6 @@
 .account-progress-track { display: flex; gap: 5px; }
 .account-progress-track span { flex: 1; height: 3px; border-radius: 2px; background: var(--line); }
 .account-progress-track .complete { background: var(--ink); }
-.account-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .account-field-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .account-field label { color: var(--ink); font-size: 13px; font-weight: 620; }
 .account-field small,.account-field-heading .link { font-size: 12px; color: var(--text-secondary); }
@@ -270,7 +269,6 @@ html[data-theme="dark"] .account-referral .account-feedback.error { color: #f4b5
 
 @media (max-width: 340px) {
   .account-dialog-body { padding-inline: 16px; }
-  .account-field-pair { grid-template-columns: 1fr; }
 }
 
 .footer nav a { padding: 4px 0; color: inherit; font: inherit; }

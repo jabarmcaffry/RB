@@ -73,7 +73,7 @@ export async function handlePublicSocial(request,url,dependencies={}){
     const viewer=await session(request);await limitRate(request,viewer.id,30);const data=await body(request);
     const parts=profileNameParts(data);
     const name=parts?.name??(typeof data.name==='string'?data.name.trim():null),bio=typeof data.bio==='string'?data.bio.trim():null;
-    if(name!==null&&(!name||name.length>50))throw bad('Enter a name up to 50 characters.');
+    if(name!==null&&(!name||name.length>50))throw bad('Enter a display name up to 50 characters.');
     if(bio!==null&&bio.length>limits.profileBioCharacters)throw bad(`Your bio can be up to ${limits.profileBioCharacters} characters.`);
     const username=typeof data.username==='string'?data.username.trim().toLowerCase():null;
     if(data.username!==undefined&&(!username||!/^[a-z0-9_]{3,20}$/.test(username)))throw bad('Use 3–20 letters, numbers, or underscores for your username.');

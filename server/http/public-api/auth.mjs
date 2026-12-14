@@ -182,7 +182,7 @@ export async function handlePublicAuth(request,url){assertPublicHost(request);co
     if(data.termsVersion!==termsVersion)return termsChanged();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)return json({error:'Enter a valid email address.'},400);
     if(!/^[a-z0-9_]{3,20}$/.test(username))return json({error:'Use 3–20 letters, numbers, or underscores for your username.'},400);
-    if(!name||name.length>50)return json({error:'Enter a name up to 50 characters.'},400);
+    if(!name||name.length>50)return json({error:'Enter a display name up to 50 characters.'},400);
     if(password.length<12||password.length>128)return json({error:'Password must be 12–128 characters.'},400);
     assertEmailDeliveryConfigured();const passwordHash=await hashPassword(password);
     const {rows,context}=await registerBetaAccount(database(),request,{...parts,username,name,email,passwordHash,termsVersion,referral:data.referral,birthday:data.birthday});

@@ -4,7 +4,7 @@ export function profileNameParts(data) {
   const lastName = typeof data.lastName === 'string' ? data.lastName.trim() : '';
   const name = [firstName, lastName].filter(Boolean).join(' ');
   if (!firstName || (data.lastName !== undefined && typeof data.lastName !== 'string') || name.length > 50) {
-    throw Object.assign(new Error('Enter a first name and keep your full name to 50 characters.'), {status:400,code:'invalid_name'});
+    throw Object.assign(new Error('Enter a display name up to 50 characters.'), {status:400,code:'invalid_name'});
   }
   return {firstName,lastName,name};
 }

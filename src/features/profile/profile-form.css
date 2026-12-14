@@ -19,7 +19,6 @@
 .icon-button{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--ink);cursor:pointer}
 .icon-button:hover:not(:disabled){background:var(--soft)}
 .icon-button:disabled{opacity:.45;cursor:not-allowed}
-.profile-name-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .profile-counts button{padding:2px 0;text-align:left;color:inherit}
 .profile-counts button:hover{text-decoration:underline;text-underline-offset:3px}
 .profile-counts button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}

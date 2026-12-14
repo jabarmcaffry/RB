@@ -732,8 +732,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   };
   const saveProfile=async(details:ProfileDetails,avatarId?:string|null,upload?:(signal?:AbortSignal)=>Promise<string>)=>{
     if(!me)return;
-    const {firstName,lastName,username,bio}=details;
-    const name=[firstName,lastName].filter(Boolean).join(' ');
+    const {name:rawName,username,bio}=details;
+    const name=rawName.trim();
     const changingUsername=username!==me.username;
     const close=()=>setModal(current=>current?.kind==='editProfile'?null:current);
     const ownProfileOpen=()=>route.page==='profile'&&route.value.toLowerCase()===me.username&&
@@ -747,13 +747,13 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       ...current,people:current.people.map(person=>person.id===me.id?{...person,...patch}:person),
     });
     if(!local){
-      const apply=(current:Data)=>update(current,{firstName,lastName,name,bio,...(avatarId===null?{avatarId:null,avatarReview:null}:{})});
+      const apply=(current:Data)=>update(current,{name,firstName:null,lastName:null,bio,...(avatarId===null?{avatarId:null,avatarReview:null}:{})});
       const attempt=()=>actions.run({key:`profile:${me.id}`,apply,
         send:async signal=>{
           const photo=upload?await upload(signal):avatarId;
           signal.throwIfAborted();
           return actionRequest(fetch,'/api/profile',{method:'PATCH',body:JSON.stringify({
-            firstName,lastName,bio,...(changingUsername?{username}:{}),avatarId:photo,
+            name,bio,...(changingUsername?{username}:{}),avatarId:photo,
           })},signal);
         },
         commit:(current,{profile})=>update(current,{
@@ -787,7 +787,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     if(initial.warning)throw new Error(initial.warning);
     if(upload)avatarId=await upload();
     const saveLocal=(current:Data)=>update(current,{
-      ...details,name,...(changingUsername?{usernameChangedAt:Date.now()}:{}),...(avatarId===undefined?{}:{avatarId,avatarReview:null}),
+      ...details,name,firstName:null,lastName:null,...(changingUsername?{usernameChangedAt:Date.now()}:{}),...(avatarId===undefined?{}:{avatarId,avatarReview:null}),
     });
     localStorage.setItem(LOCAL_DATA_KEY,JSON.stringify(saveLocal(latestData.current)));
     if(changingUsername&&ownProfileOpen())renamingProfile.current={id:me.id,pathname:routerLocation.pathname};
@@ -1602,8 +1602,7 @@ function AccountForm(props:AccountFormProps) {
 function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,onWaitlisted,onWaitlistSessionChange,onWaitlistSignOut}:AccountFormProps) {
   const [mode,setMode]=useState<'signup'|'login'>(initialMode==='signup'?'signup':'login');
   const [waitlist,setWaitlist]=useState<{verified:boolean;username?:string}|null>(initialMode==='waitlist'?{verified:true}:null);
-  const [firstName,setFirstName]=useState('');
-  const [lastName,setLastName]=useState('');
+  const [displayName,setDisplayName]=useState('');
   const [birthday,setBirthday]=useState('');
   const [signupStep,setSignupStep]=useState<0|1|2>(0);
   const [ageIneligible,setAgeIneligible]=useState(false);
@@ -1651,10 +1650,10 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
       setSignupStep(1);return;
     }
     if(mode==='signup'&&signupStep===1){setShowPassword(false);setSignupStep(2);return;}
-    const name=[firstName.trim(),lastName.trim()].filter(Boolean).join(' ');
-    if(mode==='signup'&&!firstName.trim())throw new Error('Enter your first name.');
-    if(mode==='signup'&&name.length>50)throw new Error('Your full name can be up to 50 characters.');
-    const response=await authRequest(mode==='signup'?'/api/auth/signup':'/api/auth/login',mode==='signup'?{firstName,lastName,username,email:normalizedEmail,password,birthday,acceptTerms,termsVersion:legalVersion.version,referral}:{identifier:normalizedEmail,password},mode==='signup'?'signup':'login');const result=await response.json().catch(()=>({}));if(!response.ok){const deliveryFailed=result.code==='verification_delivery_failed';setUnverified(result.code==='email_not_verified'||deliveryFailed);if(deliveryFailed){setMode('login');setPassword('');setBirthday('');}if(result.code==='signup_age_ineligible'||result.code==='invalid_birthday'){setSignupStep(0);setAgeIneligible(result.code==='signup_age_ineligible');setBirthday('');setPassword('');}throw new Error(result.error||'Account request failed.');}
+    const name=displayName.trim();
+    if(mode==='signup'&&!name)throw new Error('Enter a display name.');
+    if(mode==='signup'&&name.length>50)throw new Error('Your display name can be up to 50 characters.');
+    const response=await authRequest(mode==='signup'?'/api/auth/signup':'/api/auth/login',mode==='signup'?{name,username,email:normalizedEmail,password,birthday,acceptTerms,termsVersion:legalVersion.version,referral}:{identifier:normalizedEmail,password},mode==='signup'?'signup':'login');const result=await response.json().catch(()=>({}));if(!response.ok){const deliveryFailed=result.code==='verification_delivery_failed';setUnverified(result.code==='email_not_verified'||deliveryFailed);if(deliveryFailed){setMode('login');setPassword('');setBirthday('');}if(result.code==='signup_age_ineligible'||result.code==='invalid_birthday'){setSignupStep(0);setAgeIneligible(result.code==='signup_age_ineligible');setBirthday('');setPassword('');}throw new Error(result.error||'Account request failed.');}
     if(mode==='signup'){setPassword('');setBirthday('');setWaitlist({verified:false});setMessage('');return;}
     if(result.waitlisted){onWaitlisted();setPassword('');setWaitlist({verified:true,username:result.username});return;}
     if(result.twoStepRequired){setChallenge({id:result.challengeId,resendAt:result.resendAt,emailHint:result.emailHint});setPassword('');setCode('');return;}
@@ -1709,10 +1708,10 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
   return <section>
     <header className="account-intro">
       <h2 id="account-dialog-title">{signingUp?'Join the waitlist':'Welcome back'}</h2>
-      <p>{signingUp?ageIneligible?'You aren’t eligible to create a Rebur account.':['Let’s start with your birthday. It stays private.','Use your email and create a password.','Choose your name and reserve your username.'][signupStep]:'Sign in to your Rebur account.'}</p>
+      <p>{signingUp?ageIneligible?'You aren’t eligible to create a Rebur account.':['Let’s start with your birthday. It stays private.','Use your email and create a password.','Choose a display name and reserve your username.'][signupStep]:'Sign in to your Rebur account.'}</p>
     </header>
     {signingUp&&!ageIneligible&&<div className="account-progress" aria-live="polite" aria-atomic="true">
-      <div className="account-progress-label"><span>Step {signupStep+1} of 3</span><span>{['Birthday','Email and password','Name and username'][signupStep]}</span></div>
+      <div className="account-progress-label"><span>Step {signupStep+1} of 3</span><span>{['Birthday','Email and password','Display name and username'][signupStep]}</span></div>
       <div className="account-progress-track" aria-hidden="true">{[0,1,2].map(step=><span key={step} className={step<=signupStep?'complete':undefined}/>)}</div>
     </div>}
     {signingUp&&ageIneligible?<div className="account-fields"><button type="button" className="account-primary" onClick={onGuest}>Continue browsing<ArrowRight size={17} aria-hidden="true"/></button></div>:<form key={`${mode}-${signupStep}`} className="account-fields" autoComplete="on" onSubmit={submit}>
@@ -1724,18 +1723,9 @@ function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,o
         <small id="signup-birthday-hint">We use your birthday to check eligibility.</small>
       </div>}
       {signingUp&&signupStep===2&&<>
-        <div className="account-field-pair">
-          <div className="account-field">
-            <label htmlFor="account-first-name">First name</label>
-            <input id="account-first-name" autoComplete="given-name" autoFocus value={firstName} onChange={event=>setFirstName(event.target.value)} maxLength={50} required/>
-          </div>
-          <div className="account-field">
-            <div className="account-field-heading">
-              <label htmlFor="account-last-name">Last name</label><small id="account-last-name-hint">Optional</small>
-            </div>
-            <input id="account-last-name" autoComplete="family-name" aria-describedby="account-last-name-hint"
-              value={lastName} onChange={event=>setLastName(event.target.value)} maxLength={50}/>
-          </div>
+        <div className="account-field">
+          <label htmlFor="account-display-name">Display Name</label>
+          <input id="account-display-name" autoComplete="name" autoFocus value={displayName} onChange={event=>setDisplayName(event.target.value)} maxLength={50} required/>
         </div>
         <div className="account-field">
           <label htmlFor="account-username">Username</label>

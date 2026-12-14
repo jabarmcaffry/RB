@@ -4,15 +4,11 @@ import {Avatar} from '../../shared/ui/Avatar';
 import {VerifiedBadge} from '../../shared/ui/VerifiedBadge';
 import type {Person,Post} from '../../domain/model';
 
-type PreviewEntry=Pick<Post,'created'|'edited'|'views'>;
+type PreviewEntry=Pick<Post,'created'|'edited'>;
 
 export function PostBylineMeta({entry,timeLabel,onHistory}:{entry:PreviewEntry;timeLabel:string;onHistory?:()=>void}){
-  const views=entry.views||0;
   return <div className="post-byline-meta">
     <span className="byline-item"><span className="byline-separator" aria-hidden="true">·</span><time dateTime={new Date(entry.created).toISOString()}>{timeLabel}</time></span>
-    <span className="post-view-count">
-      <span className="byline-separator" aria-hidden="true">·</span><span>{views.toLocaleString()} {views===1?'view':'views'}</span>
-    </span>
     {entry.edited&&<span className="byline-item edited-byline"><span className="byline-separator" aria-hidden="true">·</span>{onHistory?<button type="button" className="edited-history-button" aria-haspopup="dialog" onClick={event=>{event.stopPropagation();onHistory();}}>edited</button>:<span>edited</span>}</span>}
   </div>;
 }

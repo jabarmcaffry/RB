@@ -9,7 +9,7 @@ import './profile-form.css';
 
 const types=['image/jpeg','image/png','image/webp'];
 const MAX_PHOTO_BYTES=5*1024*1024;
-export type ProfileDetails={firstName:string;lastName:string;username:string;bio:string};
+export type ProfileDetails={name:string;username:string;bio:string};
 type CropPosition={x:number;y:number};
 type PhotoDrag={pointerId:number;startX:number;startY:number;startPosition:CropPosition};
 
@@ -66,12 +66,10 @@ async function uploadPhoto(file:File,signal?:AbortSignal) {
 }
 
 export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetails,avatarId?:string|null,upload?:(signal?:AbortSignal)=>Promise<string>)=>Promise<void>}) {
-  const [givenName,...familyName]=me.name.trim().split(/\s+/);
-  const [firstName,setFirstName]=useState(me.firstName??givenName);
-  const [lastName,setLastName]=useState(me.lastName??familyName.join(' '));
+  const [name,setName]=useState(me.name);
+  const displayName=name.trim();
   const [username,setUsername]=useState(me.username);
   const [bio,setBio]=useState(me.bio);
-  const name=[firstName.trim(),lastName.trim()].filter(Boolean).join(' ');
   const [photo,setPhoto]=useState<File|null|undefined>(),[preview,setPreview]=useState<string>();
   const [editingPhoto,setEditingPhoto]=useState<File>();
   const [editPreview,setEditPreview]=useState<string>();
@@ -141,12 +139,12 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
 
   return <form className="stack-form" aria-busy={busy} onSubmit={async event=>{
     event.preventDefault();
-    if(!firstName.trim()||busy)return;
-    if(name.length>50){setError('Your full name can be up to 50 characters.');return;}
+    if(!displayName||busy)return;
+    if(displayName.length>50){setError('Your display name can be up to 50 characters.');return;}
     setSaving(true);
     setError('');
     try {
-      await onSave({firstName:firstName.trim(),lastName:lastName.trim(),username,bio:bio.trim()},photo===null?null:undefined,photo?async signal=>{
+      await onSave({name:displayName,username,bio:bio.trim()},photo===null?null:undefined,photo?async signal=>{
         if(uploaded.current?.file!==photo)uploaded.current={file:photo,id:await uploadPhoto(photo,signal)};
         return uploaded.current.id;
       }:undefined);
@@ -184,13 +182,10 @@ export function ProfileForm({me,onSave}:{me:Person;onSave:(details:ProfileDetail
         </div>:<small>JPG, PNG, or WebP. Up to 5 MB.</small>}
       </div>
     </div>
-    <div className="profile-name-fields">
-      <label>First name<input autoComplete="given-name" value={firstName} disabled={saving} onChange={event=>setFirstName(event.target.value)} maxLength={50} required/></label>
-      <label>Last name<input autoComplete="family-name" value={lastName} disabled={saving} onChange={event=>setLastName(event.target.value)} maxLength={50}/></label>
-    </div>
+    <label>Display Name<input autoComplete="name" value={name} disabled={saving} onChange={event=>setName(event.target.value)} maxLength={50} required/></label>
     <label>Username<span className="username-input"><span aria-hidden="true">@</span><input value={username} disabled={saving} onChange={event=>setUsername(event.target.value.toLowerCase())} autoComplete="username" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={20} pattern="[a-z0-9_]{3,20}" title="3–20 letters, numbers, or underscores" required/></span><small>You can change your username once every 14 days.</small></label>
     <label>Bio<textarea value={bio} disabled={saving} onChange={event=>setBio(event.target.value)} maxLength={limits.profileBioCharacters} rows={4} placeholder="Write a short bio…"/><small>{bio.length} / {limits.profileBioCharacters}</small></label>
     {error&&<p className="form-error" role="alert">{error}</p>}
-    <button className="button primary" disabled={!firstName.trim()||!username||busy}>{saving?'Saving…':'Save profile'}</button>
+    <button className="button primary" disabled={!displayName||!username||busy}>{saving?'Saving…':'Save profile'}</button>
   </form>;
 }
