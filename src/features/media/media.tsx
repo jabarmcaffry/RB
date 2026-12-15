@@ -274,7 +274,7 @@ export function MediaSet({attachments,files,dataSaver=false,autoplay=false,previ
   const resetSwipe=()=>{if(swipeResetTimer.current!==undefined)window.clearTimeout(swipeResetTimer.current);swipeResetTimer.current=window.setTimeout(()=>{pointerStart.current=null;horizontalSwipe.current=false;swipeResetTimer.current=undefined;},500);};
   useEffect(()=>()=>{if(swipeResetTimer.current!==undefined)window.clearTimeout(swipeResetTimer.current);},[]);
   if(!items.length)return null;
-  return <div className={`media-set media-carousel ${preview?'media-carousel-preview':''}`} role="region" aria-label={`${items.length} attached ${items.length===1?'media item':'media items'}. Swipe horizontally to view all.`}>
+  return <div className={`media-set media-carousel ${preview?'media-carousel-preview':''}${items.length>1?' media-carousel-multi':''}`} role="region" aria-label={`${items.length} attached ${items.length===1?'media item':'media items'}. Swipe horizontally to view all.`}>
     <div className="media-carousel-track" ref={trackRef} onPointerDown={event=>{
       if(swipeResetTimer.current!==undefined)window.clearTimeout(swipeResetTimer.current);
       pointerStart.current={x:event.clientX,y:event.clientY};

@@ -289,13 +289,12 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
   .header{gap:12px;padding-inline:20px}
   .header-has-profile .wordmark{display:none}
   .header-profile-control{position:relative;display:flex;flex:0 1 auto;min-width:0;max-width:min(62vw,calc(100% - 112px))}
-  .header-profile-tab{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;height:46px;padding:4px 10px 4px 5px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);color:var(--ink);text-align:left}
+  .header-profile-tab{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;height:46px;padding:4px 16px 4px 5px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);color:var(--ink);text-align:left}
   .header-profile-avatar{display:flex;align-items:center;flex:0 0 auto}
   .header-profile-tab .avatar[data-avatar-size="medium"]{width:34px;height:34px;font-size:11px}
   .header-profile-copy{display:flex;flex-direction:column;gap:2px;min-width:0;line-height:1.1}
   .header-profile-copy strong{overflow:hidden;color:var(--ink);font-size:14px;font-weight:650;text-overflow:ellipsis;white-space:nowrap}
   .header-profile-copy small{overflow:hidden;color:var(--text-muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
-  .header-profile-chevron{flex:0 0 auto;color:var(--text-muted)}
   .header-profile-unread{position:absolute;top:-6px;left:30px;z-index:2;display:flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:2px solid var(--surface);border-radius:999px;background:var(--line-strong);color:var(--ink);font-size:10px;font-weight:700;line-height:1}
   .header-actions .header-search-trigger,.header-actions .header-create-button{width:36px;height:36px;min-width:36px;padding:0;border:1px solid var(--line-strong);border-radius:12px}
   .header-actions .mobile-header-search{display:inline-flex}
@@ -351,7 +350,7 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 
 
 /* Clean horizontal carousel: one original single-media card per slide. */
-.media-carousel{display:block;width:100%;margin:16px 0 18px;overflow:visible}
+.media-carousel{position:relative;display:block;width:100%;margin:16px 0 18px;overflow:visible}
 .media-carousel-track{display:flex;flex-wrap:nowrap;align-items:flex-start;gap:0;width:100%;max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-ms-overflow-style:none;touch-action:pan-x pan-y;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .media-carousel-track::-webkit-scrollbar{display:none;width:0;height:0}
 .media-carousel-item{display:block;flex:0 0 100%;width:100%;min-width:100%;max-width:100%;margin:0;overflow:visible;scroll-snap-align:start}
@@ -912,3 +911,16 @@ dialog:has(.edit-composer) .dialog-inner{padding:24px}
   .edit-post-heading p{max-width:150px;font-size:10px}
   .edit-composer textarea{min-height:150px}
 }
+
+/* Carousel position bars sit inside the media frame, along its bottom edge. */
+.media-carousel-multi .media-carousel-indicator{--media-segment-color:rgba(255,255,255,.45);--media-segment-active-color:#fff;position:absolute;right:12px;bottom:4px;left:12px;z-index:6;width:auto;padding:8px 0;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
+html[data-theme="dark"] .media-carousel-multi .media-carousel-indicator{--media-segment-color:rgba(255,255,255,.45);--media-segment-active-color:#fff}
+.media-carousel-multi .video-controls{min-height:68px;padding-bottom:28px}
+
+/* Tighter gap between a post's content and its interaction bar. */
+.post-footer{margin-top:0}
+.post-stats{margin-bottom:4px}
+.post-action-row .post-action{min-height:34px}
+.media-carousel{margin-bottom:4px}
+.result .post-media{margin-bottom:6px}
+@media(max-width:600px){.post-action-row .post-action{min-height:36px}}

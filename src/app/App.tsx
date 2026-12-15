@@ -1474,7 +1474,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
         <button type="button" className="header-profile-tab" aria-label="Account menu" aria-haspopup="true" aria-expanded={menu==='account'} aria-controls="header-account-panel" onClick={()=>setMenu(menu==='account'?null:'account')}>
           <span className="header-profile-avatar"><Avatar person={me} size="medium"/></span>
           <span className="header-profile-copy"><strong>{me.name}</strong><small>@{me.username}</small></span>
-          <ChevronDown className="header-profile-chevron" size={14}/>
         </button>
         {unread>0&&<button type="button" className="header-profile-unread" aria-label={`Open notifications, ${unread} unread`} aria-haspopup="true" aria-expanded={menu==='notifications'} aria-controls="header-notifications-panel" onClick={()=>setMenu(menu==='notifications'?null:'notifications')}>{unread>99?'99+':unread}</button>}
       </div>}
