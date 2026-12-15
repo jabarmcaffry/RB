@@ -974,6 +974,8 @@ dialog:has(.create-post-composer) .plain-dialog-close{display:none}
   dialog:has(.create-post-composer) .composer-toolbar{position:static;flex:0 0 auto;flex-direction:row!important;flex-wrap:nowrap;align-items:center;gap:8px;margin:0;padding:6px 8px calc(6px + var(--composer-inset,env(safe-area-inset-bottom,0px)));border-top:1px solid var(--border);background:var(--paper)}
   dialog:has(.create-post-composer) .composer-options{flex:1 1 auto;flex-wrap:nowrap;gap:2px;margin:0;min-width:0}
   dialog:has(.create-post-composer) .composer-media-limit{display:none}
-  dialog:has(.create-post-composer) .composer-options .checkbox-label{margin-left:auto;font-size:11px;white-space:nowrap}
   dialog:has(.create-post-composer) .composer-bottom{flex:0 0 auto;margin:0;padding-right:6px}
 }
+
+.composer-tool-button.composer-ai-toggle.active{background:var(--soft);color:var(--ink)}
+.composer-tool-button.composer-ai-toggle.active .composer-tool-count{color:var(--ink)}
