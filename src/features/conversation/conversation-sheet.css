@@ -102,3 +102,7 @@
 .conversation-page .conversation-original{padding-top:16px}
 .conversation-page-footer{position:sticky;bottom:0;z-index:20}
 @media(max-width:600px){.conversation-page .conversation-panel{padding-left:14px;padding-right:14px}}
+
+/* Post page is full width, not a compact column. */
+.focus-app .discussion-shell.conversation-page{max-width:none;margin:0;padding:0}
+@media(min-width:900px){.conversation-page .conversation-panel,.conversation-page .conversation-page-footer>form{max-width:760px;margin-left:auto;margin-right:auto}}
