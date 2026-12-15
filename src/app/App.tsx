@@ -36,7 +36,7 @@ import {SearchPreview} from '../features/discovery/SearchPreview';
 import {PreviewText} from '../shared/ui/PreviewText';
 import {MediaSet,PostMedia,removeMedia,isSupportedMediaFile,isVideoFile} from '../features/media/media';
 import { redirect, useLocation, useNavigate, useNavigationType, useLoaderData, type LoaderFunctionArgs } from 'react-router';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Camera, Image as ImageIcon, Sparkles } from 'lucide-react';
 import { HomeIcon, ShortsIcon, MessagesIcon, ProfileIcon } from '../shared/ui/NavIcons';
 import { ArrowLeft, ArrowRight, Bell, BarChart3, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, EyeOff, ImagePlus, Flag, Heart, LockKeyhole, ThumbsUp, ThumbsDown, Share2, LogOut, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
@@ -424,6 +424,42 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const [analyticsOpenId,setAnalyticsOpenId]=useState<string|null>(null);
   const [menu,setMenu]=useState<'account'|'notifications'|null>(null);
   const [drawerOpen,setDrawerOpen]=useState(false);
+  const drawerRef=useRef<HTMLElement>(null),drawerBackdropRef=useRef<HTMLDivElement>(null);
+  const drawerDrag=useRef<{x:number;y:number;dx:number;time:number;active:boolean}|null>(null),drawerDragged=useRef(false);
+  const closeDrawerAnimated=()=>{
+    const panel=drawerRef.current,backdrop=drawerBackdropRef.current;
+    if(!panel){setDrawerOpen(false);return;}
+    panel.style.transition='transform .2s ease-out';panel.style.transform='translateX(-100%)';
+    if(backdrop){backdrop.style.transition='opacity .2s ease-out';backdrop.style.opacity='0';}
+    window.setTimeout(()=>setDrawerOpen(false),190);
+  };
+  const drawerPointerDown=(event:ReactPointerEvent<HTMLElement>)=>{
+    if(event.pointerType==='mouse')return;
+    drawerDrag.current={x:event.clientX,y:event.clientY,dx:0,time:Date.now(),active:false};drawerDragged.current=false;
+  };
+  const drawerPointerMove=(event:ReactPointerEvent<HTMLElement>)=>{
+    const drag=drawerDrag.current,panel=drawerRef.current;
+    if(!drag||!panel)return;
+    const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+    if(!drag.active){
+      if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){drawerDrag.current=null;return;}
+      if(Math.abs(dx)<10||Math.abs(dx)<Math.abs(dy)*1.2)return;
+      drag.active=true;drawerDragged.current=true;
+      try{event.currentTarget.setPointerCapture(event.pointerId);}catch{/* pointer already released */}
+    }
+    const shift=Math.min(0,dx);drag.dx=shift;
+    panel.style.transition='none';panel.style.transform=`translateX(${shift}px)`;
+    if(drawerBackdropRef.current){drawerBackdropRef.current.style.transition='none';drawerBackdropRef.current.style.opacity=String(Math.max(0,1+shift/panel.offsetWidth));}
+  };
+  const drawerPointerEnd=()=>{
+    const drag=drawerDrag.current,panel=drawerRef.current;
+    drawerDrag.current=null;
+    if(!drag?.active||!panel)return;
+    const quickFlick=drag.dx<-40&&Date.now()-drag.time<260;
+    if(drag.dx<-panel.offsetWidth*0.3||quickFlick){closeDrawerAnimated();return;}
+    panel.style.transition='transform .18s ease-out';panel.style.transform='';
+    if(drawerBackdropRef.current){drawerBackdropRef.current.style.transition='opacity .18s ease-out';drawerBackdropRef.current.style.opacity='';}
+  };
   const [toast,setToast]=useState('');
   const [actionErrors,setActionErrors]=useState<{id:string;message:string;retry?:()=>void;target?:string}[]>([]);
   const failed=(error:Error,retry?:()=>void,target?:string)=>setActionErrors(current=>[...current.filter(item=>!target||item.target!==target),{id:uid(),message:error.message,retry,target}]);
@@ -1499,7 +1535,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       {me&&<div className="header-profile-control">
         <button type="button" className="header-profile-tab" aria-label="Open account sidebar" aria-haspopup="dialog" aria-expanded={drawerOpen} aria-controls="account-drawer" onClick={()=>{setMenu(null);setDrawerOpen(true);}}>
           <span className="header-profile-avatar"><Avatar person={me} size="medium"/></span>
-          <span className="header-profile-copy"><span className="header-profile-name"><strong>{me.name}</strong><VerifiedBadge verified={me.verified}/></span><small>@{me.username}</small></span>
+          
         </button>
       </div>}
       <a className="wordmark" href={routeHref({page:defaultTab(data),value:''})} aria-label="Rebur home" onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(defaultTab(data));}}}><img className="brand-logo" src="/logo.svg" alt="" width={32} height={32}/><span className="brand-name">Rebur</span><span className="beta-badge brand-beta">Beta</span></a>
@@ -1569,12 +1605,12 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       <button type="button" className="bottom-nav-item" aria-disabled="true" title="Coming soon"><MessagesIcon/><span>Messages</span></button>
       <button type="button" className={`bottom-nav-item${route.page==='profile'&&route.value===me.username?' active':''}`} onClick={()=>void go('profile',me.username)}><ProfileIcon/><span>Profile</span></button>
     </nav>}
-    {me&&drawerOpen&&<div className="account-drawer-layer" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setDrawerOpen(false);}}}>
-      <div className="account-drawer-backdrop" onClick={()=>setDrawerOpen(false)}/>
-      <aside id="account-drawer" className="account-drawer" role="dialog" aria-modal="true" aria-label="Account">
+    {me&&drawerOpen&&<div className="account-drawer-layer" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();closeDrawerAnimated();}}}>
+      <div ref={drawerBackdropRef} className="account-drawer-backdrop" onClick={closeDrawerAnimated}/>
+      <aside ref={drawerRef} id="account-drawer" className="account-drawer" role="dialog" aria-modal="true" aria-label="Account" onPointerDown={drawerPointerDown} onPointerMove={drawerPointerMove} onPointerUp={drawerPointerEnd} onPointerCancel={drawerPointerEnd} onClickCapture={event=>{if(drawerDragged.current){event.preventDefault();event.stopPropagation();drawerDragged.current=false;}}}>
         <div className="account-drawer-head">
           <button type="button" className="account-drawer-profile" onClick={()=>{setDrawerOpen(false);go('profile',me.username);}}><Avatar person={me} size="large"/><span className="account-drawer-name"><strong>{me.name}<VerifiedBadge verified={me.verified}/></strong><small>@{me.username}</small></span></button>
-          <button type="button" className="icon-button account-drawer-close" aria-label="Close sidebar" autoFocus onClick={()=>setDrawerOpen(false)}><X size={20}/></button>
+          <button type="button" className="icon-button account-drawer-close" aria-label="Close sidebar" autoFocus onClick={closeDrawerAnimated}><X size={20}/></button>
         </div>
         <nav className="account-drawer-nav" aria-label="Account">
           <button type="button" onClick={()=>{setDrawerOpen(false);go('profile',me.username);}}><UserRound size={20}/>Profile</button>

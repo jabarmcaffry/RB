@@ -985,11 +985,13 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
 /* Account sidebar. */
 .account-drawer-layer{position:fixed;inset:0;z-index:80}
 .account-drawer-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.55);animation:conversation-fade .18s ease-out}
-.account-drawer{position:absolute;top:0;bottom:0;left:0;display:flex;flex-direction:column;width:min(320px,84vw);padding:calc(16px + env(safe-area-inset-top,0px)) 12px calc(16px + env(safe-area-inset-bottom,0px));border-right:1px solid var(--border);background:var(--paper);color:var(--ink);overflow-y:auto;animation:account-drawer-in .22s ease-out}
+.account-drawer{position:absolute;top:0;bottom:0;left:0;display:flex;flex-direction:column;width:min(320px,84vw);padding:calc(16px + env(safe-area-inset-top,0px)) 12px calc(16px + env(safe-area-inset-bottom,0px));border-right:1px solid var(--border);background:var(--paper);color:var(--ink);overflow-y:auto;touch-action:pan-y;animation:account-drawer-in .22s ease-out}
 .account-drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:0 4px 16px;border-bottom:1px solid var(--border)}
-.account-drawer-profile{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0;padding:0;border:0;background:none;color:inherit;text-align:left}
+.account-drawer-profile{display:flex;flex-direction:row;align-items:center;gap:14px;min-width:0;padding:0;border:0;background:none;color:inherit;text-align:left}
 .account-drawer-name{display:flex;flex-direction:column;gap:2px;min-width:0}
-.account-drawer-name strong{display:flex;align-items:center;gap:4px;font-size:17px}
+.account-drawer-name strong{display:flex;align-items:center;gap:4px;font-size:16px}
+.account-drawer-name small{font-size:13px}
+.account-drawer-head{align-items:center}
 .account-drawer-name small{font-size:13px;color:var(--muted)}
 .account-drawer-close{flex:0 0 auto;width:36px;height:36px;color:var(--ink)}
 .account-drawer-nav{display:flex;flex-direction:column;gap:2px;padding-top:10px}
@@ -998,3 +1000,10 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
 .account-drawer-nav .menu-divider{height:1px;margin:8px 4px;background:var(--border)}
 @keyframes account-drawer-in{from{transform:translateX(-100%)}to{transform:none}}
 @media(prefers-reduced-motion:reduce){.account-drawer,.account-drawer-backdrop{animation:none}}
+
+/* Header: avatar-only account button. */
+@media(max-width:760px){
+  .header-profile-control{max-width:none}
+  .header-profile-tab{justify-content:center;gap:0;width:42px;height:42px;padding:3px;border-radius:50%}
+  .header-profile-tab .avatar[data-avatar-size="medium"]{width:34px;height:34px}
+}
