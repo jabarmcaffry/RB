@@ -928,13 +928,14 @@ html[data-theme="dark"] .media-carousel-multi .media-carousel-indicator{--media-
 .result .post-media{margin-bottom:6px}
 @media(max-width:600px){.post-action-row .post-action{min-height:36px}}
 
-/* Mobile bottom navigation: square edges, centered create button. */
+/* Mobile bottom navigation: square edges, uses the existing theme colors. */
 .bottom-nav{display:none}
 @media(max-width:760px){
-  .bottom-nav{position:fixed;right:0;bottom:0;left:0;z-index:40;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line-strong,var(--border));border-radius:0;background:var(--surface,var(--paper,#fff))}
-  .bottom-nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:48px;padding:0;border:0;background:none;color:var(--text-muted,var(--muted));font-size:12px;font-weight:500}
+  .bottom-nav{position:fixed;right:0;bottom:0;left:0;z-index:40;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--border);border-radius:0;background:var(--paper)}
+  .bottom-nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:48px;padding:0;border:0;background:none;color:var(--muted);font-size:12px;font-weight:500}
+  .bottom-nav-item svg{width:24px;height:24px}
   .bottom-nav-item.active{color:var(--ink);font-weight:650}
   .bottom-nav-item[aria-disabled="true"]{cursor:default}
-  .bottom-nav-create{justify-self:center;display:flex;align-items:center;justify-content:center;width:54px;height:54px;padding:0;border:0;border-radius:50%;background:var(--ink);color:var(--surface,var(--paper,#fff))}
-  .app:has(.bottom-nav){padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+  .bottom-nav-create{justify-self:center;display:flex;align-items:center;justify-content:center;width:46px;height:46px;padding:0;border:0;border-radius:50%;background:var(--ink);color:var(--paper)}
+  .app:has(.bottom-nav){padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
 }

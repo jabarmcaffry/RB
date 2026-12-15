@@ -37,7 +37,8 @@ import {PreviewText} from '../shared/ui/PreviewText';
 import {MediaSet,PostMedia,removeMedia,isSupportedMediaFile,isVideoFile} from '../features/media/media';
 import { redirect, useLocation, useNavigate, useNavigationType, useLoaderData, type LoaderFunctionArgs } from 'react-router';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Bell, Clapperboard, House, BarChart3, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, EyeOff, ImagePlus, Flag, Heart, LockKeyhole, ThumbsUp, ThumbsDown, Share2, LogOut, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
+import { HomeIcon, ShortsIcon, MessagesIcon, ProfileIcon } from '../shared/ui/NavIcons';
+import { ArrowLeft, ArrowRight, Bell, BarChart3, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, EyeOff, ImagePlus, Flag, Heart, LockKeyhole, ThumbsUp, ThumbsDown, Share2, LogOut, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from '../domain/model';
 
 import { buildConversationIndex, searchConversations, matchingReply, chooseSurpriseCandidate, searchPreviewGroups, searchPreviewTarget, surpriseCandidates } from '../features/discovery/search';
@@ -1544,11 +1545,11 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     {historyEntry&&<VersionHistoryDialog key={`${historyEntry.target.type}:${historyEntry.target.id}`} target={historyEntry.target} currentText={historyEntry.currentText} localHistory={historyEntry.versions} local={local} fetcher={fetch} close={()=>setHistoryEntry(null)}/>}
     {(browsePage||officialPage)&&<Footer local={local}/>}
     {me&&(browsePage||route.page==='profile')&&<nav className="bottom-nav" aria-label="Main navigation">
-      <button type="button" className={`bottom-nav-item${['home','for-you','following'].includes(route.page)?' active':''}`} aria-current={['home','for-you','following'].includes(route.page)?'page':undefined} onClick={()=>void go('for-you')}><House size={24} aria-hidden="true"/><span>Home</span></button>
-      <button type="button" className="bottom-nav-item" aria-disabled="true" title="Coming soon"><Clapperboard size={24} aria-hidden="true"/><span>Shorts</span></button>
-      <button type="button" className="bottom-nav-create" aria-label="Create post" onClick={startPost}><Plus size={26} aria-hidden="true"/></button>
-      <button type="button" className="bottom-nav-item" aria-disabled="true" title="Coming soon"><MessageCircle size={24} aria-hidden="true"/><span>Messages</span></button>
-      <button type="button" className={`bottom-nav-item${route.page==='profile'&&route.value===me.username?' active':''}`} onClick={()=>void go('profile',me.username)}><UserRound size={24} aria-hidden="true"/><span>Profile</span></button>
+      <button type="button" className={`bottom-nav-item${['home','for-you','following'].includes(route.page)?' active':''}`} aria-current={['home','for-you','following'].includes(route.page)?'page':undefined} onClick={()=>void go('for-you')}><HomeIcon filled={['home','for-you','following'].includes(route.page)}/><span>Home</span></button>
+      <button type="button" className="bottom-nav-item" aria-disabled="true" title="Coming soon"><ShortsIcon/><span>Shorts</span></button>
+      <button type="button" className="bottom-nav-create" aria-label="Create post" onClick={startPost}><Plus size={30} strokeWidth={2.8} aria-hidden="true"/></button>
+      <button type="button" className="bottom-nav-item" aria-disabled="true" title="Coming soon"><MessagesIcon/><span>Messages</span></button>
+      <button type="button" className={`bottom-nav-item${route.page==='profile'&&route.value===me.username?' active':''}`} onClick={()=>void go('profile',me.username)}><ProfileIcon/><span>Profile</span></button>
     </nav>}
     {actionErrors.length>0&&<div className="action-errors" aria-label="Unsaved actions">{actionErrors.filter(error=>route.page!=='post'||error.target!==post?.id).map(error=><div key={error.id} className="action-error" role="alert"><span>{error.message}</span>{error.retry&&<button type="button" className="text-action" onClick={()=>{setActionErrors(items=>items.filter(item=>item.id!==error.id));error.retry?.();}}>Try again</button>}<button type="button" className="icon-button" aria-label="Dismiss error" onClick={()=>setActionErrors(items=>items.filter(item=>item.id!==error.id))}><X size={16}/></button></div>)}</div>}
     {toast&&<div className="toast" role="status"><Check size={16}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={15}/></button></div>}
