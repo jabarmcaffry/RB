@@ -413,7 +413,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   },[local]);
   const [connectionList,setConnectionList]=useState<ConnectionList|null>(null);
   const [analyticsOpenId,setAnalyticsOpenId]=useState<string|null>(null);
-  const [menu,setMenu]=useState<'account'|null>(null);
+  const [menu,setMenu]=useState<'account'|'notifications'|null>(null);
   const [toast,setToast]=useState('');
   const [actionErrors,setActionErrors]=useState<{id:string;message:string;retry?:()=>void;target?:string}[]>([]);
   const failed=(error:Error,retry?:()=>void,target?:string)=>setActionErrors(current=>[...current.filter(item=>!target||item.target!==target),{id:uid(),message:error.message,retry,target}]);
@@ -447,7 +447,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const resetReplyNav=()=>{replyScrollPositions.current.clear();setReplyNav({stack:[],depth:0});};
   const [ai,setAi]=useState(false);
   const replyRef=useRef<HTMLTextAreaElement>(null);
-  const menuRef=useRef<HTMLDivElement>(null);
+  const menuRef=useRef<HTMLElement>(null);
   const preferences=getSettings(data);
   const me=data.people.find(p=>p.id===data.current);
   const audienceOverride=draftAudience?.accountId===me?.id?draftAudience?.value:undefined;
@@ -1469,18 +1469,25 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     </details> : undefined;
   const notificationList=notices.length?notices.slice().reverse().map(n=><div className="notice-item" key={n.id}><button className={`notice ${n.read?'':'unread'}`} onClick={()=>{void markNotificationsRead([n.id]);if(n.post.startsWith('profile:')){const target=person(n.post.slice(8));if(target)go('profile',target.username);}else go('post',n.post);}}><Avatar person={person(n.actor)} size="small"/><span className="notice-content"><PersonName person={person(n.actor)}/><span>{n.text}</span><small>{relative(n.created)}</small></span></button>{n.kind==='followRequest'&&me&&hasFollowRequest(n.actor,me.id)&&<div className="notice-request-actions"><button className="button primary small-button" onClick={()=>resolveRequest(n.actor,true)}>Approve</button><button className="button secondary small-button" onClick={()=>resolveRequest(n.actor,false)}>Decline</button></div>}</div>):<div className="panel-empty"><Bell size={25}/><strong>No notifications yet</strong><p>Updates about replies and followed accounts will appear here.</p></div>;
   return <div className={`app ${browsePage?'browse-app':'focus-app'} ${route.page==='home'?'home-app':''} ${route.page==='for-you'||route.page==='following'?'feed-app':''} ${route.page==='settings'?'settings-app':''} ${route.page==='not-found'?'not-found-app':''}`}>
-    {browsePage&&<><header className={`header${me?' header-has-profile':''}`}>
-      {me&&<button type="button" className="header-profile-tab" aria-label={`View ${me.name}'s profile${unread>0?`, ${unread} unread notifications`:''}`} onClick={()=>go('profile',me.username)}>
-        <span className="header-profile-avatar"><Avatar person={me} size="medium"/>{unread>0&&<span className="header-profile-unread" aria-hidden="true">{unread>99?'99+':unread}</span>}</span>
-        <span className="header-profile-copy"><strong>{me.name}</strong><small>@{me.username}</small></span>
-      </button>}
+    {browsePage&&<><header ref={menuRef} className={`header${me?' header-has-profile':''}`}>
+      {me&&<div className="header-profile-control">
+        <button type="button" className="header-profile-tab" aria-label="Account menu" aria-haspopup="true" aria-expanded={menu==='account'} aria-controls="header-account-panel" onClick={()=>setMenu(menu==='account'?null:'account')}>
+          <span className="header-profile-avatar"><Avatar person={me} size="medium"/></span>
+          <span className="header-profile-copy"><strong>{me.name}</strong><small>@{me.username}</small></span>
+          <ChevronDown className="header-profile-chevron" size={14}/>
+        </button>
+        {unread>0&&<button type="button" className="header-profile-unread" aria-label={`Open notifications, ${unread} unread`} aria-haspopup="true" aria-expanded={menu==='notifications'} aria-controls="header-notifications-panel" onClick={()=>setMenu(menu==='notifications'?null:'notifications')}>{unread>99?'99+':unread}</button>}
+      </div>}
       <a className="wordmark" href={routeHref({page:defaultTab(data),value:''})} aria-label="Rebur home" onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(defaultTab(data));}}}><img className="brand-logo" src="/logo.svg" alt="" width={32} height={32}/><span className="brand-name">Rebur</span><span className="beta-badge brand-beta">Beta</span></a>
       {route.page!=='home'&&route.page!=='for-you'&&route.page!=='following'&&route.page!=='settings'&&<div className="header-search">{searchBox()}</div>}
-      <div className="header-actions" ref={menuRef}>
+      <div className="header-actions">
       <button type="button" className={`icon-button header-search-trigger${feedHeader?'':' mobile-header-search'}${feedHeader&&feedSearchOpen?' selected':''}`} aria-label={feedHeader&&feedSearchOpen?'Close search':'Search'} aria-expanded={feedHeader?feedSearchOpen:undefined} aria-controls={feedHeader?'feed-search':undefined} onClick={activateHeaderSearch}>{feedHeader&&feedSearchOpen?<X size={20}/>:<Search size={20} strokeWidth={1.6}/>}</button>
       {me&&<div className="menu-anchor"><button className="icon-button header-create-button" aria-label="Create post" title="Create post" onClick={startPost}><Plus size={19}/></button></div>}
-      <div className={`menu-anchor account-menu-anchor${me?' has-account-menu':''}`}>{me?<button className="account-button" aria-label="Account menu" aria-expanded={menu==='account'} onClick={()=>setMenu(menu==='account'?null:'account')}><Avatar person={me} size="small"/><ChevronDown size={13}/></button>:<button className="button join-button" onClick={()=>setModal({kind:'account',id:waitlistSession?'waitlist':undefined})}>{waitlistSession?'Your waitlist':'Join'}<ArrowRight size={15}/></button>}{menu==='account'&&me&&<div className="dropdown account-panel"><button onClick={()=>go('profile',me.username)}><UserRound size={17}/>Profile</button><button onClick={()=>go('notifications')}><Bell size={17}/>Notifications{unread>0&&<strong className="unread-notice-count">{unread}</strong>}</button><button onClick={()=>{setMenu(null);go('settings');}}><Settings size={17}/>Settings</button>{!local&&<button onClick={()=>{setMenu(null);setModal({kind:'account',id:'waitlist'});}}><Users size={17}/>Beta invitations</button>}<div className="menu-divider"/><button onClick={()=>void signOut()}><LogOut size={17}/>Sign out</button></div>}</div>
-    </div>{feedHeader&&feedSearchOpen&&<div id="feed-search" className="feed-search-form" onKeyDown={e=>{if(e.key==='Escape'){setFeedSearchOpen(false);document.querySelector<HTMLButtonElement>('[aria-controls="feed-search"]')?.focus();}}}>{searchBox(false,true)}</div>}</header>
+      <div className={`menu-anchor account-menu-anchor${me?' has-account-menu':''}`}>{me?<button className="account-button desktop-account-button" aria-label="Account menu" aria-expanded={menu==='account'} aria-controls="header-account-panel" onClick={()=>setMenu(menu==='account'?null:'account')}><Avatar person={me} size="small"/><ChevronDown size={13}/></button>:<button className="button join-button" onClick={()=>setModal({kind:'account',id:waitlistSession?'waitlist':undefined})}>{waitlistSession?'Your waitlist':'Join'}<ArrowRight size={15}/></button>}</div>
+      </div>
+      {menu==='account'&&me&&<div id="header-account-panel" className="dropdown account-panel header-account-panel"><button onClick={()=>go('profile',me.username)}><UserRound size={17}/>Profile</button><button onClick={()=>go('notifications')}><Bell size={17}/>Notifications{unread>0&&<strong className="unread-notice-count">{unread}</strong>}</button><button onClick={()=>{setMenu(null);go('settings');}}><Settings size={17}/>Settings</button>{!local&&<button onClick={()=>{setMenu(null);setModal({kind:'account',id:'waitlist'});}}><Users size={17}/>Beta invitations</button>}<div className="menu-divider"/><button onClick={()=>void signOut()}><LogOut size={17}/>Sign out</button></div>}
+      {menu==='notifications'&&me&&<div id="header-notifications-panel" className="dropdown account-notification-panel header-notification-panel" role="region" aria-label="Recent notifications"><div className="header-notifications-heading"><strong>Notifications</strong>{unread>0&&<button type="button" onClick={()=>void markNotificationsRead()}>Mark all read</button>}</div>{notificationList}<button type="button" className="header-notifications-all" onClick={()=>{setMenu(null);go('notifications');}}>View all notifications<Bell size={15}/></button></div>}
+      {feedHeader&&feedSearchOpen&&<div id="feed-search" className="feed-search-form" onKeyDown={e=>{if(e.key==='Escape'){setFeedSearchOpen(false);document.querySelector<HTMLButtonElement>('[aria-controls="feed-search"]')?.focus();}}}>{searchBox(false,true)}</div>}</header>
     {me&&<nav className="primary-tabs" aria-label="Main navigation"><div className="primary-tabs-inner"><button className={route.page==='for-you'||route.page==='following'?'active':''} aria-current={route.page==='for-you'||route.page==='following'?'page':undefined} onClick={()=>go(preferences.followingFeed?'following':'for-you')}>For You</button><button className={route.page==='home'||route.page==='search'?'active':''} aria-current={route.page==='home'||route.page==='search'?'page':undefined} onClick={()=>go('home')}>Search</button></div></nav>}</>}
     {!browsePage&&route.page!=='not-found'&&<PageBar
       title={pageTitle} onBack={back}
