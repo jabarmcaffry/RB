@@ -1,9 +1,9 @@
 import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent,type ReactNode} from 'react';
-import {ArrowLeft} from 'lucide-react';
+import {ArrowLeft,X} from 'lucide-react';
 import './conversation-sheet.css';
 
-export function ConversationSheet({onClose,onBack,children,footer,actions}:{
-  onClose:()=>void;onBack?:()=>void;actions?:ReactNode;
+export function ConversationSheet({onClose,onBack,children,footer}:{
+  onClose:()=>void;onBack?:()=>void;
   children:ReactNode;footer:ReactNode;
 }){
   const [expanded,setExpanded]=useState(false);
@@ -50,7 +50,7 @@ export function ConversationSheet({onClose,onBack,children,footer,actions}:{
         <button type="button" className="icon-button conversation-back" aria-label={onBack?'Back to conversation':'Close conversation'} onClick={onBack||onClose}><ArrowLeft size={22}/></button>
         <h2>Post</h2>
         <div className="conversation-header-actions">
-          {actions}
+          <button type="button" className="icon-button" aria-label="Close replies" onClick={onClose}><X size={21}/></button>
         </div>
       </header>
       <div className="replies-sheet-body">{children}</div>
