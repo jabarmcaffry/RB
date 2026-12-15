@@ -954,7 +954,7 @@ html[data-theme="dark"] .header-actions .header-create-button:hover{background:#
 html[data-theme="dark"] .bottom-nav-create{background:#fff;color:#0b0b0b}
 
 /* Post editor: top bar, writing area, and a toolbar docked above the keyboard. */
-dialog:has(.create-post-composer) .plain-dialog-close{display:none}
+dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{display:none}
 .composer-topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .composer-title{font-size:15px;font-weight:650;color:var(--ink)}
 .composer-topbar .composer-post{min-height:34px;padding:6px 18px;border-radius:999px}
@@ -963,18 +963,18 @@ dialog:has(.create-post-composer) .plain-dialog-close{display:none}
 .composer-tool-button:disabled{opacity:.4}
 .composer-tool-count{font-size:11px;font-weight:600;color:var(--muted)}
 @media(max-width:760px){
-  dialog:has(.create-post-composer){position:fixed;top:var(--vv-top,0px);right:auto;bottom:auto;left:0;width:100%!important;max-width:100%!important;height:var(--vv-height,100dvh);max-height:none!important;margin:0!important;padding:0;border:0;border-radius:0;overflow:hidden;background:var(--paper)}
-  dialog:has(.create-post-composer) .dialog-inner{display:flex;flex-direction:column;height:100%;padding:0!important;overflow:hidden}
-  dialog:has(.create-post-composer) .create-post-composer{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;padding:0!important;border:0;border-radius:0;background:var(--paper);box-shadow:none}
-  dialog:has(.create-post-composer) .composer-topbar{margin:0;padding:10px 12px;border-bottom:1px solid var(--border)}
-  dialog:has(.create-post-composer) .create-post-composer>.result-meta{padding:14px 16px 0}
-  dialog:has(.create-post-composer) .composer-blocks{flex:1 1 auto;min-height:0;overflow-y:auto;padding:0 16px 16px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-  dialog:has(.create-post-composer) .create-post-composer .create-post-body{border:0!important;border-radius:0;background:transparent!important;box-shadow:none!important;padding:0!important;margin-top:12px;font-size:17px;line-height:1.5}
-  dialog:has(.create-post-composer) .create-post-composer .composer-blocks .composer-text-block:only-child .create-post-body{min-height:180px!important}
-  dialog:has(.create-post-composer) .composer-toolbar{position:static;flex:0 0 auto;flex-direction:row!important;flex-wrap:nowrap;align-items:center;gap:8px;margin:0;padding:6px 8px calc(6px + var(--composer-inset,env(safe-area-inset-bottom,0px)));border-top:1px solid var(--border);background:var(--paper)}
-  dialog:has(.create-post-composer) .composer-options{flex:1 1 auto;flex-wrap:nowrap;gap:2px;margin:0;min-width:0}
-  dialog:has(.create-post-composer) .composer-media-limit{display:none}
-  dialog:has(.create-post-composer) .composer-bottom{flex:0 0 auto;margin:0;padding-right:6px}
+  dialog:has(.create-post-composer:not(.edit-post-composer)){position:fixed;top:var(--vv-top,0px);right:auto;bottom:auto;left:0;width:100%!important;max-width:100%!important;height:var(--vv-height,100dvh);max-height:none!important;margin:0!important;padding:0;border:0;border-radius:0;overflow:hidden;background:var(--paper)}
+  dialog:has(.create-post-composer:not(.edit-post-composer)) .dialog-inner{display:flex;flex-direction:column;height:100%;padding:0!important;overflow:hidden}
+  dialog:has(.create-post-composer:not(.edit-post-composer)) .create-post-composer{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;padding:0!important;border:0;border-radius:0;background:var(--paper);box-shadow:none}
+  dialog:has(.create-post-composer:not(.edit-post-composer)) .composer-topbar{margin:0;padding:10px 12px;border-bottom:1px solid var(--border)}
+  dialog:has(.create-post-composer:not(.edit-post-composer)) .create-post-composer>.result-meta{padding:14px 16px 0}
+  dialog:has(.create-post-composer:not(.edit-post-composer)) .composer-blocks{flex:1 1 auto;min-height:0;overflow-y:auto;padding:0 16px 16px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+  dialog:has(.create-post-composer:not(.edit-post-composer)) .create-post-composer .create-post-body{border:0!important;border-radius:0;background:transparent!important;box-shadow:none!important;padding:0!important;margin-top:12px;font-size:17px;line-height:1.5}
+  dialog:has(.create-post-composer:not(.edit-post-composer)) .create-post-composer .composer-blocks .composer-text-block:only-child .create-post-body{min-height:180px!important}
+  dialog:has(.create-post-composer:not(.edit-post-composer)) .composer-toolbar{position:static;flex:0 0 auto;flex-direction:row!important;flex-wrap:nowrap;align-items:center;gap:8px;margin:0;padding:6px 8px calc(6px + var(--composer-inset,env(safe-area-inset-bottom,0px)));border-top:1px solid var(--border);background:var(--paper)}
+  dialog:has(.create-post-composer:not(.edit-post-composer)) .composer-options{flex:1 1 auto;flex-wrap:nowrap;gap:2px;margin:0;min-width:0}
+  dialog:has(.create-post-composer:not(.edit-post-composer)) .composer-media-limit{display:none}
+  dialog:has(.create-post-composer:not(.edit-post-composer)) .composer-bottom{flex:0 0 auto;margin:0;padding-right:6px}
 }
 
 .composer-tool-button.composer-ai-toggle.active{background:var(--soft);color:var(--ink)}

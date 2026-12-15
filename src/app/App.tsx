@@ -81,7 +81,7 @@ function ReplyEntry({reply,...v}:ReplyViewProps&{reply:Reply}) {
     {count>0&&<button className="reply-open" aria-label={'Show '+label} onClick={()=>v.onOpen(reply.id)}>{label}<ArrowRight size={15}/></button>}
   </div>;
 }
-function ReplyPanel({postId,parentId,roots,originalPost,originalContext,scrollPositions,...v}:ReplyViewProps&{postId:string;parentId?:string;roots:Reply[];originalPost:ReactNode;originalContext:ReactNode;scrollPositions:Map<string,number>}) {
+function ReplyPanel({postId,parentId,roots,originalPost,originalContext,scrollPositions,pageScroll=false,...v}:ReplyViewProps&{postId:string;parentId?:string;roots:Reply[];originalPost:ReactNode;originalContext:ReactNode;scrollPositions:Map<string,number>;pageScroll?:boolean}) {
   const viewRef=useRef<HTMLDivElement>(null),selectedRef=useRef<HTMLDivElement>(null),historyRef=useRef<HTMLDivElement>(null);
   const parent=parentId?v.replies.find(reply=>reply.id===parentId):undefined;
   const ancestors=parent?conversationAncestors(v.replies,parent.id):[];
@@ -91,22 +91,29 @@ function ReplyPanel({postId,parentId,roots,originalPost,originalContext,scrollPo
     if(!panel)return;
     const key=postId+':'+(parentId||'post'),saved=scrollPositions.get(key);
     if(parentId)panel.focus({preventScroll:true});
+    const scroller:HTMLElement|Window=pageScroll?window:panel;
+    const read=()=>pageScroll?window.scrollY:panel.scrollTop;
+    const write=(y:number)=>{if(pageScroll)window.scrollTo(0,y);else panel.scrollTop=y;};
+    const top=(element:HTMLElement)=>pageScroll?element.getBoundingClientRect().top+window.scrollY:element.offsetTop;
     let userScrolled=false;
     const align=()=>{
       if(userScrolled)return;
-      if(saved!==undefined){panel.scrollTop=saved;return;}
-      if(parentId){if(selectedRef.current)panel.scrollTop=Math.max(0,selectedRef.current.offsetTop-12);return;}
+      if(saved!==undefined){write(saved);return;}
+      if(parentId){if(selectedRef.current)write(Math.max(0,top(selectedRef.current)-(pageScroll?64:12)));return;}
+      if(pageScroll){write(0);return;}
       const anchor=panel.querySelector<HTMLElement>('.conversation-original .post-footer')||panel.querySelector<HTMLElement>('.conversation-replies-heading');
-      panel.scrollTop=Math.max(0,(anchor?.offsetTop??0)-56);
+      write(Math.max(0,(anchor?.offsetTop??0)-56));
     };
     const markScrolled=()=>{userScrolled=true;};
+    const remember=()=>scrollPositions.set(key,read());
     align();
     const observer=new ResizeObserver(align);
     if(historyRef.current)observer.observe(historyRef.current);
     observer.observe(panel);
-    panel.addEventListener('wheel',markScrolled,{passive:true});panel.addEventListener('touchstart',markScrolled,{passive:true});panel.addEventListener('pointerdown',markScrolled,{passive:true});panel.addEventListener('keydown',markScrolled);
-    return()=>{scrollPositions.set(key,panel.scrollTop);observer.disconnect();panel.removeEventListener('wheel',markScrolled);panel.removeEventListener('touchstart',markScrolled);panel.removeEventListener('pointerdown',markScrolled);panel.removeEventListener('keydown',markScrolled);};
-  },[postId,parentId,scrollPositions]);
+    scroller.addEventListener('wheel',markScrolled,{passive:true});scroller.addEventListener('touchstart',markScrolled,{passive:true});scroller.addEventListener('pointerdown',markScrolled,{passive:true});scroller.addEventListener('keydown',markScrolled);
+    if(pageScroll)window.addEventListener('scroll',remember,{passive:true});
+    return()=>{if(!pageScroll)remember();observer.disconnect();scroller.removeEventListener('wheel',markScrolled);scroller.removeEventListener('touchstart',markScrolled);scroller.removeEventListener('pointerdown',markScrolled);scroller.removeEventListener('keydown',markScrolled);if(pageScroll)window.removeEventListener('scroll',remember);};
+  },[postId,parentId,scrollPositions,pageScroll]);
   const count=parent?replyDescendantCount(v.replies,parent.id):v.replies.length;
   return <div ref={viewRef} className="replies-panel conversation-panel" onScroll={event=>scrollPositions.set(postId+':'+(parentId||'post'),event.currentTarget.scrollTop)} tabIndex={0} aria-label={parent?'Reply conversation':'Post and replies'}>
     {parentId&&!parent?<div className="reply-empty">This reply is no longer available.</div>:<>
@@ -201,13 +208,13 @@ type PostEdit={audience?:PostAudience;blocks?:PostBlock[]};
 function postContentSignature(blocks:PostBlock[]){
   return JSON.stringify(blocks.flatMap(block=>block.type==='media'?[['media',block.attachment.id]]:block.text.trim()?[['text',block.text.trim()]]:[]));
 }
+function initialPostBlocks(post:Post):PostBlock[]{
+  const stored:PostBlock[]=post.blocks?.length?post.blocks:attachmentsOf(post).map(attachment=>({type:'media' as const,attachment}));
+  return stored.some(block=>block.type==='text')?stored:[{type:'text',text:post.text},...stored];
+}
 function EditPostForm({post,author,dataSaver,onSave}:{post:Post;author?:Person;dataSaver:boolean;onSave:(edit:PostEdit)=>void}){
   const limit=postCharacterLimit();
-  const [initialBlocks]=useState(()=>{
-    const stored=post.blocks?.length?post.blocks:attachmentsOf(post).map(attachment=>({type:'media' as const,attachment}));
-    const blocks:PostBlock[]=stored.some(block=>block.type==='text')?stored:[{type:'text',text:post.text},...stored];
-    return blocks.map((block,index)=>({...block,key:index}));
-  });
+  const [initialBlocks]=useState(()=>initialPostBlocks(post).map((block,index)=>({...block,key:index})));
   const [blocks,setBlocks]=useState(initialBlocks);
   const originalAudience=post.audience||'everyone';
   const [audience,setAudience]=useState(originalAudience);
@@ -681,7 +688,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     if(route.page!=='post'||!post||!replyId||openedReplyLocation.current===routerLocation.key)return;
     const reply=visibleContentData.replies.find(reply=>(reply.id===replyId||reply.shortId===replyId)&&reply.post===post.id&&!blocked.includes(reply.author));
     if(!reply)return;
-    openedReplyLocation.current=routerLocation.key;setRepliesOpen(true);setRepliesPostId(post.id);setReplyNav({stack:[reply.id],depth:1});
+    openedReplyLocation.current=routerLocation.key;setReplyNav({stack:[reply.id],depth:1});
   },[routerLocation.key,routerLocation.state,route.page,route.replyId,post,visibleContentData.replies]);
   useEffect(()=>{setQuery(route.page==='search'?route.value:'');},[route.page,route.value]);
   useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(''),4000);return()=>clearTimeout(timer);},[toast]);
@@ -873,7 +880,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     setModal(null);setToast('Changes saved.');
   };
   const saveEditedPost=(post:Post,{audience,blocks}:PostEdit)=>{
-    const content=blocks&&blocksSummary(blocks);
+    // Only real content changes count as an edit; an audience change alone never marks a post edited.
+    const content=blocks&&postContentSignature(blocks)!==postContentSignature(initialPostBlocks(post))?blocksSummary(blocks):undefined;
     if(content&&content.text!==post.text&&!mentionsAllowed(content.text))return;
     const previousVersion:ContentVersion|undefined=content&&content.text!==post.text?{text:post.text,savedAt:Date.now()}:undefined;
     const apply=(current:Data):Data=>({...current,posts:current.posts.map(item=>item.id===post.id?{
@@ -1290,7 +1298,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     setRepliesHistory(previous.history);
     setRepliesPostId(previous.postId);setReplyParent(undefined);setReplyNav(previous.nav);
   };
-  const repliesSheet=(p:Post)=>{
+  const conversationParts=(p:Post,pageMode=false)=>{
+    const openPost=()=>{if(pageMode){setReplyParent(undefined);resetReplyNav();}else go('post',p.id);};
     const replies=visibleContentData.replies.filter(r=>r.post===p.id&&!blocked.includes(r.author));
     const canReply=!!me&&canReplyToPost(data,p,me.id);
     const roots=replyThreads(p.id).map(thread=>thread.root);
@@ -1298,16 +1307,19 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const targetReply=conversationReplyTarget(replies,p.id,selectedId,replyParent);
     const author=person(p.author),replyingTo=targetReply?person(targetReply.author):replyParent===null?person(p.author):undefined;
     const view:ReplyViewProps={replies,person,postMenu,actions:replyActions,onOpen:openReply,onProfile:id=>go('profile',person(id)?.username||''),openHistory};
-    const content=postGroups(p).map((group,index)=>group.type==='text'?<div className="post-body conversation-post-link" key={index}><LinkifiedText text={group.text}/></div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>);
-    return <ConversationSheet onClose={closeReplies} onBack={replyNav.depth||repliesHistory.length?backConversation:undefined}
-      footer={<form className="reply-composer notes-composer" onSubmit={sendReply}>
+    const content=postGroups(p).filter(group=>!pageMode||p.publicationState!=='held'||group.type==='text').map((group,index)=>group.type==='text'?<div className="post-body conversation-post-link" key={index}><LinkifiedText text={group.text}/></div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>);
+    const footer=<form className="reply-composer notes-composer" onSubmit={sendReply}>
         {(targetReply||replyParent===null)&&<div className="replying-to"><span>Replying to @{replyingTo?.username||'unknown'}</span>{replyParent!==undefined&&<button type="button" className="icon-button" aria-label="Cancel reply to person" onClick={()=>setReplyParent(undefined)}><X size={14}/></button>}</div>}
         <div className="reply-input-row"><Avatar person={me} size="small"/><textarea ref={replyRef} aria-label="Your reply" placeholder={me&&!canReply?'Replies are limited for this post.':targetReply?'Reply to this comment…':'Post your reply…'} disabled={!!me&&!canReply} value={replyDraft} onChange={event=>setReplyDraft(event.target.value)} maxLength={3000} rows={1} required/><button className="button primary small-button conversation-send" aria-label={me?'Post reply':'Join to reply'} disabled={!replyDraft.trim()||!!me&&!canReply}><ArrowRight size={18}/></button></div>
-      </form>}>
-      {<ReplyPanel key={p.id+':'+(selectedId||'post')} postId={p.id} parentId={selectedId} roots={roots} scrollPositions={replyScrollPositions.current} {...view}
-        originalPost={<article className="conversation-original" onClick={event=>{const target=event.target as Element;if(target.closest('a,button,input,textarea,select,summary,.media-set'))return;go('post',p.id);}}><div className="conversation-original-header">{postIdentity(p)}{postMenu(p.id,p.author,'post')}</div>{content}{renderQuote(p,true)}{p.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(p,true,true)}</article>}
-        originalContext={<article className="conversation-original-context" onClick={event=>{const target=event.target as Element;if(target.closest('a,button,input,textarea,select,summary,.media-set'))return;go('post',p.id);}}><div className="conversation-context-avatar"><button className="reply-author-avatar" aria-label={'View '+(author?.name||'author')+' profile'} onClick={()=>go('profile',author?.username||'')}><Avatar person={author} size="small"/></button></div><div className="conversation-context-main"><div className="conversation-context-header"><button className="reply-author-profile" onClick={()=>go('profile',author?.username||'')}><PersonName person={author}/></button><a className="conversation-original-link" href={routeHref({page:'post',value:p.id})} onClick={event=>{if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();go('post',p.id);}}}>Original post<ArrowRight size={13}/></a></div>{content}{renderQuote(p,true)}{postActions(p,false,true)}</div></article>}/>}
-    </ConversationSheet>;
+      </form>;
+    const panel=<ReplyPanel key={p.id+':'+(selectedId||'post')} postId={p.id} parentId={selectedId} roots={roots} scrollPositions={replyScrollPositions.current} pageScroll={pageMode} {...view}
+        originalPost={<article className="conversation-original" onClick={event=>{if(pageMode)return;const target=event.target as Element;if(target.closest('a,button,input,textarea,select,summary,.media-set'))return;openPost();}}><div className="conversation-original-header">{postIdentity(p)}{pageMode&&p.author!==me?.id&&followButton(p.author)}{postMenu(p.id,p.author,'post')}</div>{pageMode&&postProcessingStatus(p)}{content}{renderQuote(p,true)}{p.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(p,true,true)}</article>}
+        originalContext={<article className="conversation-original-context" onClick={event=>{const target=event.target as Element;if(target.closest('a,button,input,textarea,select,summary,.media-set'))return;openPost();}}><div className="conversation-context-avatar"><button className="reply-author-avatar" aria-label={'View '+(author?.name||'author')+' profile'} onClick={()=>go('profile',author?.username||'')}><Avatar person={author} size="small"/></button></div><div className="conversation-context-main"><div className="conversation-context-header"><button className="reply-author-profile" onClick={()=>go('profile',author?.username||'')}><PersonName person={author}/></button><a className="conversation-original-link" href={routeHref({page:'post',value:p.id})} onClick={event=>{if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();openPost();}}}>Original post<ArrowRight size={13}/></a></div>{content}{renderQuote(p,true)}{postActions(p,false,true)}</div></article>}/>;
+    return {panel,footer};
+  };
+  const repliesSheet=(p:Post)=>{
+    const {panel,footer}=conversationParts(p);
+    return <ConversationSheet onClose={closeReplies} onBack={replyNav.depth||repliesHistory.length?backConversation:undefined} footer={footer}>{panel}</ConversationSheet>;
   };
   const compactCount=(count:number)=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(count);
   const voteButtons=(p:Post)=><span className="post-votes" role="group" aria-label="Post feedback">{(['like','dislike'] as const).map(direction=>{const active=direction==='like'?isLiked(p.id):!!me&&(data.dislikes?.[p.id]||[]).includes(me.id);const Icon=direction==='like'?ThumbsUp:ThumbsDown;return <button key={direction} className={`vote-button ${active?'active':''}`} title={direction==='like'?'Show me more like this':'Show me less of this post'} aria-label={direction==='like'?'Show me more like this':'Show me less of this post'} aria-pressed={!!active} onClick={()=>vote(p.id,direction)}><Icon size={17} fill={active?'currentColor':'none'}/>{direction==='like'&&<span className="action-count">{compactCount(p.serverBacked?(p.serverLikeCount||0):(data.likes[p.id]||[]).length)}</span>}</button>;})}</span>;
@@ -1333,7 +1345,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const likes=reply.serverBacked?(reply.serverLikeCount||0):(data.likes[reply.id]||[]).length;
     const disliked=!!me&&(data.dislikes?.[reply.id]||[]).includes(me.id);
     return <div className="reply-actions" role="group" aria-label="Comment actions">
-      <button type="button" className="text-action" title="Reply" aria-label="Reply to comment" onClick={()=>{if(!repliesOpen||repliesPost?.id!==reply.post)openReplies(reply.post);setReplyParent(reply.id);replyRef.current?.focus();}}><MessageCircle size={16}/><span>{compactNumber(replyDescendantCount(visibleContentData.replies,reply.id))}</span></button>
+      <button type="button" className="text-action" title="Reply" aria-label="Reply to comment" onClick={()=>{const onPostPage=route.page==='post'&&!repliesOpen&&repliesPost?.id===reply.post;if(!onPostPage&&(!repliesOpen||repliesPost?.id!==reply.post))openReplies(reply.post);setReplyParent(reply.id);replyRef.current?.focus();}}><MessageCircle size={16}/><span>{compactNumber(replyDescendantCount(visibleContentData.replies,reply.id))}</span></button>
       <button type="button" className={'text-action '+(isLiked(reply.id)?'active':'')} title="Like reply" aria-label="Like reply" aria-pressed={isLiked(reply.id)} onClick={()=>like(reply.id)}><ThumbsUp size={16} fill={isLiked(reply.id)?'currentColor':'none'}/><span>{compactNumber(likes)}</span></button>
       <button type="button" className={'text-action '+(disliked?'active':'')} title="Dislike reply" aria-label="Dislike reply" aria-pressed={disliked} onClick={()=>void dislikeReply(reply)}><ThumbsDown size={16} fill={disliked?'currentColor':'none'}/></button>
       {replyRepostButton(reply)}{saveButton(reply)}
@@ -1501,7 +1513,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       {feedHeader&&feedSearchOpen&&<div id="feed-search" className="feed-search-form" onKeyDown={e=>{if(e.key==='Escape'){setFeedSearchOpen(false);document.querySelector<HTMLButtonElement>('[aria-controls="feed-search"]')?.focus();}}}>{searchBox(false,true)}</div>}</header>
     {me&&<nav className="primary-tabs" aria-label="Main navigation"><div className="primary-tabs-inner"><button className={route.page==='for-you'||route.page==='following'?'active':''} aria-current={route.page==='for-you'||route.page==='following'?'page':undefined} onClick={()=>go(preferences.followingFeed?'following':'for-you')}>For You</button><button className={route.page==='home'||route.page==='search'?'active':''} aria-current={route.page==='home'||route.page==='search'?'page':undefined} onClick={()=>go('home')}>Search</button></div></nav>}</>}
     {!browsePage&&route.page!=='not-found'&&<PageBar
-      title={pageTitle} onBack={back}
+      title={pageTitle} onBack={route.page==='post'&&(replyNav.depth||repliesHistory.length)?backConversation:back}
       backLabel={settingsSection&&(!canGoBack||backState?.settingsParent)?'Back to Settings':'Go back'}
       actions={route.page==='post'
         ?(post&&!blocked.includes(post.author)?postMenu(post.id,post.author,'post'):undefined)
@@ -1518,12 +1530,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
 
       {route.page==='search'&&<div className="content-shell results-layout search-layout"><section className="results-main"><div className="results-heading search-results-heading"><h1 className="sr-only">Search results</h1><p className="search-result-count">{discovery.loading&&!resultCount?'Searching…':`${resultCount.toLocaleString()} ${resultCount===1?'result':'results'}${discovery.hasMore?' loaded':''}`}</p><button className="button secondary small-button" onClick={startPost}><Plus size={15}/>Create a post</button></div>{route.value.startsWith('@')?<div className="profile-results">{data.people.filter(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id)).map(p=><button className="person-result" key={p.id} onClick={()=>go('profile',p.username)}><Avatar person={p}/><span className="person-summary"><PersonName person={p}/>{p.bio&&<small>{p.bio}</small>}</span><ChevronRight size={18}/></button>)}{!data.people.some(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id))&&empty('No profiles found','Try searching for another username.')}</div>:results.length?renderRanked(results,'search'):!discovery.loading&&!discovery.error&&empty('Nothing here just yet','Why not be the first to share something?',<Search size={26}/>,!me&&!waitlistSession&&!local?<button type="button" className="button primary small-button" onClick={()=>setModal({kind:'account',id:'signup'})}>Join the waitlist<ArrowRight size={15} aria-hidden="true"/></button>:undefined) }{!route.value.startsWith('@')&&discoveryControls}</section></div>}
       {route.page==='notifications'&&<div className="notifications-page narrow-content"><div className="notifications-page-heading"><div><h1>Notifications</h1><p>Updates about replies, follows, and activity on your account.</p></div>{unread>0&&<button className="button secondary small-button" onClick={()=>void markNotificationsRead()}>Mark all read</button>}</div><section className="notifications-list" aria-label="Notifications">{notificationList}</section></div>}
-      {route.page==='post'&&(post&&!blocked.includes(post.author)?<div className="discussion-shell"><article className="discussion"><div className="discussion-meta">
-        {postIdentity(post)}
-        <div className="discussion-controls" key={post.id}>
-          {post.author!==me?.id&&followButton(post.author)}
-        </div>
-        </div><h1 className="sr-only">Post</h1>{postProcessingStatus(post)}{postGroups(post).filter(group=>post.publicationState!=='held'||group.type==='text').map((group,index)=>group.type==='text'?<div className="post-body" key={index}><LinkifiedText text={group.text}/></div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>)} {renderQuote(post)}{post.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(post,true)}</article><section className="replies-section"><button type="button" className="replies-bar" aria-haspopup="dialog" onClick={()=>setRepliesOpen(true)}><h2>Replies <span className="reply-count">{compactCount(visibleReplies(post.id).length)}</span></h2></button>{replyList(post.id)}</section></div>:<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
+      {route.page==='post'&&(post&&!blocked.includes(post.author)?(()=>{const {panel,footer}=conversationParts(post,true);return <div className="discussion-shell conversation-sheet conversation-page"><h1 className="sr-only">Post</h1>{panel}<div className="replies-sheet-footer conversation-page-footer">{footer}</div></div>;})():<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
       {route.page==='profile'&&<h1 className="sr-only">{profile?`${profile.name} profile`:'Profile'}</h1>}
       {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-top"><Avatar person={profile} size="large"/><div className="profile-identity">
         <div className="profile-name-line"><h2>{profile.name}<VerifiedBadge verified={profile.verified}/></h2><span className="profile-username">@{profile.username}</span></div>
