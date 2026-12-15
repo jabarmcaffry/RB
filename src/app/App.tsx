@@ -1541,8 +1541,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       <a className="wordmark" href={routeHref({page:defaultTab(data),value:''})} aria-label="Rebur home" onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(defaultTab(data));}}}><img className="brand-logo" src="/logo.svg" alt="" width={32} height={32}/><span className="brand-name">Rebur</span><span className="beta-badge brand-beta">Beta</span></a>
       {route.page!=='home'&&route.page!=='for-you'&&route.page!=='following'&&route.page!=='settings'&&<div className="header-search">{searchBox()}</div>}
       <div className="header-actions">
-      <button type="button" className="icon-button header-search-trigger header-surprise-button" aria-label="Surprise me" title="Surprise me" onClick={surprise}><Shuffle size={19} strokeWidth={1.6}/></button>
       <button type="button" className={`icon-button header-search-trigger${feedHeader?'':' mobile-header-search'}${feedHeader&&feedSearchOpen?' selected':''}`} aria-label={feedHeader&&feedSearchOpen?'Close search':'Search'} aria-expanded={feedHeader?feedSearchOpen:undefined} aria-controls={feedHeader?'feed-search':undefined} onClick={activateHeaderSearch}>{feedHeader&&feedSearchOpen?<X size={20}/>:<Search size={20} strokeWidth={1.6}/>}</button>
+      <button type="button" className="icon-button header-search-trigger header-surprise-button" aria-label="Surprise me" title="Surprise me" onClick={surprise}><Shuffle size={19} strokeWidth={1.6}/></button>
       <div className={`menu-anchor account-menu-anchor${me?' has-account-menu':''}`}>{me?<button className="account-button desktop-account-button" aria-label="Open account sidebar" aria-haspopup="dialog" aria-expanded={drawerOpen} aria-controls="account-drawer" onClick={()=>{setMenu(null);setDrawerOpen(true);}}><Avatar person={me} size="small"/></button>:<button className="button join-button" onClick={()=>setModal({kind:'account',id:waitlistSession?'waitlist':undefined})}>{waitlistSession?'Your waitlist':'Join'}<ArrowRight size={15}/></button>}</div>
       </div>
       {feedHeader&&feedSearchOpen&&<div id="feed-search" className="feed-search-form" onKeyDown={e=>{if(e.key==='Escape'){setFeedSearchOpen(false);document.querySelector<HTMLButtonElement>('[aria-controls="feed-search"]')?.focus();}}}>{searchBox(false,true)}</div>}</header>
@@ -1612,7 +1612,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
           <button type="button" className="icon-button account-drawer-close" aria-label="Close sidebar" autoFocus onClick={closeDrawerAnimated}><X size={20}/></button>
         </div>
         <nav className="account-drawer-nav" aria-label="Account">
-          <button type="button" onClick={()=>{setDrawerOpen(false);go('profile',me.username);}}><UserRound size={20}/>Profile</button>
           <button type="button" onClick={()=>{setDrawerOpen(false);go('notifications');}}><Bell size={20}/>Notifications{unread>0&&<strong className="account-drawer-count">{unread>99?'99+':unread}</strong>}</button>
           <button type="button" onClick={()=>{setDrawerOpen(false);go('settings');}}><Settings size={20}/>Settings</button>
           {!local&&<button type="button" onClick={()=>{setDrawerOpen(false);setModal({kind:'account',id:'waitlist'});}}><Users size={20}/>Beta invitations</button>}
