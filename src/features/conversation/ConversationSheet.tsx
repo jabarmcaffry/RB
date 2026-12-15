@@ -1,16 +1,16 @@
 import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent,type ReactNode} from 'react';
-import {ArrowLeft,X} from 'lucide-react';
+import {ArrowLeft} from 'lucide-react';
 import './conversation-sheet.css';
 
-export function ConversationSheet({onClose,onBack,children,footer}:{
-  onClose:()=>void;onBack?:()=>void;
+export function ConversationSheet({onClose,onBack,children,footer,actions}:{
+  onClose:()=>void;onBack?:()=>void;actions?:ReactNode;
   children:ReactNode;footer:ReactNode;
 }){
   const [expanded,setExpanded]=useState(false);
   const ref=useRef<HTMLDivElement>(null);
   const dragStart=useRef<number|null>(null),dragged=useRef(false);
   const beginDrag=(event:ReactPointerEvent<HTMLElement>)=>{
-    if(!event.currentTarget.classList.contains('conversation-handle')&&event.target instanceof Element&&event.target.closest('button,a,input,textarea,select'))return;
+    if(!event.currentTarget.classList.contains('conversation-handle')&&event.target instanceof Element&&event.target.closest('button,a,input,textarea,select,summary,details'))return;
     dragStart.current=event.clientY;dragged.current=false;
     event.currentTarget.setPointerCapture(event.pointerId);
   };
@@ -50,7 +50,7 @@ export function ConversationSheet({onClose,onBack,children,footer}:{
         <button type="button" className="icon-button conversation-back" aria-label={onBack?'Back to conversation':'Close conversation'} onClick={onBack||onClose}><ArrowLeft size={22}/></button>
         <h2>Post</h2>
         <div className="conversation-header-actions">
-          <button type="button" className="icon-button" aria-label="Close replies" onClick={onClose}><X size={21}/></button>
+          {actions}
         </div>
       </header>
       <div className="replies-sheet-body">{children}</div>

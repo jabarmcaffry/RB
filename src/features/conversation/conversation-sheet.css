@@ -14,10 +14,10 @@
 .conversation-sheet .conversation-panel{position:absolute;inset:0;overflow:auto;padding:0 20px 24px;scrollbar-width:thin;outline:none;animation:none;background:var(--paper);overscroll-behavior:contain}
 .conversation-focal-content{min-height:100%}
 .conversation-original{padding:20px 0 6px}
-.conversation-original-header{display:flex;align-items:flex-start;gap:12px;margin-bottom:18px}
+.conversation-original-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
 .conversation-original-header>.repost-identity{flex:1;min-width:0}
 .conversation-original-header>.more-menu{margin-left:auto;flex-shrink:0}
-.conversation-sheet .conversation-original .post-body{margin:16px 0;color:var(--ink);font-size:17px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.conversation-sheet .conversation-original .post-body{margin:16px 0;color:var(--ink);font-size:15px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere}
 .conversation-sheet .post-action-row{flex-wrap:wrap;gap:12px 20px}
 .conversation-sheet .post-footer{padding-top:4px;margin-top:16px}
 .conversation-sheet .post-footer .post-stats:empty{display:none}
@@ -106,3 +106,8 @@
 /* Post page is full width, not a compact column. */
 .focus-app .discussion-shell.conversation-page{max-width:none;margin:0;padding:0}
 @media(min-width:900px){.conversation-page .conversation-panel,.conversation-page .conversation-page-footer>form{max-width:760px;margin-left:auto;margin-right:auto}}
+
+/* Sheet header: the post menu takes the place of the old close button. */
+.conversation-header{z-index:3}
+.conversation-header-actions .more-menu>summary{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;color:var(--ink)}
+.conversation-header-actions .more-menu>.dropdown{top:calc(100% + 4px);right:0}
