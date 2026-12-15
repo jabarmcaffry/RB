@@ -912,10 +912,14 @@ dialog:has(.edit-composer) .dialog-inner{padding:24px}
   .edit-composer textarea{min-height:150px}
 }
 
-/* Carousel position bars sit inside the media frame, along its bottom edge. */
-.media-carousel-multi .media-carousel-indicator{--media-segment-color:rgba(255,255,255,.45);--media-segment-active-color:#fff;position:absolute;right:12px;bottom:4px;left:12px;z-index:6;width:auto;padding:8px 0;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
-html[data-theme="dark"] .media-carousel-multi .media-carousel-indicator{--media-segment-color:rgba(255,255,255,.45);--media-segment-active-color:#fff}
-.media-carousel-multi .video-controls{min-height:68px;padding-bottom:28px}
+/* Carousel position bars sit flush on the bottom edge of the media frame. */
+.media-carousel-multi .media-carousel-indicator{--media-segment-color:rgba(255,255,255,.4);--media-segment-active-color:#fff;position:absolute;right:0;bottom:0;left:0;z-index:6;width:auto;gap:2px;padding:0;overflow:visible;border-radius:0 0 10px 10px}
+.media-carousel-multi .media-carousel-indicator::before{content:"";position:absolute;right:0;bottom:0;left:0;height:22px}
+.media-carousel-multi .media-carousel-indicator .media-carousel-segment{height:2px;border-radius:0;position:relative}
+.media-carousel-multi .media-carousel-indicator .media-carousel-segment:first-child{border-bottom-left-radius:10px}
+.media-carousel-multi .media-carousel-indicator .media-carousel-segment:last-child{border-bottom-right-radius:10px}
+html[data-theme="dark"] .media-carousel-multi .media-carousel-indicator{--media-segment-color:rgba(255,255,255,.4);--media-segment-active-color:#fff}
+.media-carousel-multi .video-controls{min-height:54px;padding-bottom:14px}
 
 /* Tighter gap between a post's content and its interaction bar. */
 .post-footer{margin-top:0}
