@@ -930,12 +930,12 @@ html[data-theme="dark"] .media-carousel-multi .media-carousel-indicator{--media-
 .bottom-nav{display:none}
 @media(max-width:760px){
   .bottom-nav{position:fixed;right:0;bottom:0;left:0;z-index:40;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--border);border-radius:0;background:var(--paper)}
-  .bottom-nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:48px;padding:0;border:0;background:none;color:var(--muted);font-size:12px;font-weight:500}
-  .bottom-nav-item svg{width:24px;height:24px}
+  .bottom-nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:44px;padding:0;border:0;background:none;color:var(--muted);font-size:11px;font-weight:500}
+  .bottom-nav-item svg{width:21px;height:21px}
   .bottom-nav-item.active{color:var(--ink);font-weight:650}
   .bottom-nav-item[aria-disabled="true"]{cursor:default}
   .bottom-nav-create{justify-self:center;display:flex;align-items:center;justify-content:center;width:46px;height:46px;padding:0;border:0;border-radius:50%;background:var(--ink);color:var(--paper)}
-  .app:has(.bottom-nav){padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+  .app:has(.bottom-nav){padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
 }
 
 /* Header profile: name + verified badge. */
@@ -949,8 +949,6 @@ html[data-theme="dark"] .media-carousel-multi .media-carousel-indicator{--media-
 .account-panel>button:hover svg{background:var(--paper);border-color:var(--line-strong)}
 
 /* Create buttons in dark mode: white fill, near-black plus. */
-html[data-theme="dark"] .header-actions .header-create-button,
-html[data-theme="dark"] .header-actions .header-create-button:hover{background:#fff;border-color:#fff;color:#0b0b0b}
 html[data-theme="dark"] .bottom-nav-create{background:#fff;color:#0b0b0b}
 
 /* Post editor: top bar, writing area, and a toolbar docked above the keyboard. */
@@ -979,3 +977,24 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
 
 .composer-tool-button.composer-ai-toggle.active{background:var(--soft);color:var(--ink)}
 .composer-tool-button.composer-ai-toggle.active .composer-tool-count{color:var(--ink)}
+
+/* Header notification bell. */
+.header-bell-button{position:relative}
+.header-bell-badge{position:absolute;top:-5px;right:-5px;display:flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--ink);color:var(--paper);font-size:10px;font-weight:700;line-height:1;box-shadow:0 0 0 2px var(--paper)}
+
+/* Account sidebar. */
+.account-drawer-layer{position:fixed;inset:0;z-index:80}
+.account-drawer-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.55);animation:conversation-fade .18s ease-out}
+.account-drawer{position:absolute;top:0;bottom:0;left:0;display:flex;flex-direction:column;width:min(320px,84vw);padding:calc(16px + env(safe-area-inset-top,0px)) 12px calc(16px + env(safe-area-inset-bottom,0px));border-right:1px solid var(--border);background:var(--paper);color:var(--ink);overflow-y:auto;animation:account-drawer-in .22s ease-out}
+.account-drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:0 4px 16px;border-bottom:1px solid var(--border)}
+.account-drawer-profile{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0;padding:0;border:0;background:none;color:inherit;text-align:left}
+.account-drawer-name{display:flex;flex-direction:column;gap:2px;min-width:0}
+.account-drawer-name strong{display:flex;align-items:center;gap:4px;font-size:17px}
+.account-drawer-name small{font-size:13px;color:var(--muted)}
+.account-drawer-close{flex:0 0 auto;width:36px;height:36px;color:var(--ink)}
+.account-drawer-nav{display:flex;flex-direction:column;gap:2px;padding-top:10px}
+.account-drawer-nav>button{display:flex;align-items:center;gap:14px;width:100%;min-height:48px;padding:0 12px;border:0;border-radius:12px;background:none;color:var(--ink);font-size:15px;font-weight:500;text-align:left}
+.account-drawer-nav>button:hover{background:var(--soft)}
+.account-drawer-nav .menu-divider{height:1px;margin:8px 4px;background:var(--border)}
+@keyframes account-drawer-in{from{transform:translateX(-100%)}to{transform:none}}
+@media(prefers-reduced-motion:reduce){.account-drawer,.account-drawer-backdrop{animation:none}}
