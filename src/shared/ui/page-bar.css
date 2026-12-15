@@ -26,3 +26,7 @@
 }
 @media(prefers-reduced-motion:reduce){.page-back{transition:none}}
 html[data-reduced-motion="true"] .page-back{transition:none}
+
+/* Centered title (post page), matching the conversation sheet header. */
+.page-bar-centered{position:relative}
+.page-bar-centered .page-bar-title{position:absolute;left:50%;flex:none;max-width:56%;transform:translateX(-50%);text-align:center;pointer-events:none}

@@ -774,6 +774,22 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     else if(settingsSection)void navigate(routeHref({page:'settings',value:''}),{replace:true,state:{...backState,settingsParent:undefined}});
     else void navigate(routeHref({page:defaultTab(data),value:''}),{replace:true});
   };
+  // If the visitor landed here from another site (or from nowhere), put our home underneath the landing page so
+  // the browser Back button stays on this domain instead of leaving for a random website.
+  useEffect(()=>{
+    const state=window.history.state as {idx?:number;usr?:unknown;key?:string;reburSeeded?:boolean}|null;
+    if(!state||state.idx!==0||state.reburSeeded)return;
+    let internalReferrer=false;
+    try{internalReferrer=!!document.referrer&&new URL(document.referrer).origin===window.location.origin;}catch{/* unreadable referrer counts as external */}
+    if(internalReferrer)return;
+    const here=window.location.pathname+window.location.search+window.location.hash;
+    const home=routeHref({page:defaultTab(data),value:''});
+    if(here===home||window.location.pathname==='/'||['home','for-you','following'].includes(route.page))return;
+    try{
+      window.history.replaceState({usr:null,key:'seed',idx:0,reburSeeded:true},'',home);
+      window.history.pushState({...state,reburSeeded:true},'',here);
+    }catch{/* history is unavailable; leave navigation untouched */}
+  },[]);
   const openSettingsSection=(value:string)=>{
     if(!value){back();return;}
     void navigate(routeHref({page:'settings',value}),{state:{...routerLocation.state,reburCanGoBack:true,settingsParent:routeHref({page:'settings',value:''})}});
@@ -979,7 +995,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const reply='post' in p;
     const url=new URL(routeHref({page:'post',value:reply?p.post:p.id,...(reply?{replyId:p.id}:{})}),window.location.origin).href;
     try{
-      if(navigator.share)await navigator.share({title:'Rebur',text:reply?p.text:excerptOf(p),url});
+      if(navigator.share)await navigator.share({url});
       else {await navigator.clipboard.writeText(url);setToast(reply?'Reply link copied.':'Post link copied.');}
       if(!reply)setData(d=>recordEngagement(d,{post:p.id,viewer,context:'share',kind:'share',at:Date.now()}));
     }catch(error){if(!(error instanceof DOMException&&error.name==='AbortError'))setToast('Could not share the link. Please try again.');}
@@ -1549,7 +1565,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       {feedHeader&&feedSearchOpen&&<div id="feed-search" className="feed-search-form" onKeyDown={e=>{if(e.key==='Escape'){setFeedSearchOpen(false);document.querySelector<HTMLButtonElement>('[aria-controls="feed-search"]')?.focus();}}}>{searchBox(false,true)}</div>}</header>
     {me&&<nav className="primary-tabs" aria-label="Main navigation"><div className="primary-tabs-inner"><button className={route.page==='for-you'||route.page==='following'?'active':''} aria-current={route.page==='for-you'||route.page==='following'?'page':undefined} onClick={()=>go(preferences.followingFeed?'following':'for-you')}>For You</button><button className={route.page==='home'||route.page==='search'?'active':''} aria-current={route.page==='home'||route.page==='search'?'page':undefined} onClick={()=>go('home')}>Search</button></div></nav>}</>}
     {!browsePage&&route.page!=='not-found'&&<PageBar
-      title={pageTitle} onBack={route.page==='post'&&(replyNav.depth||repliesHistory.length)?backConversation:back}
+      title={pageTitle} centered={route.page==='post'} onBack={route.page==='post'&&(replyNav.depth||repliesHistory.length)?backConversation:back}
       backLabel={settingsSection&&(!canGoBack||backState?.settingsParent)?'Back to Settings':'Go back'}
       actions={route.page==='post'
         ?(post&&!blocked.includes(post.author)?postMenu(post.id,post.author,'post'):undefined)
