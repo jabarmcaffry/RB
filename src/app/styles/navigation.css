@@ -275,6 +275,7 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
 
 /* Calm spacing keeps the compact header and media cards balanced at every width. */
 .header-actions{gap:12px}
+.header-profile-tab,.mobile-header-search{display:none}
 .results-main{min-width:0}
 .result{padding:28px 0 26px}
 .result:first-child{padding-top:22px}
@@ -284,6 +285,20 @@ dialog:has(.gallery-viewer){max-width:min(880px,calc(100% - 32px))}
   .header-actions{gap:8px}
   .result{padding:24px 0 22px}
   .result:first-child{padding-top:18px}
+  .header{gap:12px;padding-inline:20px}
+  .header-has-profile .wordmark{display:none}
+  .header-profile-tab{display:flex;align-items:center;gap:10px;flex:0 1 auto;min-width:0;max-width:min(62vw,calc(100% - 112px));height:58px;padding:6px 14px 6px 7px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);text-align:left}
+  .header-profile-avatar{position:relative;display:block;flex:0 0 auto}
+  .header-profile-tab .avatar[data-avatar-size="medium"]{width:44px;height:44px;font-size:13px}
+  .header-profile-unread{position:absolute;top:-4px;right:-3px;display:flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 4px;border:2px solid var(--surface);border-radius:999px;background:var(--ink);color:var(--surface);font-size:10px;font-weight:700;line-height:1}
+  .header-profile-copy{display:flex;flex-direction:column;gap:3px;min-width:0;line-height:1.1}
+  .header-profile-copy strong{overflow:hidden;color:var(--ink);font-size:15px;font-weight:650;text-overflow:ellipsis;white-space:nowrap}
+  .header-profile-copy small{overflow:hidden;color:var(--text-muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+  .header-actions .header-search-trigger,.header-actions .header-create-button{width:44px;height:44px;min-width:44px;border:1px solid var(--line-strong);border-radius:15px}
+  .header-actions .header-search-trigger{background:var(--surface);color:var(--ink)}
+  .header-actions .header-create-button{width:48px;background:var(--ink);color:var(--surface);border-color:var(--ink)}
+  .header-actions .mobile-header-search{display:inline-flex}
+  .header-actions .account-menu-anchor.has-account-menu{display:none}
 }
 @media(max-width:440px){
   .header-actions{gap:5px}
