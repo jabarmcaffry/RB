@@ -7,7 +7,7 @@ export function HomeIcon({ filled = false, ...props }: SVGProps<SVGSVGElement> &
 }
 
 export function ShortsIcon(props: SVGProps<SVGSVGElement>) {
-  return <svg {...base} {...props}><rect x="6" y="2.5" width="12" height="19" rx="3.2" /><path d="M10.6 9.4v5.2a.5.5 0 0 0 .75.43l4.3-2.6a.5.5 0 0 0 0-.86l-4.3-2.6a.5.5 0 0 0-.75.43Z" fill="currentColor" stroke="none" /></svg>;
+  return <svg {...base} {...props}><rect x="6" y="2.5" width="12" height="19" rx="3.2" /><path d="M10.6 9.9v4.2l3.6-2.1Z" fill="currentColor" strokeWidth="1.2" /></svg>;
 }
 
 export function MessagesIcon(props: SVGProps<SVGSVGElement>) {

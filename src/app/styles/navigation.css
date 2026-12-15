@@ -913,11 +913,9 @@ dialog:has(.edit-composer) .dialog-inner{padding:24px}
 }
 
 /* Carousel position bars sit flush on the bottom edge of the media frame. */
-.media-carousel-multi .media-carousel-indicator{--media-segment-color:rgba(255,255,255,.4);--media-segment-active-color:#fff;position:absolute;right:0;bottom:0;left:0;z-index:6;width:auto;gap:2px;padding:0;overflow:visible;border-radius:0 0 10px 10px}
+.media-carousel-multi .media-carousel-indicator{--media-segment-color:rgba(255,255,255,.4);--media-segment-active-color:#fff;position:absolute;right:6px;bottom:0;left:6px;z-index:6;width:auto;gap:3px;padding:0;overflow:visible;border-radius:999px}
 .media-carousel-multi .media-carousel-indicator::before{content:"";position:absolute;right:0;bottom:0;left:0;height:22px}
-.media-carousel-multi .media-carousel-indicator .media-carousel-segment{height:2px;border-radius:0;position:relative}
-.media-carousel-multi .media-carousel-indicator .media-carousel-segment:first-child{border-bottom-left-radius:10px}
-.media-carousel-multi .media-carousel-indicator .media-carousel-segment:last-child{border-bottom-right-radius:10px}
+.media-carousel-multi .media-carousel-indicator .media-carousel-segment{height:3px;border-radius:999px;position:relative}
 html[data-theme="dark"] .media-carousel-multi .media-carousel-indicator{--media-segment-color:rgba(255,255,255,.4);--media-segment-active-color:#fff}
 
 /* Tighter gap between a post's content and its interaction bar. */
@@ -939,3 +937,18 @@ html[data-theme="dark"] .media-carousel-multi .media-carousel-indicator{--media-
   .bottom-nav-create{justify-self:center;display:flex;align-items:center;justify-content:center;width:46px;height:46px;padding:0;border:0;border-radius:50%;background:var(--ink);color:var(--paper)}
   .app:has(.bottom-nav){padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
 }
+
+/* Header profile: name + verified badge. */
+.header-profile-name{display:flex;align-items:center;gap:4px;min-width:0}
+.header-profile-name strong{min-width:0}
+.header-profile-name .verified-badge{width:14px;height:14px;margin:0;vertical-align:baseline}
+
+/* Account dropdown uses the same surface as the page and bottom nav. */
+.account-panel,html[data-theme="dark"] .account-panel{background:var(--paper);border-color:var(--border)}
+.account-panel>button svg{background:var(--soft);border-color:var(--border)}
+.account-panel>button:hover svg{background:var(--paper);border-color:var(--line-strong)}
+
+/* Create buttons in dark mode: white fill, near-black plus. */
+html[data-theme="dark"] .header-actions .header-create-button,
+html[data-theme="dark"] .header-actions .header-create-button:hover{background:#fff;border-color:#fff;color:#0b0b0b}
+html[data-theme="dark"] .bottom-nav-create{background:#fff;color:#0b0b0b}
