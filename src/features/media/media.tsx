@@ -29,6 +29,7 @@ const scrollVideos=new Map<Element,ScrollVideo>();
 let activeVideo:ScrollVideo|undefined;
 let videoObserver:IntersectionObserver|undefined;
 let preferMuted=true;
+export function setMediaPreferMuted(value:boolean){preferMuted=value;}
 
 function activateVideo(next:ScrollVideo|undefined){
   if(activeVideo===next)return;
@@ -52,7 +53,7 @@ function playVideo(player:ScrollVideo,automatic=false){
 
 function updateScrollPlayback(){
   if(document.visibilityState!=='visible'){activateVideo(undefined);return;}
-  const scope=document.querySelector('[data-media-scope]');
+  const scope=document.querySelector('[data-media-scope="viewer"]')||document.querySelector('[data-media-scope]');
   const inScope=(player:ScrollVideo)=>!scope||scope.contains(player.element);
   // Keep the current video on a tie to avoid restarting clips while scrolling.
   let next=activeVideo&&inScope(activeVideo)&&activeVideo.visibility>=visibleThreshold?activeVideo:undefined;
@@ -104,7 +105,7 @@ export function isSupportedMediaFile(file:Pick<File,'name'|'type'>):boolean{
 
 export async function saveMedia(file:File):Promise<Attachment>{if(isLocalMode())return saveLocalMedia(file);throw new Error('Media uploads require the server safety and storage workflow.');}
 export async function removeMedia(id?:string):Promise<void>{if(isLocalMode()&&id?.startsWith('local-'))await removeLocalMedia(id);}
-export function PostMedia({attachment,file,blob,src,ready=true,preview=false,dataSaver=false,autoplay=false}:{dataSaver?:boolean;autoplay?:boolean;attachment?:Attachment;file?:File;blob?:Blob;src?:string;ready?:boolean;preview?:boolean}){
+export function PostMedia({attachment,file,blob,src,ready=true,preview=false,dataSaver=false,autoplay=false,immersive=false}:{dataSaver?:boolean;autoplay?:boolean;immersive?:boolean;attachment?:Attachment;file?:File;blob?:Blob;src?:string;ready?:boolean;preview?:boolean}){
   const [url,setUrl]=useState(''),[unavailable,setUnavailable]=useState(false),[playing,setPlaying]=useState(false),[hasPlayed,setHasPlayed]=useState(false),[muted,setMuted]=useState(true),[loopVideo,setLoopVideo]=useState(true),[controlsVisible,setControlsVisible]=useState(false),[playbackRate,setPlaybackRate]=useState(1),[fullscreen,setFullscreen]=useState(false),[currentTime,setCurrentTime]=useState(0),[duration,setDuration]=useState(0);
   const [preferredQuality,setPreferredQuality]=useState<VideoQuality>(readQualityPreference());
   const preferredQualityRef=useRef(preferredQuality);
@@ -231,9 +232,14 @@ export function PostMedia({attachment,file,blob,src,ready=true,preview=false,dat
   const revealControls=()=>{setControlsVisible(true);if(hideControlsTimer.current!==undefined)window.clearTimeout(hideControlsTimer.current);if(playing)hideControlsTimer.current=window.setTimeout(()=>setControlsVisible(false),2400);};
   const startHold=()=>{if(holdTimer.current!==undefined)window.clearTimeout(holdTimer.current);holdTriggered.current=false;holdTimer.current=window.setTimeout(()=>{holdTriggered.current=true;revealControls();},420);};
   const endHold=()=>{if(holdTimer.current!==undefined){window.clearTimeout(holdTimer.current);holdTimer.current=undefined;}};
-  const handleSurfaceClick=(event:React.MouseEvent)=>{event.preventDefault();event.stopPropagation();if(holdTriggered.current){holdTriggered.current=false;return;}if(!controlsVisible){revealControls();return;}togglePlayback();revealControls();};
+  const handleSurfaceClick=(event:React.MouseEvent)=>{event.preventDefault();event.stopPropagation();if(holdTriggered.current){holdTriggered.current=false;return;}if(immersive){togglePlayback();return;}if(!controlsVisible){revealControls();return;}togglePlayback();revealControls();};
   const toggleFullscreen=async()=>{
     const surface=surfaceRef.current;if(!surface)return;
+    if(!immersive&&attachment&&kind==='video'){
+      // The app opens the vertical video viewer; fall back to native fullscreen when nothing handles it.
+      const request=new CustomEvent('rebur:open-video-viewer',{cancelable:true,detail:{attachmentId:attachment.id}});
+      if(!window.dispatchEvent(request))return;
+    }
     if(document.fullscreenElement===surface){if(document.exitFullscreen)await document.exitFullscreen().catch(()=>undefined);else setFullscreen(false);return;}
     if(fullscreen){if(typeof surface.hidePopover==='function'){try{surface.hidePopover();}catch{}}setFullscreen(false);return;}
     try{if(surface.requestFullscreen){await surface.requestFullscreen();return;}}catch{}
@@ -241,7 +247,7 @@ export function PostMedia({attachment,file,blob,src,ready=true,preview=false,dat
     setFullscreen(true);
   };
   const changePlaybackRate=(value:string)=>{const rate=Number(value);setPlaybackRate(rate);if(videoRef.current)videoRef.current.playbackRate=rate;revealControls();};
-  return <span ref={kind==='video'?surfaceRef:undefined} popover={kind==='video'?'manual':undefined} className={`post-media${kind==='video'?' has-video':''}${hasPlayed?' has-played':''}${fullscreen?' is-fullscreen':''}`} onPointerMove={kind==='video'?revealControls:undefined}>
+  return <span ref={kind==='video'?surfaceRef:undefined} popover={kind==='video'?'manual':undefined} className={`post-media${kind==='video'?' has-video':''}${hasPlayed?' has-played':''}${fullscreen?' is-fullscreen':''}${immersive?' is-immersive':''}`} onPointerMove={kind==='video'?revealControls:undefined}>
     {kind==='image'?<img src={url} alt={attachment?.name||file?.name||'Attached photo'} loading="eager" decoding="async"/>:<>
         {posterUrl&&<span className="video-poster-frame" aria-hidden="true"><img className="video-poster" src={posterUrl} alt="" decoding="async"/></span>}
         <canvas ref={canvasRef} className="video-frame" role="img" aria-label={attachment?.name||file?.name||'Attached video'}/>

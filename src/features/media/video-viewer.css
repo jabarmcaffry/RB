@@ -1,0 +1,22 @@
+.video-viewer{--ink:#fff;--muted:#a3a3a3;--paper:#000;--border:#2a2a2a;--soft:#1a1a1a;--line-strong:#3a3a3a;position:fixed;inset:0;z-index:58;background:#000;color:#fff;animation:conversation-fade .16s ease-out}
+.video-viewer-scroll{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;outline:none;-webkit-overflow-scrolling:touch}
+.video-viewer-page{display:grid;grid-template-rows:minmax(0,1fr) auto;height:100%;scroll-snap-align:start;scroll-snap-stop:always}
+.video-viewer-stage{position:relative;min-height:0;background:#000;overflow:hidden}
+.video-viewer-close{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:10px;z-index:6;display:flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff}
+.video-viewer-info{display:flex;flex-direction:column;gap:10px;padding:10px 16px calc(6px + env(safe-area-inset-bottom,0px));background:#000;color:#fff}
+.video-viewer-author{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.video-viewer-caption{display:-webkit-box;margin:0;overflow:hidden;color:#f1f1f1;font-size:14px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+.video-viewer .post-footer{margin:0;border:0;background:none}
+.video-viewer .post-action-row{border:0}
+.video-viewer .post-action,.video-viewer .post-action svg{color:#d9d9d9}
+.video-viewer .post-action.active,.video-viewer .post-action.active svg{color:#fff}
+.video-viewer .post-action .action-label{display:none}
+/* Player inside the viewer: fills the stage, controls pinned to its bottom edge. */
+.post-media.has-video.is-immersive{position:absolute;inset:0;display:block;width:100%;height:100%;margin:0;border-radius:0;background:#000}
+.post-media.is-immersive .video-poster-frame{position:absolute;inset:0;width:100%;height:100%;max-height:none}
+.post-media.is-immersive .video-poster,.post-media.is-immersive .video-frame{width:100%;height:100%;max-height:none;object-fit:contain}
+.video-viewer .video-top-controls{display:none}
+.video-viewer .video-controls{padding:6px 16px 10px;background:linear-gradient(transparent,rgba(0,0,0,.7))}
+.video-viewer .video-controls.is-hidden:not(:focus-within){opacity:1;pointer-events:auto}
+.video-viewer .video-controls>.video-control-button:first-child{display:none}
+@media(prefers-reduced-motion:reduce){.video-viewer{animation:none}}

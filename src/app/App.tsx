@@ -38,6 +38,7 @@ import {MediaSet,PostMedia,removeMedia,isSupportedMediaFile,isVideoFile} from '.
 import { redirect, useLocation, useNavigate, useNavigationType, useLoaderData, type LoaderFunctionArgs } from 'react-router';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Camera, Image as ImageIcon, Sparkles } from 'lucide-react';
+import { VideoViewer, type VideoViewerItem } from '../features/media/VideoViewer';
 import { HomeIcon, ShortsIcon, MessagesIcon, ProfileIcon } from '../shared/ui/NavIcons';
 import { ArrowLeft, ArrowRight, Bell, BarChart3, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, EyeOff, ImagePlus, Flag, Heart, LockKeyhole, ThumbsUp, ThumbsDown, Share2, LogOut, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from '../domain/model';
@@ -424,6 +425,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const [analyticsOpenId,setAnalyticsOpenId]=useState<string|null>(null);
   const [menu,setMenu]=useState<'account'|'notifications'|null>(null);
   const [drawerOpen,setDrawerOpen]=useState(false);
+  const [videoViewer,setVideoViewer]=useState<{items:VideoViewerItem[];startKey:string}|null>(null);
   const [holdMenu,setHoldMenu]=useState<{type:'post'|'reply'|'profile';id:string;author:string}|null>(null);
   const holdTimer=useRef<number|null>(null),holdStart=useRef<{x:number;y:number}|null>(null),holdFired=useRef(false);
   const drawerRef=useRef<HTMLElement>(null),drawerBackdropRef=useRef<HTMLDivElement>(null);
@@ -777,7 +779,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       if(guestSearchHref(latestData.current,routerLocation))await preserveGuestSearch();
       void navigate(target,{state});
     }
-    setMenu(null);setDrawerOpen(false);setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);
+    setMenu(null);setDrawerOpen(false);setVideoViewer(null);setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);
     resetReplyNav();setFeedSearchOpen(false);window.scrollTo(0,0);
   };
   const backState=routerLocation.state as {reburCanGoBack?:boolean;settingsParent?:string}|null;
@@ -1199,6 +1201,23 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     setPostBody('');setDraftBlocks([{id:uid(),type:'text',text:''}]);setDraftAudience(null);caretRef.current=null;setPublishing(false);setComposing(false);setAi(false);
     go('post',id,me!.username);setToast(local?'Your test post is saved on this browser.':'Your post is saved for this session.');
   };
+  // The expand button on any feed video opens the vertical video viewer, starting at that video.
+  useEffect(()=>{
+    const open=(event:Event)=>{
+      const attachmentId=(event as CustomEvent<{attachmentId?:string}>).detail?.attachmentId;
+      if(!attachmentId)return;
+      const items:VideoViewerItem[]=[...visibleContentData.posts]
+        .filter(post=>!blocked.includes(post.author)&&post.delivery!=='failed'&&post.publicationState!=='held')
+        .sort((a,b)=>b.created-a.created)
+        .flatMap(post=>attachmentsOf(post).filter(attachment=>attachment.kind==='video').map(attachment=>({key:`${post.id}:${attachment.id}`,post,attachment})));
+      const start=items.find(item=>item.attachment.id===attachmentId);
+      if(!start)return;
+      event.preventDefault();
+      setVideoViewer({items,startKey:start.key});
+    };
+    window.addEventListener('rebur:open-video-viewer',open);
+    return()=>window.removeEventListener('rebur:open-video-viewer',open);
+  },[visibleContentData,blocked]);
   useEffect(()=>{if(!drawerOpen)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous;};},[drawerOpen]);
   useEffect(()=>{
     if(!composing)return;
@@ -1657,6 +1676,11 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
         </nav>
       </aside>
     </div>}
+    {videoViewer&&<VideoViewer items={videoViewer.items} startKey={videoViewer.startKey} onClose={()=>setVideoViewer(null)} renderInfo={item=><>
+      <div className="video-viewer-author">{postIdentity(item.post)}{item.post.author!==me?.id&&followButton(item.post.author)}</div>
+      {item.post.text.trim()&&<p className="video-viewer-caption">{item.post.text}</p>}
+      {postActions(item.post)}
+    </>}/>}
     {holdMenu&&<div className="hold-menu-layer" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setHoldMenu(null);}}}>
       <div className="hold-menu-backdrop" onClick={()=>setHoldMenu(null)}/>
       <div className="hold-menu" role="dialog" aria-modal="true" aria-label={holdMenu.type==='profile'?'Profile controls':holdMenu.type==='reply'?'Reply controls':'Post controls'}>
