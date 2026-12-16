@@ -169,6 +169,8 @@ export function toggleRepost(data: Data, postId: string, created = Date.now(), c
   if(existing)return removePost(data,existing.id);
   const post = data.posts.find(p=>p.id===postId);
   if (!post || (post.audience&&post.audience!=='everyone') || (data.blocks[user]||[]).includes(post.author)) return data;
+  // A repost without a comment adds nothing of its own, so it cannot be reposted again.
+  if ((post.quotedPost||post.quotedReply) && !post.text.trim() && !attachmentsOf(post).length) return data;
   const text=comment?.trim()||'';
   return {...data,posts:[{id,author:user,text,topic:'',created,quotedPost:postId,audience:getSettings(data,user).postAudience},...data.posts],reposts:[...(data.reposts||[]),{id,user,post:postId,created,...(text?{comment:text}:{})}]};
 }

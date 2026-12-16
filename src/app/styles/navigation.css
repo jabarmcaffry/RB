@@ -1032,3 +1032,7 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
 .thread-reply .reply-preview-byline{min-height:var(--post-avatar-size);align-items:center}
 .thread-reply .reply-preview-person strong{font-size:14px}
 .thread-reply .reply-preview-content{margin-top:2px;font-size:14px;line-height:1.6;color:var(--text-secondary,var(--ink))}
+
+/* Reposts in the detail view share the feed's indented layout. */
+.conversation-original.repost-detail>.post-footer{margin-inline-start:0}
+.conversation-original.repost-detail .post-thread-header{margin-bottom:0}

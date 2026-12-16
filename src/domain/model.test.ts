@@ -256,6 +256,17 @@ test('the Following filter is remembered per account when the feed is the defaul
 });
 
 
+test('a repost without a comment cannot be reposted again, but one with a comment can',()=>{
+  const d=structuredClone(seed);d.current='sam';const original=d.posts[0];
+  const plain=toggleRepost(d,original.id,100,'','plain-repost');
+  d.current='alex';
+  const blocked=toggleRepost({...plain,current:'alex'},'plain-repost',101,'','second');
+  assert.ok(!blocked.posts.some(p=>p.id==='second'));
+  const withComment=toggleRepost(d,original.id,102,'Take','comment-repost');
+  const allowed=toggleRepost({...withComment,current:'alex'},'comment-repost',103,'','third');
+  assert.ok(allowed.posts.some(p=>p.id==='third'));
+});
+
 test('reposts are independent posts with their own URLs and engagement',()=>{
   const d=structuredClone(seed);d.current='sam';const original=d.posts[0];
   const added=toggleRepost(d,original.id,123,'  My take  ','repost-id');
