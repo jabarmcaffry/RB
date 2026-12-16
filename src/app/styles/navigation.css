@@ -769,6 +769,8 @@ html[data-theme="dark"] .account-panel{background:var(--surface-raised);border-c
   --post-gutter:calc(var(--post-avatar-size) + var(--post-avatar-gap));
   --thread-color:var(--line-strong,var(--border));
   --context-padding:12px;
+  --thread-width:2px;
+  --connector-drop:calc(12px + var(--context-padding) + 14px);
 }
 .post-thread-chain{
   display:grid;
@@ -784,35 +786,27 @@ html[data-theme="dark"] .account-panel{background:var(--surface-raised);border-c
 .post-thread .result-body{margin-top:10px}
 .post-thread>.post-footer{margin-inline-start:var(--post-gutter)}
 .post-thread .post-action-row,.post-thread .post-stats{flex-wrap:wrap}
+.post-thread-chain.has-match{grid-template-rows:auto auto var(--connector-drop) auto}
+/* One box draws the whole connector (straight part and curve), so the two can never drift apart. */
 .post-thread-chain.has-match::before{
   content:"";
   grid-column:1;
-  grid-row:1/3;
+  grid-row:1/4;
   justify-self:start;
+  width:calc(var(--post-avatar-size) / 2 + var(--post-avatar-gap) + 1px);
   margin-block-start:calc(var(--post-avatar-size) + 5px);
   margin-inline-start:calc(var(--post-avatar-size) / 2 - 1px);
-  border-inline-start:2px solid var(--thread-color);
-  border-radius:2px;
+  border-inline-start:var(--thread-width) solid var(--thread-color);
+  border-bottom:var(--thread-width) solid var(--thread-color);
+  border-end-start-radius:12px;
   pointer-events:none;
 }
 .post-thread-match{
   grid-column:2;
-  grid-row:3;
+  grid-row:3/5;
   position:relative;
   min-width:0;
   padding-top:12px;
-}
-.post-thread-match::before{
-  content:"";
-  position:absolute;
-  inset-inline-end:100%;
-  top:0;
-  width:calc(var(--post-avatar-size) / 2 + var(--post-avatar-gap) + 1px);
-  height:calc(12px + var(--context-padding) + 14px);
-  border-inline-start:2px solid var(--thread-color);
-  border-bottom:2px solid var(--thread-color);
-  border-end-start-radius:12px;
-  pointer-events:none;
 }
 .context-preview{
   min-width:0;
@@ -1022,11 +1016,10 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
 @media(min-width:760px){.hold-menu-layer{align-items:center}.hold-menu{margin-bottom:8px}}
 
 /* Replies in search and profiles: straight line from the post avatar to the reply avatar, no indent. */
-.post-thread-chain.has-thread::before{content:"";grid-column:1;grid-row:1/4;justify-self:start;margin-block-start:calc(var(--post-avatar-size) + 5px);margin-inline-start:calc(var(--post-avatar-size) / 2 - 1px);border-inline-start:2px solid var(--thread-color);border-radius:2px;pointer-events:none}
+.post-thread-chain.has-thread::before{content:"";grid-column:1;grid-row:1/4;justify-self:start;margin-block-start:calc(var(--post-avatar-size) + 5px);margin-block-end:-8px;margin-inline-start:calc(var(--post-avatar-size) / 2 - 1px);border-inline-start:var(--thread-width) solid var(--thread-color);border-radius:var(--thread-width);pointer-events:none}
 .post-thread-actions{grid-column:2;grid-row:3;min-width:0}
 .post-thread-actions>.post-footer{margin-inline-start:0}
 .post-thread-reply{grid-column:1/-1;grid-row:4;position:relative;min-width:0;padding-top:12px}
-.post-thread-reply::before{content:"";position:absolute;top:0;left:calc(var(--post-avatar-size) / 2 - 1px);height:8px;border-inline-start:2px solid var(--thread-color);border-radius:2px;pointer-events:none}
 .thread-reply.reply-preview-card{grid-template-columns:var(--post-gutter) minmax(0,1fr);column-gap:0;padding:0}
 .thread-reply .reply-preview-avatar,.thread-reply .reply-preview-avatar .avatar{width:var(--post-avatar-size);height:var(--post-avatar-size)}
 .thread-reply .reply-preview-byline{min-height:var(--post-avatar-size);align-items:center}

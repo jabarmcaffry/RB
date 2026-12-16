@@ -39,7 +39,7 @@ import { redirect, useLocation, useNavigate, useNavigationType, useLoaderData, t
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Camera, Image as ImageIcon, Sparkles } from 'lucide-react';
 import { VideoViewer, type VideoViewerItem } from '../features/media/VideoViewer';
-import { HomeIcon, ShortsIcon, MessagesIcon, ProfileIcon } from '../shared/ui/NavIcons';
+import { HomeIcon, MessagesIcon, ProfileIcon } from '../shared/ui/NavIcons';
 import { ArrowLeft, ArrowRight, Bell, BarChart3, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, EyeOff, ImagePlus, Flag, Heart, LockKeyhole, ThumbsUp, ThumbsDown, Share2, LogOut, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from '../domain/model';
 
@@ -719,6 +719,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     openedReplyLocation.current=null;repliesSwitchRequest.current?.abort();setRepliesHistory([]);
     setConnectionList(null);setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);setMenu(null);
     resetReplyNav();setFeedSearchOpen(false);if(navigationType!=='POP')window.scrollTo(0,0);
+    if(pendingFeedSearch.current){pendingFeedSearch.current=false;setFeedSearchOpen(true);}
   },[routerLocation.key,navigationType]);
   useEffect(()=>{
     const replyId=route.replyId||(routerLocation.state as {replyId?:string}|null)?.replyId;
@@ -775,7 +776,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       void navigate(target,{state});
     }
     setMenu(null);setDrawerOpen(false);setVideoViewer(null);setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);
-    resetReplyNav();setFeedSearchOpen(false);window.scrollTo(0,0);
+    resetReplyNav();setFeedSearchOpen(false);
   };
   const backState=routerLocation.state as {reburCanGoBack?:boolean;settingsParent?:string}|null;
   const canGoBack=!!backState?.reburCanGoBack&&window.history.state?.idx>0;
@@ -1214,11 +1215,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     window.addEventListener('rebur:open-video-viewer',open);
     return()=>window.removeEventListener('rebur:open-video-viewer',open);
   },[visibleContentData,blocked]);
-  const openShorts=()=>{
-    const items=videoViewerItems();
-    if(!items.length){setToast('No videos yet.');return;}
-    setVideoViewer({items,startKey:items[0].key});
-  };
   useEffect(()=>{if(!drawerOpen)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous;};},[drawerOpen]);
   useEffect(()=>{
     if(!composing)return;
@@ -1419,7 +1415,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       </form>;
     const panel=<ReplyPanel key={p.id+':'+(selectedId||'post')} postId={p.id} parentId={selectedId} roots={roots} scrollPositions={replyScrollPositions.current} pageScroll={pageMode} anchor={pageMode?'post':repliesAnchor} {...view}
         originalPost={(p.quotedPost||p.quotedReply)
-          ?<article className="conversation-original discussion post-thread repost-detail" {...holdProps('post',p.id,p.author)}><div className="post-thread-chain has-match"><div className="result-meta post-thread-header discussion-meta">{postIdentity(p)}<div className="discussion-controls">{p.author!==me?.id&&followButton(p.author)}</div></div><div className="post-thread-content">{postProcessingStatus(p)}{content}</div><div className="post-thread-match">{renderQuote(p,true)}</div></div>{p.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(p,true,true)}</article>
+          ?<article className="conversation-original discussion post-thread repost-detail" {...holdProps('post',p.id,p.author)}><div className="post-thread-chain has-match"><div className="result-meta post-thread-header discussion-meta">{postIdentity(p)}<div className="discussion-controls">{p.author!==me?.id&&followButton(p.author)}</div></div><div className="post-thread-content">{postProcessingStatus(p)}{content}</div><div className="post-thread-match">{renderQuote(p,!pageMode)}</div></div>{p.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(p,true,true)}</article>
           :<article className="conversation-original discussion" {...holdProps('post',p.id,p.author)}><div className="conversation-original-header discussion-meta">{postIdentity(p)}<div className="discussion-controls">{p.author!==me?.id&&followButton(p.author)}</div></div>{postProcessingStatus(p)}{content}{p.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(p,true,true)}</article>}
         originalContext={<article className="conversation-original-context" onClick={event=>{const target=event.target as Element;if(target.closest('a,button,input,textarea,select,summary,.media-set'))return;openPost();}}><div className="conversation-context-avatar"><button className="reply-author-avatar" aria-label={'View '+(author?.name||'author')+' profile'} onClick={()=>go('profile',author?.username||'')}><Avatar person={author} size="small"/></button></div><div className="conversation-context-main"><div className="conversation-context-header"><button className="reply-author-profile" onClick={()=>go('profile',author?.username||'')}><PersonName person={author}/></button></div>{content}{renderQuote(p,true)}{postActions(p,false,true)}</div></article>}/>;
     return {panel,footer};
@@ -1597,6 +1593,14 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     if(feedHeader){setFeedSearchOpen(open=>!open);return;}
     document.querySelector<HTMLInputElement>(route.page==='home'?'.home-search input':'.header-search input')?.focus();
   };
+  const pendingFeedSearch=useRef(false);
+  const openSearchTab=()=>{
+    if(feedHeader){setFeedSearchOpen(open=>!open);return;}
+    const input=document.querySelector<HTMLInputElement>(route.page==='home'?'.home-search input':'.header-search input');
+    if(input&&input.offsetParent!==null){input.focus();return;}
+    pendingFeedSearch.current=true;
+    void go('for-you');
+  };
   const notificationList=notices.length?notices.slice().reverse().map(n=><div className="notice-item" key={n.id}><button className={`notice ${n.read?'':'unread'}`} onClick={()=>{void markNotificationsRead([n.id]);if(n.post.startsWith('profile:')){const target=person(n.post.slice(8));if(target)go('profile',target.username);}else go('post',n.post);}}><Avatar person={person(n.actor)} size="small"/><span className="notice-content"><PersonName person={person(n.actor)}/><span>{n.text}</span><small>{relative(n.created)}</small></span></button>{n.kind==='followRequest'&&me&&hasFollowRequest(n.actor,me.id)&&<div className="notice-request-actions"><button className="button primary small-button" onClick={()=>resolveRequest(n.actor,true)}>Approve</button><button className="button secondary small-button" onClick={()=>resolveRequest(n.actor,false)}>Decline</button></div>}</div>):<div className="panel-empty"><Bell size={25}/><strong>No notifications yet</strong><p>Updates about replies and followed accounts will appear here.</p></div>;
   return <div className={`app ${browsePage?'browse-app':'focus-app'} ${route.page==='home'?'home-app':''} ${route.page==='for-you'||route.page==='following'?'feed-app':''} ${route.page==='settings'?'settings-app':''} ${route.page==='not-found'?'not-found-app':''}`}>
     {browsePage&&<><header ref={menuRef} className={`header${me?' header-has-profile':''}`}>
@@ -1609,7 +1613,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       <a className="wordmark" href={routeHref({page:defaultTab(data),value:''})} aria-label="Rebur home" onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(defaultTab(data));}}}><img className="brand-logo" src="/logo.svg" alt="" width={32} height={32}/><span className="brand-name">Rebur</span><span className="beta-badge brand-beta">Beta</span></a>
       {route.page!=='home'&&route.page!=='for-you'&&route.page!=='following'&&route.page!=='settings'&&<div className="header-search">{searchBox()}</div>}
       <div className="header-actions">
-      <button type="button" className={`icon-button header-search-trigger${feedHeader?'':' mobile-header-search'}${feedHeader&&feedSearchOpen?' selected':''}`} aria-label={feedHeader&&feedSearchOpen?'Close search':'Search'} aria-expanded={feedHeader?feedSearchOpen:undefined} aria-controls={feedHeader?'feed-search':undefined} onClick={activateHeaderSearch}>{feedHeader&&feedSearchOpen?<X size={20}/>:<Search size={20} strokeWidth={1.6}/>}</button>
       <button type="button" className="icon-button header-search-trigger header-surprise-button" aria-label="Surprise me" title="Surprise me" onClick={surprise}><Shuffle size={19} strokeWidth={1.6}/></button>
       <div className={`menu-anchor account-menu-anchor${me?' has-account-menu':''}`}>{me?<button className="account-button desktop-account-button" aria-label="Open account sidebar" aria-haspopup="dialog" aria-expanded={drawerOpen} aria-controls="account-drawer" onClick={()=>{setMenu(null);setDrawerOpen(true);}}><Avatar person={me} size="small"/></button>:<button className="button join-button" onClick={()=>setModal({kind:'account',id:waitlistSession?'waitlist':undefined})}>{waitlistSession?'Your waitlist':'Join'}<ArrowRight size={15}/></button>}</div>
       </div>
@@ -1667,7 +1670,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     {(browsePage||officialPage)&&<Footer local={local}/>}
     {me&&(browsePage||route.page==='profile')&&<nav className="bottom-nav" aria-label="Main navigation">
       <button type="button" className={`bottom-nav-item${['home','for-you','following'].includes(route.page)?' active':''}`} aria-current={['home','for-you','following'].includes(route.page)?'page':undefined} onClick={()=>void go('for-you')}><HomeIcon filled={['home','for-you','following'].includes(route.page)}/><span>Home</span></button>
-      <button type="button" className="bottom-nav-item" onClick={openShorts}><ShortsIcon/><span>Shorts</span></button>
+      <button type="button" className={`bottom-nav-item${route.page==='search'||(feedHeader&&feedSearchOpen)?' active':''}`} onClick={openSearchTab}><Search size={21} strokeWidth={1.8} aria-hidden="true"/><span>Search</span></button>
       <button type="button" className="bottom-nav-create" aria-label="Create post" onClick={startPost}><Plus size={30} strokeWidth={2.8} aria-hidden="true"/></button>
       <button type="button" className="bottom-nav-item" aria-disabled="true" title="Coming soon"><MessagesIcon/><span>Messages</span></button>
       <button type="button" className={`bottom-nav-item${route.page==='profile'&&route.value===me.username?' active':''}`} onClick={()=>void go('profile',me.username)}><ProfileIcon/><span>Profile</span></button>
