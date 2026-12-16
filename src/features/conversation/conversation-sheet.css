@@ -43,11 +43,8 @@
 .reply-actions :is(.text-action,.post-action).active{color:var(--ink)}
 .reply-actions .action-label,.reply-actions .reply-repost>span:last-child:not(.action-count){display:none}
 .conversation-sheet .reply-open{margin-top:10px;font-size:12px;font-weight:500}
-.conversation-sheet .reply-entry.has-replies>.reply::after{bottom:-23px}
 .conversation-sheet .reply-entry{--av:36px;--gap:12px;position:relative}
-.conversation-sheet .reply-entry.has-replies>.reply{position:relative}
-.conversation-sheet .reply-entry.has-replies>.reply::after{content:'';position:absolute;left:18px;top:42px;bottom:-23px;width:27px;border-left:1px solid var(--muted);border-bottom:1px solid var(--muted);border-bottom-left-radius:14px;opacity:.55;pointer-events:none}
-.conversation-sheet .reply-open{display:inline-flex;align-items:center;gap:6px;min-height:24px;line-height:20px;margin:10px 0 0 48px;padding:0;background:none;border:0;color:var(--ink);font-size:12px}
+.conversation-sheet .reply-open{display:inline-flex;align-items:center;gap:6px;min-height:24px;line-height:20px;margin:12px 0 0 48px;padding:0;background:none;border:0;color:var(--ink);font-size:12px}
 .conversation-sheet .reply-open svg{color:var(--muted)}
 .conversation-sheet .reply.reply-detail{display:grid;grid-template-columns:40px minmax(0,1fr);gap:18px 12px;padding:12px 0 2px}
 .conversation-sheet .reply-detail>.reply-author-avatar .avatar{width:40px;height:40px}
@@ -111,3 +108,8 @@
 .conversation-header{z-index:3}
 .conversation-header-actions .more-menu>summary{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;color:var(--ink)}
 .conversation-header-actions .more-menu>.dropdown{top:calc(100% + 4px);right:0}
+
+/* Two reply levels: a straight line runs from the reply's avatar down to the nested reply's avatar. */
+.conversation-sheet .reply-entry-child{margin-top:14px}
+.conversation-sheet .reply-entry.has-child>.reply{position:relative}
+.conversation-sheet .reply-entry.has-child>.reply::after{content:'';position:absolute;left:17px;top:44px;bottom:-10px;width:2px;border-radius:2px;background:var(--thread-line,color-mix(in srgb,var(--muted) 45%,transparent));pointer-events:none}

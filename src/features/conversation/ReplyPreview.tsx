@@ -15,13 +15,13 @@ export function PostBylineMeta({entry,timeLabel,onHistory}:{entry:PreviewEntry;t
 
 export function ConversationPreview({person,entry,timeLabel,onProfile,onOpen,onHistory,kind='reply',label,variant='plain',href,media,replyCount,children}:{
   person?:Person;entry:PreviewEntry;timeLabel:string;onProfile:()=>void;onOpen:()=>void;onHistory?:()=>void;
-  kind?:'post'|'reply';label?:string;variant?:'plain'|'search'|'quote'|'detail';href?:string;media?:ReactNode;replyCount?:number;children?:ReactNode;
+  kind?:'post'|'reply';label?:string;variant?:'plain'|'search'|'quote'|'detail'|'thread';href?:string;media?:ReactNode;replyCount?:number;children?:ReactNode;
 }) {
   const openLabel=kind==='post'?'View original post':'View reply in conversation';
   const hasReplyCount=replyCount!==undefined;
   const replyLabel=hasReplyCount?`${replyCount.toLocaleString()} ${replyCount===1?'reply':'replies'}`:undefined;
   const framed=variant==='search'||variant==='quote';
-  const cardClass=framed?`context-preview ${variant==='quote'?'quote-context':''}`:`post-reply-preview ${variant==='detail'?'detail-reply-preview':''}`;
+  const cardClass=framed?`context-preview ${variant==='quote'?'quote-context':''}`:`post-reply-preview ${variant==='detail'?'detail-reply-preview':''}${variant==='thread'?' thread-reply':''}`;
   return <div className={`reply-preview-card ${cardClass}${hasReplyCount?' has-reply-count':''}`} onClick={event=>event.stopPropagation()}>
     <button type="button" className="reply-preview-avatar" aria-label={`View ${person?.name||(kind==='reply'?'reply author':'author')} profile`} onClick={onProfile}><Avatar person={person} size="small"/></button>
     <div className="reply-preview-main">

@@ -75,11 +75,13 @@ function ReplyArticle({reply,detail=false,...v}:ReplyViewProps&{reply:Reply;deta
   </article>;
 }
 function ReplyEntry({reply,...v}:ReplyViewProps&{reply:Reply}) {
-  const count=directReplies(v.replies,reply.id).length;
-  const label=count+' '+(count===1?'reply':'replies');
-  return <div className={'reply-entry '+(count?'has-replies':'')}>
+  const first=directReplies(v.replies,reply.id)[0];
+  const more=replyDescendantCount(v.replies,reply.id)-(first?1:0);
+  const label=more+' more '+(more===1?'reply':'replies');
+  return <div className={'reply-entry'+(first?' has-child':'')}>
     <ReplyArticle reply={reply} {...v}/>
-    {count>0&&<button className="reply-open" aria-label={'Show '+label} onClick={()=>v.onOpen(reply.id)}>{label}<ArrowRight size={15}/></button>}
+    {first&&<div className="reply-entry-child"><ReplyArticle reply={first} {...v}/></div>}
+    {more>0&&<button className="reply-open" aria-label={'Show '+label} onClick={()=>v.onOpen(reply.id)}>Show {label}<ArrowRight size={15}/></button>}
   </div>;
 }
 function ReplyPanel({postId,parentId,roots,originalPost,originalContext,scrollPositions,pageScroll=false,anchor:startAt='replies',...v}:ReplyViewProps&{postId:string;parentId?:string;roots:Reply[];originalPost:ReactNode;originalContext:ReactNode;scrollPositions:Map<string,number>;pageScroll?:boolean;anchor?:'post'|'replies'}) {
@@ -1201,15 +1203,16 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     setPostBody('');setDraftBlocks([{id:uid(),type:'text',text:''}]);setDraftAudience(null);caretRef.current=null;setPublishing(false);setComposing(false);setAi(false);
     go('post',id,me!.username);setToast(local?'Your test post is saved on this browser.':'Your post is saved for this session.');
   };
+  const videoViewerItems=():VideoViewerItem[]=>[...visibleContentData.posts]
+    .filter(post=>!blocked.includes(post.author)&&post.delivery!=='failed'&&post.publicationState!=='held')
+    .sort((a,b)=>b.created-a.created)
+    .flatMap(post=>attachmentsOf(post).filter(attachment=>attachment.kind==='video').map(attachment=>({key:`${post.id}:${attachment.id}`,post,attachment})));
   // The expand button on any feed video opens the vertical video viewer, starting at that video.
   useEffect(()=>{
     const open=(event:Event)=>{
       const attachmentId=(event as CustomEvent<{attachmentId?:string}>).detail?.attachmentId;
       if(!attachmentId)return;
-      const items:VideoViewerItem[]=[...visibleContentData.posts]
-        .filter(post=>!blocked.includes(post.author)&&post.delivery!=='failed'&&post.publicationState!=='held')
-        .sort((a,b)=>b.created-a.created)
-        .flatMap(post=>attachmentsOf(post).filter(attachment=>attachment.kind==='video').map(attachment=>({key:`${post.id}:${attachment.id}`,post,attachment})));
+      const items=videoViewerItems();
       const start=items.find(item=>item.attachment.id===attachmentId);
       if(!start)return;
       event.preventDefault();
@@ -1218,6 +1221,11 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     window.addEventListener('rebur:open-video-viewer',open);
     return()=>window.removeEventListener('rebur:open-video-viewer',open);
   },[visibleContentData,blocked]);
+  const openShorts=()=>{
+    const items=videoViewerItems();
+    if(!items.length){setToast('No videos yet.');return;}
+    setVideoViewer({items,startKey:items[0].key});
+  };
   useEffect(()=>{if(!drawerOpen)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous;};},[drawerOpen]);
   useEffect(()=>{
     if(!composing)return;
@@ -1533,16 +1541,18 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       transform={previewText} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos}
       repost={!!(p.quotedPost||p.quotedReply)} searchQuery={surface==='search'?route.value:undefined}/>;
     const matchPreview=match&&<ConversationPreview person={person(match.author)} entry={match} replyCount={previewReplyCount(match.id)} onHistory={()=>openHistory('reply',match.id,match.text,match.history)}
-      timeLabel={relative(match.created)} variant="search"
+      timeLabel={relative(match.created)} variant="thread"
       onProfile={()=>go('profile',person(match.author)?.username||'')}
       onOpen={()=>{openReplies(p.id);setReplyNav({stack:[match.id],depth:1});}}>
       <SearchPreview text={match.text} query={route.value} maxLines={3}/>
     </ConversationPreview>;
+    const quote=renderQuote(p),quoteAsReply=!match&&!!quote;
     return <article className={`result post-thread ${(p.quotedPost||p.quotedReply)?'comment-repost':''}`} key={reply?`reply:${reply.id}`:p.id} onKeyDownCapture={()=>capturePlacement(p,position)} onClickCapture={e=>{capturePlacement(p,position);const anchor=(e.target as Element).closest('a');if(anchor&&anchor.getAttribute('href')===routeHref({page:'post',value:p.id}))noteClick(p.id);}} onClick={e=>{const target=e.target as Element;if(target.closest('button,a,input,textarea,select,.context-preview'))return;go('post',p.id);}} data-post-id={listContext?p.id:undefined} data-context={listContext||undefined} data-position={listContext?(position??rankedPosts.findIndex(item=>item.id===p.id)):undefined} aria-label={(p.quotedPost||p.quotedReply)?`Open repost by ${person(p.author)?.name||'author'}`:`Open post by ${person(p.author)?.name||'author'}`}>
-      <div className={`post-thread-chain ${match?'has-match':''}`}>
+      <div className={`post-thread-chain${match?' has-thread':''}${quoteAsReply?' has-match':''}`}>
         <div className="result-meta post-thread-header">{byline}</div>
-        <div className="post-thread-content">{postProcessingStatus(p)}{body}{renderQuote(p)}</div>
-        {matchPreview&&<div className="post-thread-match">{matchPreview}</div>}
+        <div className="post-thread-content">{postProcessingStatus(p)}{body}{quoteAsReply?null:quote}</div>
+        {matchPreview&&<div className="post-thread-reply">{matchPreview}</div>}
+        {quoteAsReply&&<div className="post-thread-match">{quote}</div>}
       </div>
       {postActions(p)}
     </article>;
@@ -1656,7 +1666,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     {(browsePage||officialPage)&&<Footer local={local}/>}
     {me&&(browsePage||route.page==='profile')&&<nav className="bottom-nav" aria-label="Main navigation">
       <button type="button" className={`bottom-nav-item${['home','for-you','following'].includes(route.page)?' active':''}`} aria-current={['home','for-you','following'].includes(route.page)?'page':undefined} onClick={()=>void go('for-you')}><HomeIcon filled={['home','for-you','following'].includes(route.page)}/><span>Home</span></button>
-      <button type="button" className="bottom-nav-item" aria-disabled="true" title="Coming soon"><ShortsIcon/><span>Shorts</span></button>
+      <button type="button" className="bottom-nav-item" onClick={openShorts}><ShortsIcon/><span>Shorts</span></button>
       <button type="button" className="bottom-nav-create" aria-label="Create post" onClick={startPost}><Plus size={30} strokeWidth={2.8} aria-hidden="true"/></button>
       <button type="button" className="bottom-nav-item" aria-disabled="true" title="Coming soon"><MessagesIcon/><span>Messages</span></button>
       <button type="button" className={`bottom-nav-item${route.page==='profile'&&route.value===me.username?' active':''}`} onClick={()=>void go('profile',me.username)}><ProfileIcon/><span>Profile</span></button>

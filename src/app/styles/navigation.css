@@ -1019,3 +1019,13 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
 .hold-menu .danger-text{color:#d33}
 .hold-menu .hold-menu-cancel{justify-content:center;margin-top:4px;border-top:1px solid var(--border);border-radius:0 0 12px 12px;color:var(--muted)}
 @media(min-width:760px){.hold-menu-layer{align-items:center}.hold-menu{margin-bottom:8px}}
+
+/* Replies in search and profiles: straight line from the post avatar to the reply avatar, no indent. */
+.post-thread-chain.has-thread::before{content:"";grid-column:1;grid-row:1/3;justify-self:start;margin-block-start:calc(var(--post-avatar-size) + 5px);margin-inline-start:calc(var(--post-avatar-size) / 2 - 1px);border-inline-start:2px solid var(--thread-color);border-radius:2px;pointer-events:none}
+.post-thread-reply{grid-column:1/-1;grid-row:3;position:relative;min-width:0;padding-top:12px}
+.post-thread-reply::before{content:"";position:absolute;top:0;left:calc(var(--post-avatar-size) / 2 - 1px);height:8px;border-inline-start:2px solid var(--thread-color);border-radius:2px;pointer-events:none}
+.thread-reply.reply-preview-card{grid-template-columns:var(--post-gutter) minmax(0,1fr);column-gap:0;padding:0}
+.thread-reply .reply-preview-avatar,.thread-reply .reply-preview-avatar .avatar{width:var(--post-avatar-size);height:var(--post-avatar-size)}
+.thread-reply .reply-preview-byline{min-height:var(--post-avatar-size);align-items:center}
+.thread-reply .reply-preview-person strong{font-size:14px}
+.thread-reply .reply-preview-content{margin-top:2px;font-size:14px;line-height:1.6;color:var(--text-secondary,var(--ink))}
