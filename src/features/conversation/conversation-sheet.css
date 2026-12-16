@@ -109,5 +109,3 @@
 .conversation-header-actions .more-menu>summary{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;color:var(--ink)}
 .conversation-header-actions .more-menu>.dropdown{top:calc(100% + 4px);right:0}
 
-/* Two reply levels: the nested reply sits directly under its parent, with no connector line. */
-.conversation-sheet .reply-entry-child{margin-top:14px}

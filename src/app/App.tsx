@@ -75,11 +75,7 @@ function ReplyArticle({reply,detail=false,...v}:ReplyViewProps&{reply:Reply;deta
   </article>;
 }
 function ReplyEntry({reply,...v}:ReplyViewProps&{reply:Reply}) {
-  const first=directReplies(v.replies,reply.id)[0];
-  return <div className="reply-entry">
-    <ReplyArticle reply={reply} {...v}/>
-    {first&&<div className="reply-entry-child"><ReplyArticle reply={first} {...v}/></div>}
-  </div>;
+  return <div className="reply-entry"><ReplyArticle reply={reply} {...v}/></div>;
 }
 function ReplyPanel({postId,parentId,roots,originalPost,originalContext,scrollPositions,pageScroll=false,anchor:startAt='replies',...v}:ReplyViewProps&{postId:string;parentId?:string;roots:Reply[];originalPost:ReactNode;originalContext:ReactNode;scrollPositions:Map<string,number>;pageScroll?:boolean;anchor?:'post'|'replies'}) {
   const viewRef=useRef<HTMLDivElement>(null),selectedRef=useRef<HTMLDivElement>(null),historyRef=useRef<HTMLDivElement>(null);
@@ -1480,7 +1476,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const renderQuote=(p:Post,inReplies=false)=>{
     if(p.quotedReply){
       const reply=p.quotedReplyData||visibleContentData.replies.find(reply=>reply.id===p.quotedReply);
-      if(!reply||blocked.includes(reply.author))return <div className="context-preview quote-context unavailable-quote">Original reply unavailable.</div>;
+      if(!reply||blocked.includes(reply.author))return <div className="context-preview quote-context unavailable-quote">This reply is unavailable. It may have been deleted, removed, or made private.</div>;
       const author=person(reply.author);
       return <ConversationPreview person={author} entry={reply} timeLabel={relative(reply.created)} variant="quote" label="Reposted reply" onHistory={()=>openHistory('reply',reply.id,reply.text,reply.history)}
         onProfile={()=>go('profile',author?.username||'')} onOpen={()=>{
@@ -1498,8 +1494,11 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     }
     if(!p.quotedPost)return null;
     const original=visibleContentData.posts.find(candidate=>candidate.id===p.quotedPost);
-    if(!original||blocked.includes(original.author))return <div className="context-preview quote-context unavailable-quote">Original post unavailable.</div>;
-    const author=person(original.author),attachments=attachmentsOf(original);
+    const attachments=original?attachmentsOf(original):[];
+    // Gone, blocked, no longer public, or edited down to a repost with no comment of its own.
+    const unavailable=!original||blocked.includes(original.author)||(!!original.audience&&original.audience!=='everyone')||((!!original.quotedPost||!!original.quotedReply)&&!original.text.trim()&&!attachments.length);
+    if(unavailable||!original)return <div className="context-preview quote-context unavailable-quote">This post is unavailable. It may have been deleted, removed, or made private.</div>;
+    const author=person(original.author);
     return <ConversationPreview person={author} entry={original} timeLabel={relative(original.created)} kind="post" variant="quote" label="Reposted" onHistory={()=>openHistory('post',original.id,original.text,original.history)}
       href={routeHref({page:'post',value:original.id})} onOpen={()=>{if(inReplies)void openOriginalInReplies(original.id);else go('post',original.id);}} onProfile={()=>go('profile',author?.username||'')}
       media={<>{attachments.length>0&&<MediaSet dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={attachments} preview/>}
