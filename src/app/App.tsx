@@ -76,12 +76,9 @@ function ReplyArticle({reply,detail=false,...v}:ReplyViewProps&{reply:Reply;deta
 }
 function ReplyEntry({reply,...v}:ReplyViewProps&{reply:Reply}) {
   const first=directReplies(v.replies,reply.id)[0];
-  const more=replyDescendantCount(v.replies,reply.id)-(first?1:0);
-  const label=more+' more '+(more===1?'reply':'replies');
-  return <div className={'reply-entry'+(first?' has-child':'')}>
+  return <div className="reply-entry">
     <ReplyArticle reply={reply} {...v}/>
     {first&&<div className="reply-entry-child"><ReplyArticle reply={first} {...v}/></div>}
-    {more>0&&<button className="reply-open" aria-label={'Show '+label} onClick={()=>v.onOpen(reply.id)}>Show {label}<ArrowRight size={15}/></button>}
   </div>;
 }
 function ReplyPanel({postId,parentId,roots,originalPost,originalContext,scrollPositions,pageScroll=false,anchor:startAt='replies',...v}:ReplyViewProps&{postId:string;parentId?:string;roots:Reply[];originalPost:ReactNode;originalContext:ReactNode;scrollPositions:Map<string,number>;pageScroll?:boolean;anchor?:'post'|'replies'}) {
@@ -1456,7 +1453,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const likes=reply.serverBacked?(reply.serverLikeCount||0):(data.likes[reply.id]||[]).length;
     const disliked=!!me&&(data.dislikes?.[reply.id]||[]).includes(me.id);
     return <div className="reply-actions" role="group" aria-label="Comment actions">
-      <button type="button" className="text-action" title="Reply" aria-label="Reply to comment" onClick={()=>{const onPostPage=route.page==='post'&&!repliesOpen&&repliesPost?.id===reply.post;if(!onPostPage&&(!repliesOpen||repliesPost?.id!==reply.post))openReplies(reply.post);setReplyParent(reply.id);replyRef.current?.focus();}}><MessageCircle size={16}/><span>{compactNumber(replyDescendantCount(visibleContentData.replies,reply.id))}</span></button>
+      <button type="button" className="text-action" title="Reply" aria-label="Reply to comment" onClick={()=>{const onPostPage=route.page==='post'&&!repliesOpen&&repliesPost?.id===reply.post;if(!onPostPage&&(!repliesOpen||repliesPost?.id!==reply.post)){openReplies(reply.post);setReplyNav({stack:[reply.id],depth:1});return;}setReplyParent(reply.id);replyRef.current?.focus();}}><MessageCircle size={16}/><span>{compactNumber(replyDescendantCount(visibleContentData.replies,reply.id))}</span></button>
       <button type="button" className={'text-action '+(isLiked(reply.id)?'active':'')} title="Like reply" aria-label="Like reply" aria-pressed={isLiked(reply.id)} onClick={()=>like(reply.id)}><ThumbsUp size={16} fill={isLiked(reply.id)?'currentColor':'none'}/><span>{compactNumber(likes)}</span></button>
       <button type="button" className={'text-action '+(disliked?'active':'')} title="Dislike reply" aria-label="Dislike reply" aria-pressed={disliked} onClick={()=>void dislikeReply(reply)}><ThumbsDown size={16} fill={disliked?'currentColor':'none'}/></button>
       {replyRepostButton(reply)}{saveButton(reply)}
@@ -1543,7 +1540,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const matchPreview=match&&<ConversationPreview person={person(match.author)} entry={match} replyCount={previewReplyCount(match.id)} onHistory={()=>openHistory('reply',match.id,match.text,match.history)}
       timeLabel={relative(match.created)} variant="thread"
       onProfile={()=>go('profile',person(match.author)?.username||'')}
-      onOpen={()=>{openReplies(p.id);setReplyNav({stack:[match.id],depth:1});}}>
+      onOpen={()=>{openReplies(p.id);setReplyNav({stack:[match.id],depth:1});}}
+      media={replyActions(match)}>
       <SearchPreview text={match.text} query={route.value} maxLines={3}/>
     </ConversationPreview>;
     const quote=renderQuote(p),quoteAsReply=!match&&!!quote;
@@ -1551,10 +1549,11 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       <div className={`post-thread-chain${match?' has-thread':''}${quoteAsReply?' has-match':''}`}>
         <div className="result-meta post-thread-header">{byline}</div>
         <div className="post-thread-content">{postProcessingStatus(p)}{body}{quoteAsReply?null:quote}</div>
+        {match&&<div className="post-thread-actions">{postActions(p)}</div>}
         {matchPreview&&<div className="post-thread-reply">{matchPreview}</div>}
         {quoteAsReply&&<div className="post-thread-match">{quote}</div>}
       </div>
-      {postActions(p)}
+      {!match&&postActions(p)}
     </article>;
   };
   const postCard=(p:Post)=>renderPostCard(p);

@@ -790,8 +790,9 @@ html[data-theme="dark"] .account-panel{background:var(--surface-raised);border-c
   grid-row:1/3;
   justify-self:start;
   margin-block-start:calc(var(--post-avatar-size) + 5px);
-  margin-inline-start:calc(var(--post-avatar-size) / 2);
-  border-inline-start:1px solid var(--thread-color);
+  margin-inline-start:calc(var(--post-avatar-size) / 2 - 1px);
+  border-inline-start:2px solid var(--thread-color);
+  border-radius:2px;
   pointer-events:none;
 }
 .post-thread-match{
@@ -806,10 +807,10 @@ html[data-theme="dark"] .account-panel{background:var(--surface-raised);border-c
   position:absolute;
   inset-inline-end:100%;
   top:0;
-  width:calc(var(--post-avatar-size) / 2 + var(--post-avatar-gap));
+  width:calc(var(--post-avatar-size) / 2 + var(--post-avatar-gap) + 1px);
   height:calc(12px + var(--context-padding) + 14px);
-  border-inline-start:1px solid var(--thread-color);
-  border-bottom:1px solid var(--thread-color);
+  border-inline-start:2px solid var(--thread-color);
+  border-bottom:2px solid var(--thread-color);
   border-end-start-radius:12px;
   pointer-events:none;
 }
@@ -1021,8 +1022,10 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
 @media(min-width:760px){.hold-menu-layer{align-items:center}.hold-menu{margin-bottom:8px}}
 
 /* Replies in search and profiles: straight line from the post avatar to the reply avatar, no indent. */
-.post-thread-chain.has-thread::before{content:"";grid-column:1;grid-row:1/3;justify-self:start;margin-block-start:calc(var(--post-avatar-size) + 5px);margin-inline-start:calc(var(--post-avatar-size) / 2 - 1px);border-inline-start:2px solid var(--thread-color);border-radius:2px;pointer-events:none}
-.post-thread-reply{grid-column:1/-1;grid-row:3;position:relative;min-width:0;padding-top:12px}
+.post-thread-chain.has-thread::before{content:"";grid-column:1;grid-row:1/4;justify-self:start;margin-block-start:calc(var(--post-avatar-size) + 5px);margin-inline-start:calc(var(--post-avatar-size) / 2 - 1px);border-inline-start:2px solid var(--thread-color);border-radius:2px;pointer-events:none}
+.post-thread-actions{grid-column:2;grid-row:3;min-width:0}
+.post-thread-actions>.post-footer{margin-inline-start:0}
+.post-thread-reply{grid-column:1/-1;grid-row:4;position:relative;min-width:0;padding-top:12px}
 .post-thread-reply::before{content:"";position:absolute;top:0;left:calc(var(--post-avatar-size) / 2 - 1px);height:8px;border-inline-start:2px solid var(--thread-color);border-radius:2px;pointer-events:none}
 .thread-reply.reply-preview-card{grid-template-columns:var(--post-gutter) minmax(0,1fr);column-gap:0;padding:0}
 .thread-reply .reply-preview-avatar,.thread-reply .reply-preview-avatar .avatar{width:var(--post-avatar-size);height:var(--post-avatar-size)}
