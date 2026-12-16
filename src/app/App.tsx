@@ -731,6 +731,18 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     openedReplyLocation.current=routerLocation.key;setReplyNav({stack:[reply.id],depth:1});
   },[routerLocation.key,routerLocation.state,route.page,route.replyId,post,visibleContentData.replies]);
   useEffect(()=>{setQuery(route.page==='search'?route.value:'');},[route.page,route.value]);
+  // On the post page, keep ?r= in the address bar pointed at the reply being viewed (and drop it at the post itself).
+  const syncedReplyNav=useRef(replyNav);
+  useEffect(()=>{
+    if(syncedReplyNav.current===replyNav)return;
+    syncedReplyNav.current=replyNav;
+    if(route.page!=='post'||!post||repliesOpen)return;
+    const topId=replyNav.depth?replyNav.stack[replyNav.depth-1]:undefined;
+    const url=new URL(window.location.href);
+    if(topId){const reply=visibleContentData.replies.find(entry=>entry.id===topId);url.searchParams.set('r',reply?.shortId||topId);}
+    else url.searchParams.delete('r');
+    if(url.href!==window.location.href)window.history.replaceState(window.history.state,'',url);
+  },[replyNav]);
   useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(''),4000);return()=>clearTimeout(timer);},[toast]);
   useEffect(()=>{if(!surpriseQuiet)return;const timer=setTimeout(()=>setSurpriseQuiet(false),5000);return()=>clearTimeout(timer);},[surpriseQuiet]);
   useEffect(()=>{function close(e:PointerEvent){if(menuRef.current&&!menuRef.current.contains(e.target as Node))setMenu(null);}function escape(e:KeyboardEvent){if(e.key==='Escape')setMenu(null);}document.addEventListener('pointerdown',close);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',escape);};},[]);
