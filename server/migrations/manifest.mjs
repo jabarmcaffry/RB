@@ -49,4 +49,5 @@ export const MIGRATIONS = Object.freeze([
   '046_public_post_reply_short_ids.sql',
   '047_content_edit_history.sql',
   '048_profile_verification.sql',
+  '049_post_media_alt_text.sql',
 ]);

@@ -37,10 +37,13 @@ import {PreviewText} from '../shared/ui/PreviewText';
 import {MediaSet,PostMedia,removeMedia,isSupportedMediaFile,isVideoFile} from '../features/media/media';
 import { redirect, useLocation, useNavigate, useNavigationType, useLoaderData, type LoaderFunctionArgs } from 'react-router';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { Camera, Image as ImageIcon, Sparkles } from 'lucide-react';
-import { VideoViewer, type VideoViewerItem } from '../features/media/VideoViewer';
+import { Camera, Copy, Image as ImageIcon, Sparkles } from 'lucide-react';
+import { MessagesPage } from '../features/messages/MessagesPage';
+import { usePullToRefresh } from '../shared/hooks/pull-to-refresh';
+import { useOverlayHistory } from '../shared/hooks/overlay-history';
+import { VideoViewer, ViewerCaption, type VideoViewerItem } from '../features/media/VideoViewer';
 import { HomeIcon, MessagesIcon, ProfileIcon } from '../shared/ui/NavIcons';
-import { ArrowLeft, ArrowRight, Bell, BarChart3, Bookmark, Check, ChevronDown, ChevronRight, ChevronUp, Compass, Eye, EyeOff, ImagePlus, Flag, Heart, LockKeyhole, ThumbsUp, ThumbsDown, Share2, LogOut, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, UserRound, Users, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bell, BarChart3, Bookmark, Check, ChevronRight, Compass, Eye, EyeOff, Flag, LockKeyhole, ThumbsUp, ThumbsDown, Share2, LogOut, Mail, MessageCircle, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from '../domain/model';
 
 import { buildConversationIndex, searchConversations, matchingReply, chooseSurpriseCandidate, searchPreviewGroups, searchPreviewTarget, surpriseCandidates } from '../features/discovery/search';
@@ -62,10 +65,10 @@ function makeNotices(data:Data,actor:string,post:string,kind:NoticeKind,text:str
     data.people.some(person=>person.id===user)&&notificationsEnabled(data,user,kind==='followRequest'?'follow':kind))
     .map(user=>({id:uid(),user,actor,post,kind,text,read:false,created}));
 }
-type ReplyViewProps={replies:Reply[];person:(id:string)=>Person|undefined;hold:(id:string,author:string)=>Record<string,unknown>;actions:(reply:Reply)=>ReactNode;onOpen:(id:string)=>void;onProfile:(id:string)=>void;openHistory:(type:HistoryTarget['type'],id:string,text:string,versions?:ContentVersion[])=>void};
+type ReplyViewProps={replies:Reply[];person:(id:string)=>Person|undefined;hold:(id:string,author:string)=>Record<string,unknown>;more:(id:string,author:string)=>ReactNode;actions:(reply:Reply)=>ReactNode;onOpen:(id:string)=>void;onProfile:(id:string)=>void;openHistory:(type:HistoryTarget['type'],id:string,text:string,versions?:ContentVersion[])=>void};
 const compactNumber=(n:number)=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n);
 function ReplyArticle({reply,detail=false,...v}:ReplyViewProps&{reply:Reply;detail?:boolean}) {
-  return <article className={detail?'reply reply-detail':'reply'} {...v.hold(reply.id,reply.author)}>
+  return <article className={detail?'reply reply-detail':'reply'} {...v.hold(reply.id,reply.author)}>{v.more(reply.id,reply.author)}
     <button type="button" className="reply-author-avatar" aria-label={'View '+(v.person(reply.author)?.name||'reply author')+' profile'} onClick={()=>v.onProfile(reply.author)}><Avatar person={v.person(reply.author)} size="small"/></button>
     <div className="reply-main">
       <div className="reply-header"><button type="button" className="reply-author-profile" aria-label={'View @'+(v.person(reply.author)?.username||'unknown')+' profile'} onClick={()=>v.onProfile(reply.author)}><PersonName person={v.person(reply.author)}/></button><PostBylineMeta entry={reply} timeLabel={relative(reply.created)} onHistory={()=>v.openHistory('reply',reply.id,reply.text,reply.history)}/></div>
@@ -380,7 +383,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     catch{setStorageError('Local storage is full or unavailable. Your latest changes have not been saved.');}
   },[data,local,initial.warning]);
   const [accountStateReady,setAccountStateReady]=useState(()=>local||!!routeData.accountState);
-  const [sessionResolved,setSessionResolved]=useState(()=>local||routeData.session!==undefined);
   const route=parseRoute(data,routerLocation);
   const localRoutePath=isLocalPath(routerLocation.pathname)?routerLocation.pathname.slice(LOCAL_PREFIX.length)||'/':routerLocation.pathname;
   const isCanonicalNotFound=(localRoutePath.replace(/\/+$/,'')||'/')==='/404';
@@ -418,10 +420,12 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   },[local]);
   const [connectionList,setConnectionList]=useState<ConnectionList|null>(null);
   const [analyticsOpenId,setAnalyticsOpenId]=useState<string|null>(null);
-  const [menu,setMenu]=useState<'account'|'notifications'|null>(null);
   const [drawerOpen,setDrawerOpen]=useState(false);
   const [videoViewer,setVideoViewer]=useState<{items:VideoViewerItem[];startKey:string}|null>(null);
   const [holdMenu,setHoldMenu]=useState<{type:'post'|'reply'|'profile';id:string;author:string}|null>(null);
+  useOverlayHistory(drawerOpen,()=>setDrawerOpen(false));
+  useOverlayHistory(!!videoViewer,()=>setVideoViewer(null));
+  useOverlayHistory(!!holdMenu,()=>setHoldMenu(null));
   const holdTimer=useRef<number|null>(null),holdStart=useRef<{x:number;y:number}|null>(null),holdFired=useRef(false);
   const drawerRef=useRef<HTMLElement>(null),drawerBackdropRef=useRef<HTMLDivElement>(null);
   const drawerDrag=useRef<{x:number;y:number;dx:number;time:number;active:boolean}|null>(null),drawerDragged=useRef(false);
@@ -494,7 +498,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const resetReplyNav=()=>{replyScrollPositions.current.clear();setReplyNav({stack:[],depth:0});};
   const [ai,setAi]=useState(false);
   const replyRef=useRef<HTMLTextAreaElement>(null);
-  const menuRef=useRef<HTMLElement>(null);
   const preferences=getSettings(data);
   const me=data.people.find(p=>p.id===data.current);
   const audienceOverride=draftAudience?.accountId===me?.id?draftAudience?.value:undefined;
@@ -581,7 +584,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     }
     if(routeData.sessionError)setToast(routeData.sessionError.message);
     setAccountStateReady(!!routeData.accountState);
-    setSessionResolved(true);
   },[routeData,local]);
   useEffect(()=>{
     if(firstProfileRefresh.current){firstProfileRefresh.current=false;return;}
@@ -717,7 +719,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   useEffect(()=>{
     if(navigationType==='REPLACE'&&routerLocation.state?.reburPreserveSearch)return;
     openedReplyLocation.current=null;repliesSwitchRequest.current?.abort();setRepliesHistory([]);
-    setConnectionList(null);setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);setMenu(null);
+    setConnectionList(null);setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);
     resetReplyNav();setFeedSearchOpen(false);if(navigationType!=='POP')window.scrollTo(0,0);
   },[routerLocation.key,navigationType]);
   useEffect(()=>{
@@ -742,7 +744,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   },[replyNav]);
   useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(''),4000);return()=>clearTimeout(timer);},[toast]);
   useEffect(()=>{if(!surpriseQuiet)return;const timer=setTimeout(()=>setSurpriseQuiet(false),5000);return()=>clearTimeout(timer);},[surpriseQuiet]);
-  useEffect(()=>{function close(e:PointerEvent){if(menuRef.current&&!menuRef.current.contains(e.target as Node))setMenu(null);}function escape(e:KeyboardEvent){if(e.key==='Escape')setMenu(null);}document.addEventListener('pointerdown',close);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',escape);};},[]);
   useEffect(()=>{document.title=route.page==='post'&&post?`${excerptOf(post)} — Rebur`:route.page==='search'?`${route.value} — Rebur`:route.page==='settings'?'Settings — Rebur':route.page==='terms'?'Terms of Service — Rebur':route.page==='privacy'?'Privacy Policy — Rebur':route.page==='guidelines'?'Community Guidelines — Rebur':route.page==='help'?'Help center — Rebur':'Rebur';},[route,post]);
   const noteClick=(id:string):EntryContext|undefined=>{
     if(!listContext)return;
@@ -772,9 +773,9 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const state={reburCanGoBack:true,entry,replyId};
     if(current!==target){
       if(guestSearchHref(latestData.current,routerLocation))await preserveGuestSearch();
-      void navigate(target,{state});
+      await navigate(target,{state});
     }
-    setMenu(null);setDrawerOpen(false);setVideoViewer(null);setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);
+    setDrawerOpen(false);setVideoViewer(null);setComposing(false);setReplyParent(undefined);setRepliesOpen(false);setRepliesPostId(null);
     resetReplyNav();setFeedSearchOpen(false);
   };
   const backState=routerLocation.state as {reburCanGoBack?:boolean;settingsParent?:string}|null;
@@ -1065,7 +1066,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       setModal(null);
       setTwoStepEnabled(false);
       setTermsAcceptanceRequired(false);
-      setMenu(null);
+      
       go('home');
       setToast('Signed out of Rebur.');
     }catch{
@@ -1123,7 +1124,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     submissionRetries.current.set(pending.id,attempt);attempt();
   };
   const sendPostSnapshot=async(pending:Post,snapshot:PostSnapshotBlock[],signal:AbortSignal)=>{
-        const uploaded=new Map<string,{id:string;name:string;kind:'image'|'video'}>();let needsUploadResume=false;
+        const uploaded=new Map<string,{id:string;name:string;kind:'image'|'video';alt?:string}>();let needsUploadResume=false;
         for(const block of snapshot){
           if(block.type!=='media')continue;
           signal.throwIfAborted();let uploadId=block.uploadId||'';
@@ -1131,7 +1132,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
           catch(error){if((error as {name?:string})?.name==='AbortError'||!block.uploadId)throw error;uploadId=block.uploadId;needsUploadResume=true;}
           finally{if(block.uploadId){const preview=pending.attachments?.find(item=>item.id===block.id);if(preview)preview.uploadId=block.uploadId;await saveSubmission({kind:'post',entry:pending}).catch(()=>undefined);}}
           signal.throwIfAborted();
-          uploaded.set(block.id,{id:uploadId,name:block.file?.name||block.name||'Attachment',kind:block.file?.type.startsWith('video/')?'video':block.kind||'image'});
+          uploaded.set(block.id,{id:uploadId,name:block.file?.name||block.name||'Attachment',kind:block.file?.type.startsWith('video/')?'video':block.kind||'image',...(block.alt?.trim()?{alt:block.alt.trim().slice(0,1000)}:{})});
         }
         let position=0;const attachments=snapshot.flatMap(block=>block.type==='media'?[{...uploaded.get(block.id)!,position:position++}]:[]);
         let mediaPosition=0;const contentBlocks=snapshot.map(block=>block.type==='text'?{type:'text' as const,text:block.text}:{type:'media' as const,position:mediaPosition++});
@@ -1149,7 +1150,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
         if(item.kind==='reply'){submitReply(item.entry);continue;}
         const pending=item.entry;
         const savedBlocks=pending.blocks||[];
-        const snapshot:PostSnapshotBlock[]=savedBlocks.flatMap((block):PostSnapshotBlock[]=>block.type==='text'?[{id:uid(),type:'text',text:block.text}]:[{id:block.attachment.id,type:'media',file:block.attachment.previewFile,uploadId:block.attachment.uploadId,name:block.attachment.name,kind:block.attachment.kind}]);
+        const snapshot:PostSnapshotBlock[]=savedBlocks.flatMap((block):PostSnapshotBlock[]=>block.type==='text'?[{id:uid(),type:'text',text:block.text}]:[{id:block.attachment.id,type:'media',file:block.attachment.previewFile,uploadId:block.attachment.uploadId,name:block.attachment.name,kind:block.attachment.kind,alt:block.attachment.alt||undefined}]);
         submitPost(pending,signal=>pending.quotedPost||pending.quotedReply?actionRequest(fetch,'/api/posts',{method:'POST',body:JSON.stringify({id:pending.id,text:pending.text,audience:pending.audience,quotedPost:pending.quotedPost,quotedReply:pending.quotedReply})},signal).then(result=>({post:pending,result})):sendPostSnapshot(pending,snapshot,signal));
       }
     }).catch(()=>{if(!cancelled)setStorageError('Unfinished posts could not be restored from this device.');});
@@ -1157,6 +1158,13 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   },[me?.id]);
   const draftText=draftBlocks.flatMap(block=>block.type==='text'?[block.text]:[]).join('\n');
   const draftTextLength=Math.max(draftText.trim().length,draftBlocks.reduce((total,block)=>total+(block.type==='text'?block.text.length:0),0));
+  const [draftSaved,setDraftSaved]=useState(false);
+  useEffect(()=>{
+    setDraftSaved(false);
+    if(!composing||!draftBlocks.some(block=>block.type==='media'||block.text.trim()))return;
+    const timer=window.setTimeout(()=>setDraftSaved(true),900);
+    return()=>window.clearTimeout(timer);
+  },[draftBlocks,composing]);
   const publish=async(e:FormEvent)=>{
     e.preventDefault();
     const hasContent=draftBlocks.some(block=>block.type==='media'||block.text.trim());
@@ -1167,7 +1175,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     if(postAudience!=='private'&&!mentionsAllowed(draftText))return;
     if(isPublicServer()){
       const actor=me!,snapshot=draftBlocks.slice(),audience=postAudience;
-      const previews=snapshot.flatMap(block=>block.type==='media'?[{id:block.id,name:block.file.name,kind:block.file.type.startsWith('video/')?'video' as const:'image' as const,previewFile:block.file}]:[]);
+      const previews=snapshot.flatMap(block=>block.type==='media'?[{id:block.id,name:block.file.name,alt:block.alt,kind:block.file.type.startsWith('video/')?'video' as const:'image' as const,previewFile:block.file}]:[]);
       const pending:Post={id:uid(),author:actor.id,text:draftText,topic:'',created:Date.now(),audience,ai,serverBacked:true,attachments:previews,blocks:snapshot.flatMap((block):PostBlock[]=>block.type==='text'?[{type:'text',text:block.text}]:[{type:'media',attachment:previews.find(item=>item.id===block.id)!}])};
       setComposing(false);setPostBody('');setDraftBlocks([{id:uid(),type:'text',text:''}]);setDraftAudience(null);caretRef.current=null;setAi(false);
       submitPost(pending,signal=>sendPostSnapshot(pending,snapshot,signal));
@@ -1198,7 +1206,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   };
   const videoViewerItems=():VideoViewerItem[]=>[...visibleContentData.posts]
     .filter(post=>!blocked.includes(post.author)&&post.delivery!=='failed'&&post.publicationState!=='held')
-    .sort((a,b)=>b.created-a.created)
+    .sort((a,b)=>{const rankA=rankedPosts.findIndex(entry=>entry.id===a.id),rankB=rankedPosts.findIndex(entry=>entry.id===b.id);return rankA>=0&&rankB>=0?rankA-rankB:rankA>=0?-1:rankB>=0?1:b.created-a.created;})
     .flatMap(post=>attachmentsOf(post).filter(attachment=>attachment.kind==='video').map(attachment=>({key:`${post.id}:${attachment.id}`,post,attachment})));
   // The expand button on any feed video opens the vertical video viewer, starting at that video.
   useEffect(()=>{
@@ -1214,6 +1222,17 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     window.addEventListener('rebur:open-video-viewer',open);
     return()=>window.removeEventListener('rebur:open-video-viewer',open);
   },[visibleContentData,blocked]);
+  useEffect(()=>{
+    if(!(repliesOpen||route.page==='post')||!window.matchMedia('(pointer:coarse)').matches)return;
+    try{if(window.localStorage.getItem('rebur.holdTip'))return;window.localStorage.setItem('rebur.holdTip','1');}catch{return;}
+    setToast('Tip: press and hold a post or reply for more options.');
+  },[repliesOpen,route.page]);
+  useEffect(()=>{
+    if(!videoViewer)return;
+    const known=new Set(videoViewer.items.map(item=>item.key));
+    const added=videoViewerItems().filter(item=>!known.has(item.key));
+    if(added.length)setVideoViewer(current=>current?{...current,items:[...current.items,...added]}:current);
+  },[visibleContentData.posts.length]);
   useEffect(()=>{if(!drawerOpen)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous;};},[drawerOpen]);
   useEffect(()=>{
     if(!composing)return;
@@ -1280,8 +1299,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   };
   const repostButton=(p:Post|Reply,type:'post'|'reply'='post')=>{
     const audience='post' in p?data.posts.find(post=>post.id===p.post)?.audience:p.audience;
-    if(audience&&audience!=='everyone')return null;
-    if(type==='post'&&'quotedPost' in p&&(p.quotedPost||p.quotedReply)&&!p.text.trim()&&!attachmentsOf(p as Post).length)return null;
+    const unavailable=audience&&audience!=='everyone'?'Only public posts can be reposted.':type==='post'&&'quotedPost' in p&&(p.quotedPost||p.quotedReply)&&!p.text.trim()&&!attachmentsOf(p as Post).length?'A repost without a comment can’t be reposted.':'';
+    if(unavailable)return <button type="button" className={`${type==='reply'?'text-action reply-repost':'post-action'} is-unavailable`} aria-disabled="true" title={unavailable} aria-label={`Repost unavailable. ${unavailable}`} onClick={()=>setToast(unavailable)}><Repeat2 size={type==='reply'?15:17}/><span className={type==='reply'?'':'action-label'}>Repost</span></button>;
     const localReposts=type==='reply'?data.posts.filter(post=>post.quotedReply===p.id&&!blocked.includes(post.author)):data.posts.filter(post=>post.quotedPost===p.id&&!blocked.includes(post.author));
     const active=!!me&&(p.serverBacked?!!p.serverRepostedByViewer:localReposts.some(post=>post.author===me.id));
     const count=p.serverBacked?(p.serverRepostCount||0):localReposts.length;
@@ -1338,6 +1357,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     onContextMenu:(event:ReactMouseEvent<HTMLElement>)=>{if((event.target as Element).closest('a,input,textarea'))return;event.preventDefault();cancelHold();holdFired.current=false;openHoldMenu(type,id,author);},
     onClickCapture:(event:ReactMouseEvent<HTMLElement>)=>{if(holdFired.current){holdFired.current=false;event.preventDefault();event.stopPropagation();}},
   });
+  const moreActionsButton=(type:'post'|'reply'|'profile',id:string,author:string)=><button type="button" className="more-actions-button" aria-haspopup="dialog" onClick={event=>{event.stopPropagation();openHoldMenu(type,id,author);}}>More actions</button>;
   const holdMenuContent=(menu:{type:'post'|'reply'|'profile';id:string;author:string})=>{
     const close=()=>setHoldMenu(null);
     if(menu.type==='profile')return <>
@@ -1346,23 +1366,21 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     </>;
     const {type,id,author}=menu;
     const item=(type==='post'?data.posts:data.replies).find(entry=>entry.id===id);
+    const copyText=item?.text.trim()?<button type="button" onClick={()=>{close();void navigator.clipboard?.writeText(item.text).then(()=>setToast('Text copied.'),()=>setToast('Could not copy the text.'));}}><Copy size={18}/>Copy text</button>:null;
     return me?.id===author?<>
+      {copyText}
       {type==='post'&&<button type="button" onClick={()=>{close();setAnalyticsOpenId(id);}}><BarChart3 size={18}/>Analytics</button>}
       {!(type==='post'&&item&&'publicationState' in item&&item.publicationState==='held')&&<button type="button" onClick={()=>{close();setModal({kind:'edit',id,type});}}><Pencil size={18}/>Edit {type}</button>}
       <button type="button" className="danger-text" onClick={()=>{close();setModal({kind:'delete',id,type});}}><Trash2 size={18}/>Delete {type}</button>
     </>:<>
+      {copyText}
       <button type="button" onClick={()=>{close();if(needAccount())setModal({kind:'report',id,type});}}><Flag size={18}/>Report {type}</button>
       {type==='post'&&<button type="button" onClick={()=>{close();setProfileBlock(author,true);}}><Shield size={18}/>Block person</button>}
     </>;
   };
-  const replyList=(id:string)=>{
-    const threads=replyThreads(id);
-    if(!threads.length)return <div className="reply-empty">No replies yet.</div>;
-    const preview=threads[Math.abs([...id].reduce((sum,char)=>sum+char.charCodeAt(0),0))%threads.length].root;
-    const previewPerson=person(preview.author);
-    return <ConversationPreview variant="detail" person={previewPerson} entry={preview} replyCount={previewReplyCount(preview.id)} timeLabel={relative(preview.created)} onProfile={()=>go('profile',previewPerson?.username||'')} onHistory={()=>openHistory('reply',preview.id,preview.text,preview.history)} onOpen={()=>{openReplies(id);setReplyNav({stack:[preview.id],depth:1});}}>{preview.text}</ConversationPreview>;
-  };
   const closeReplies=()=>{repliesSwitchRequest.current?.abort();setRepliesHistory([]);setRepliesOpen(false);setRepliesPostId(null);setReplyParent(undefined);resetReplyNav();};
+  useOverlayHistory(repliesOpen&&route.page!=='post',closeReplies);
+  useOverlayHistory(composing,()=>setComposing(false));
   const openReplies=(id:string,anchor:'post'|'replies'='replies')=>{repliesSwitchRequest.current?.abort();if(!repliesOpen)setRepliesHistory([]);setRepliesAnchor(anchor);setRepliesPostId(id);setReplyParent(undefined);resetReplyNav();setRepliesOpen(true);};
   const openReply=(replyId:string)=>{repliesSwitchRequest.current?.abort();setReplyParent(undefined);setReplyNav(n=>({stack:[...n.stack.slice(0,n.depth),replyId],depth:n.depth+1}));};
   const openOriginalInReplies=async(id:string,replyId?:string)=>{
@@ -1406,7 +1424,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const selectedId=replyNav.depth?replyNav.stack[replyNav.depth-1]:undefined;
     const targetReply=conversationReplyTarget(replies,p.id,selectedId,replyParent);
     const author=person(p.author),replyingTo=targetReply?person(targetReply.author):replyParent===null?person(p.author):undefined;
-    const view:ReplyViewProps={replies,person,hold:(id,author)=>holdProps('reply',id,author),actions:replyActions,onOpen:openReply,onProfile:id=>go('profile',person(id)?.username||''),openHistory};
+    const view:ReplyViewProps={replies,person,hold:(id,author)=>holdProps('reply',id,author),more:(id,author)=>moreActionsButton('reply',id,author),actions:replyActions,onOpen:openReply,onProfile:id=>go('profile',person(id)?.username||''),openHistory};
     const content=postGroups(p).filter(group=>p.publicationState!=='held'||group.type==='text').map((group,index)=>group.type==='text'?<div className="post-body conversation-post-link" key={index}><LinkifiedText text={group.text}/></div>:<MediaSet key={index} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={group.attachments}/>);
     const footer=<form className="reply-composer notes-composer" onSubmit={sendReply}>
         {(targetReply||replyParent===null)&&<div className="replying-to"><span>Replying to @{replyingTo?.username||'unknown'}</span>{replyParent!==undefined&&<button type="button" className="icon-button" aria-label="Cancel reply to person" onClick={()=>setReplyParent(undefined)}><X size={14}/></button>}</div>}
@@ -1414,8 +1432,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       </form>;
     const panel=<ReplyPanel key={p.id+':'+(selectedId||'post')} postId={p.id} parentId={selectedId} roots={roots} scrollPositions={replyScrollPositions.current} pageScroll={pageMode} anchor={pageMode?'post':repliesAnchor} {...view}
         originalPost={(p.quotedPost||p.quotedReply)
-          ?<article className="conversation-original discussion post-thread repost-detail" {...holdProps('post',p.id,p.author)}><div className="post-thread-chain has-match"><div className="result-meta post-thread-header discussion-meta">{postIdentity(p)}<div className="discussion-controls">{p.author!==me?.id&&followButton(p.author)}</div></div><div className="post-thread-content">{postProcessingStatus(p)}{content}</div><div className="post-thread-match">{renderQuote(p,!pageMode)}</div></div>{p.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(p,true,true)}</article>
-          :<article className="conversation-original discussion" {...holdProps('post',p.id,p.author)}><div className="conversation-original-header discussion-meta">{postIdentity(p)}<div className="discussion-controls">{p.author!==me?.id&&followButton(p.author)}</div></div>{postProcessingStatus(p)}{content}{p.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(p,true,true)}</article>}
+          ?<article className="conversation-original discussion post-thread repost-detail" {...holdProps('post',p.id,p.author)}>{moreActionsButton('post',p.id,p.author)}<div className="post-thread-chain has-match"><div className="result-meta post-thread-header discussion-meta">{postIdentity(p)}<div className="discussion-controls">{p.author!==me?.id&&followButton(p.author)}</div></div><div className="post-thread-content">{postProcessingStatus(p)}{content}</div><div className="post-thread-match">{renderQuote(p,!pageMode)}</div></div>{p.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(p,true,true)}</article>
+          :<article className="conversation-original discussion" {...holdProps('post',p.id,p.author)}>{moreActionsButton('post',p.id,p.author)}<div className="conversation-original-header discussion-meta">{postIdentity(p)}<div className="discussion-controls">{p.author!==me?.id&&followButton(p.author)}</div></div>{postProcessingStatus(p)}{content}{p.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(p,true,true)}</article>}
         originalContext={<article className="conversation-original-context" onClick={event=>{const target=event.target as Element;if(target.closest('a,button,input,textarea,select,summary,.media-set'))return;openPost();}}><div className="conversation-context-avatar"><button className="reply-author-avatar" aria-label={'View '+(author?.name||'author')+' profile'} onClick={()=>go('profile',author?.username||'')}><Avatar person={author} size="small"/></button></div><div className="conversation-context-main"><div className="conversation-context-header"><button className="reply-author-profile" onClick={()=>go('profile',author?.username||'')}><PersonName person={author}/></button></div>{content}{renderQuote(p,true)}{postActions(p,false,true)}</div></article>}/>;
     return {panel,footer};
   };
@@ -1568,47 +1586,64 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const renderRanked=(posts:Post[],surface:'feed'|'search')=>posts.map((post,position)=>renderPostCard(post,{position,surface}));
   const empty=(title:string,body:ReactNode,icon:ReactNode=<Search size={25}/>,action?:ReactNode)=><div className={`empty-state${action?' empty-state--action':''}`}><span className="empty-icon">{icon}</span><h2>{title}</h2><p>{body}</p>{action&&<div className="empty-state-action">{action}</div>}</div>;
   const discoveryControls=<DiscoveryControls result={discovery} search={route.page==='search'}/>;
+  const onFeedPage=route.page==='for-you'||route.page==='following';
+  const {pull,ready:pullReady}=usePullToRefresh(onFeedPage&&!!me,()=>discovery.refresh());
+  const [newPosts,setNewPosts]=useState(false);
+  const newestLoaded=useRef(0);
+  newestLoaded.current=rankedPosts.reduce((latest,entry)=>Math.max(latest,entry.created),0);
+  useEffect(()=>{
+    setNewPosts(false);
+    if(!onFeedPage||!isPublicServer())return;
+    const timer=window.setInterval(async()=>{
+      if(document.visibilityState!=='visible')return;
+      try{
+        const params=new URLSearchParams({limit:'20'});
+        if(route.page==='following')params.set('feed','following');
+        const response=await fetch('/api/posts?'+params,{credentials:'same-origin'});
+        if(!response.ok)return;
+        const payload=await response.json();
+        const latest=Math.max(0,...(payload.posts||[]).map((post:{created:string|number})=>new Date(post.created).getTime()));
+        if(latest>newestLoaded.current)setNewPosts(true);
+      }catch{/* try again on the next check */}
+    },60000);
+    return()=>window.clearInterval(timer);
+  },[route.page]);
   const editPost=modal?.kind==='edit'&&modal.type==='post'?data.posts.find(post=>post.id===modal.id&&post.author===me?.id):undefined;
   const repostTarget=modal?.kind==='repost'?(modal.type==='reply'?data.replies.find(reply=>reply.id===modal.id):data.posts.find(post=>post.id===modal.id)):undefined;
   const composerContent=<>
     <div className="composer-blocks">{draftBlocks.map((block,index)=>block.type==='text'
       ?<div className="composer-text-block" key={block.id}><AutoTextarea value={block.text} label={draftBlocks.length>1?`Post text ${index+1}`:'Post text'} placeholder={draftBlocks.length>1?'Add more text…':'Write a post…'} autoFocus={focusBlock===block.id||(index===0&&draftBlocks.length===1)} rows={index===0&&draftBlocks.length===1?6:1} maxLength={Math.max(block.text.length,MAX_POST_CHARS-(draftTextLength-block.text.length))} onCaret={pos=>{caretRef.current={id:block.id,pos};}} onChange={text=>applyDraft(draftBlocks.map(item=>item.id===block.id?{...item,text}:item))}/>{block.keep&&!block.text&&index!==draftBlocks.length-1&&<button type="button" className="icon-button composer-remove-text" aria-label="Remove text box" onClick={()=>applyDraft(draftBlocks.filter(item=>item.id!==block.id))}><X size={14}/></button>}</div>
       :<Fragment key={block.id}>{(index===0||draftBlocks[index-1].type==='media')&&<button type="button" className="composer-add-text" onClick={()=>addDraftText(index)}>Add text</button>}<ComposerMediaRow name={block.file.name} media={<PostMedia dataSaver={preferences.dataSaver} file={block.file} preview/>}><ComposerMediaControls name={block.file.name} disabled={publishing} canMoveUp={index>0} canMoveDown={draftBlocks.slice(index+1).some(item=>item.type==='media'||item.text.trim())}
-        onMove={direction=>moveDraftBlock(index,direction)} onRemove={()=>applyDraft(draftBlocks.filter(item=>item.id!==block.id))}/></ComposerMediaRow></Fragment>)}</div>
+        onMove={direction=>moveDraftBlock(index,direction)} onRemove={()=>applyDraft(draftBlocks.filter(item=>item.id!==block.id))}/></ComposerMediaRow>{block.file.type.startsWith('image/')&&<label className="composer-alt"><span>Image description</span><input type="text" value={block.alt||''} maxLength={1000} disabled={publishing} placeholder="Describe this photo for people who can’t see it" onChange={event=>applyDraft(draftBlocks.map(item=>item.id===block.id&&item.type==='media'?{...item,alt:event.target.value}:item))}/></label>}</Fragment>)}</div>
     <div className="composer-toolbar"><div className="composer-options">{mediaUploadsEnabled&&<>{(['gallery','camera'] as const).map(source=><input key={source} ref={source==='gallery'?mediaInput:cameraInput} type="file" accept="image/*,video/*" multiple={source==='gallery'} capture={source==='camera'?'environment':undefined} hidden onChange={e=>{const selected=Array.from(e.target.files||[]);e.target.value='';if(selected.length)addDraftMedia(selected);}}/>)}<button type="button" className="composer-tool-button" aria-label="Add photos or videos" title="Add photos or videos" disabled={publishing||draftBlocks.filter(block=>block.type==='media').length>=MAX_POST_MEDIA} onClick={()=>mediaInput.current?.click()}><ImageIcon size={22}/>{draftBlocks.some(block=>block.type==='media')&&<span className="composer-tool-count">{draftBlocks.filter(block=>block.type==='media').length}/{MAX_POST_MEDIA}</span>}</button><button type="button" className="composer-tool-button" aria-label="Take a photo or video" title="Take a photo or video" disabled={publishing||draftBlocks.filter(block=>block.type==='media').length>=MAX_POST_MEDIA} onClick={()=>cameraInput.current?.click()}><Camera size={22}/></button><small className="composer-media-limit">Up to {MAX_POST_MEDIA} items; at most {MAX_POST_VIDEOS} video, {MAX_POST_VIDEO_DURATION_SECONDS/60} minutes and {Math.round(MAX_POST_VIDEO_BYTES/1048576)} MiB per video.</small></>}<button type="button" className={`composer-tool-button composer-ai-toggle${ai?' active':''}`} aria-pressed={ai} aria-label="AI-assisted content" title={ai?'AI-assisted: on':'Mark as AI-assisted'} disabled={publishing} onClick={()=>setAi(value=>!value)}><Sparkles size={22}/>{ai&&<span className="composer-tool-count">AI</span>}</button></div>
     <div className="composer-bottom"><small aria-live="polite">{draftTextLength.toLocaleString()} / {MAX_POST_CHARS.toLocaleString()}</small></div></div>
   </>;
   const composer=<form className="composer notes-composer create-post-composer" onSubmit={publish}>
-    <div className="composer-topbar"><button type="button" className="icon-button composer-close" aria-label="Close editor" onClick={()=>setComposing(false)}><X size={22}/></button><strong className="composer-title">New post</strong><button className="button primary composer-post" disabled={publishing||draftStorageReady.current!==me?.id||draftTextLength>MAX_POST_CHARS||!draftBlocks.some(block=>block.type==='media'||block.text.trim())}>{publishing?'Saving…':'Post'}</button></div>
+    <div className="composer-topbar"><button type="button" className="icon-button composer-close" aria-label="Close editor" onClick={()=>setComposing(false)}><X size={22}/></button><span className="composer-title-wrap"><strong className="composer-title">New post</strong><small className="composer-saved" aria-live="polite">{draftSaved?'Draft saved':''}</small></span><button className="button primary composer-post" disabled={publishing||draftStorageReady.current!==me?.id||draftTextLength>MAX_POST_CHARS||!draftBlocks.some(block=>block.type==='media'||block.text.trim())}>{publishing?'Saving…':'Post'}</button></div>
     <PostComposerAuthor person={me} audience={<PostAudienceSelect value={postAudience} onChange={selectPostAudience}
       disabled={publishing||draftStorageReady.current!==me?.id}/>}/>{composerContent}
   </form>;
   const notFoundAddress=notFoundDisplayUrl(route.value||`${routerLocation.pathname}${routerLocation.search}${routerLocation.hash}`,typeof window==='undefined'?'https://www.rebur.net':window.location.origin);
   const browsePage=['home','for-you','following','search'].includes(route.page);
   const officialPage=['terms','privacy','guidelines','help'].includes(route.page);
-  const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='notifications'?'Notifications':route.page==='analytics'?'Post analytics':route.page==='terms'?'Terms of Service':route.page==='privacy'?'Privacy Policy':route.page==='guidelines'?'Community Guidelines':route.page==='help'?'Help center':'Page not found';
+  const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='notifications'?'Notifications':route.page==='messages'?'Messages':route.page==='analytics'?'Post analytics':route.page==='terms'?'Terms of Service':route.page==='privacy'?'Privacy Policy':route.page==='guidelines'?'Community Guidelines':route.page==='help'?'Help center':'Page not found';
   const feedHeader=route.page==='for-you'||route.page==='following';
-  const activateHeaderSearch=()=>{
-    if(feedHeader){setFeedSearchOpen(open=>!open);return;}
-    document.querySelector<HTMLInputElement>(route.page==='home'?'.home-search input':'.header-search input')?.focus();
-  };
   const notificationList=notices.length?notices.slice().reverse().map(n=><div className="notice-item" key={n.id}><button className={`notice ${n.read?'':'unread'}`} onClick={()=>{void markNotificationsRead([n.id]);if(n.post.startsWith('profile:')){const target=person(n.post.slice(8));if(target)go('profile',target.username);}else go('post',n.post);}}><Avatar person={person(n.actor)} size="small"/><span className="notice-content"><PersonName person={person(n.actor)}/><span>{n.text}</span><small>{relative(n.created)}</small></span></button>{n.kind==='followRequest'&&me&&hasFollowRequest(n.actor,me.id)&&<div className="notice-request-actions"><button className="button primary small-button" onClick={()=>resolveRequest(n.actor,true)}>Approve</button><button className="button secondary small-button" onClick={()=>resolveRequest(n.actor,false)}>Decline</button></div>}</div>):<div className="panel-empty"><Bell size={25}/><strong>No notifications yet</strong><p>Updates about replies and followed accounts will appear here.</p></div>;
   return <div className={`app ${browsePage?'browse-app':'focus-app'} ${route.page==='home'?'home-app':''} ${route.page==='for-you'||route.page==='following'?'feed-app':''} ${route.page==='settings'?'settings-app':''} ${route.page==='not-found'?'not-found-app':''}`}>
-    {browsePage&&<><header ref={menuRef} className={`header${me?' header-has-profile':''}`}>
+    {browsePage&&<><header className={`header${me?' header-has-profile':''}`}>
       {me&&<div className="header-profile-control">
-        <button type="button" className="header-profile-tab" aria-label="Open account sidebar" aria-haspopup="dialog" aria-expanded={drawerOpen} aria-controls="account-drawer" onClick={()=>{setMenu(null);setDrawerOpen(true);}}>
-          <span className="header-profile-avatar"><Avatar person={me} size="medium"/></span>
-          
+        <button type="button" className="header-profile-tab" aria-label="Open account sidebar" aria-haspopup="dialog" aria-expanded={drawerOpen} aria-controls="account-drawer" onClick={()=>{setDrawerOpen(true);}}>
+          <span className="header-profile-avatar"><Avatar person={me} size="medium"/>{unread>0&&<span className="header-profile-badge" aria-label={`${unread} unread notifications`}>{unread>9?'9+':unread}</span>}</span>
         </button>
       </div>}
       <a className="wordmark" href={routeHref({page:defaultTab(data),value:''})} aria-label="Rebur home" onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(defaultTab(data));}}}><img className="brand-logo" src="/logo.svg" alt="" width={32} height={32}/><span className="brand-name">Rebur</span><span className="beta-badge brand-beta">Beta</span></a>
       {route.page!=='home'&&route.page!=='for-you'&&route.page!=='following'&&route.page!=='settings'&&<div className="header-search">{searchBox()}</div>}
       <div className="header-actions">
-      <div className={`menu-anchor account-menu-anchor${me?' has-account-menu':''}`}>{me?<button className="account-button desktop-account-button" aria-label="Open account sidebar" aria-haspopup="dialog" aria-expanded={drawerOpen} aria-controls="account-drawer" onClick={()=>{setMenu(null);setDrawerOpen(true);}}><Avatar person={me} size="small"/></button>:<button className="button join-button" onClick={()=>setModal({kind:'account',id:waitlistSession?'waitlist':undefined})}>{waitlistSession?'Your waitlist':'Join'}<ArrowRight size={15}/></button>}</div>
+      <div className={`menu-anchor account-menu-anchor${me?' has-account-menu':''}`}>{me?<button className="account-button desktop-account-button" aria-label="Open account sidebar" aria-haspopup="dialog" aria-expanded={drawerOpen} aria-controls="account-drawer" onClick={()=>{setDrawerOpen(true);}}><Avatar person={me} size="small"/></button>:<button className="button join-button" onClick={()=>setModal({kind:'account',id:waitlistSession?'waitlist':undefined})}>{waitlistSession?'Your waitlist':'Join'}<ArrowRight size={15}/></button>}</div>
       </div>
       {feedHeader&&feedSearchOpen&&<div id="feed-search" className="feed-search-form" onKeyDown={e=>{if(e.key==='Escape'){setFeedSearchOpen(false);document.querySelector<HTMLButtonElement>('[aria-controls="feed-search"]')?.focus();}}}>{searchBox(false,true)}</div>}</header>
     {me&&<nav className="primary-tabs" aria-label="Main navigation"><div className="primary-tabs-inner"><button className={route.page==='for-you'?'active':''} aria-current={route.page==='for-you'?'page':undefined} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:false}));go('for-you');}}>For You</button><button className={route.page==='following'?'active':''} aria-current={route.page==='following'?'page':undefined} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:true}));go('following');}}>Following</button></div></nav>}</>}
-    {!browsePage&&route.page!=='not-found'&&<PageBar
+    {!browsePage&&route.page!=='not-found'&&route.page!=='messages'&&<PageBar
       title={pageTitle} centered={route.page==='post'} onBack={route.page==='post'&&(replyNav.depth||repliesHistory.length)?backConversation:back}
       backLabel={settingsSection&&(!canGoBack||backState?.settingsParent)?'Back to Settings':'Go back'}
       actions={route.page==='post'
@@ -1622,13 +1657,14 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     <main id="main-content" className={route.page==='settings'?'settings-main':''}>
       {surpriseQuiet&&route.page!=='home'&&<div className="surprise-note" role="status"><Compass size={17} aria-hidden="true"/>Nothing to explore yet.</div>}
       {route.page==='home'&&<section className="home-content"><div className="home-search"><SearchGreeting name={me?.name}/>{searchBox(true)}<div className="search-actions"><button className="button primary" onClick={()=>search()} disabled={!query.trim()}>Search<ArrowRight size={17}/></button><button className="button secondary" onClick={surprise}><Shuffle size={17}/>Surprise me</button></div><div ref={searchTurnstileMountRef} className="turnstile-mount search-turnstile-mount"/>{surpriseQuiet&&<p className="surprise-note" role="status"><Compass size={17} aria-hidden="true"/>Nothing to explore yet.</p>}</div></section>}
-      {(route.page==='for-you'||route.page==='following')&&<div className="content-shell results-layout feed-layout"><section className="results-main"><h1 className="sr-only">{route.page==='following'?'Following':'For You'}</h1>{route.page==='for-you'&&<div className="feed-view-controls" role="group" aria-label="Feed view"><button aria-pressed="true">Recommended</button></div>}{rankedPosts.length?(route.page==='following'?followingPosts.map(feedCard):renderRanked(rankedPosts,'feed')):!discovery.loading&&!discovery.error&&empty(route.page==='following'?'Your Following feed starts with a follow':'No posts yet',route.page==='following'?'Follow people from their profiles to see their latest posts here.':'New posts will show up here.')}{discoveryControls}</section></div>}
+      {(route.page==='for-you'||route.page==='following')&&<div className="content-shell results-layout feed-layout"><section className="results-main"><h1 className="sr-only">{route.page==='following'?'Following':'For You'}</h1>{pull>0&&<div className="pull-refresh" style={{height:pull}} aria-hidden="true">{pullReady?'Release to refresh':'Pull to refresh'}</div>}{newPosts&&<button type="button" className="new-posts-pill" onClick={()=>{setNewPosts(false);window.scrollTo({top:0,behavior:'smooth'});discovery.refresh();}}>New posts</button>}{route.page==='for-you'&&<div className="feed-view-controls" role="group" aria-label="Feed view"><button aria-pressed="true">Recommended</button></div>}{rankedPosts.length?(route.page==='following'?followingPosts.map(feedCard):renderRanked(rankedPosts,'feed')):discovery.loading?<FeedSkeleton/>:!discovery.loading&&!discovery.error&&empty(route.page==='following'?'Your Following feed starts with a follow':'No posts yet',route.page==='following'?'Follow people from their profiles to see their latest posts here.':'New posts will show up here.')}{discoveryControls}</section></div>}
 
       {route.page==='search'&&<div className="content-shell results-layout search-layout"><section className="results-main"><div className="results-heading search-results-heading"><h1 className="sr-only">Search results</h1><p className="search-result-count">{discovery.loading&&!resultCount?'Searching…':`${resultCount.toLocaleString()} ${resultCount===1?'result':'results'}${discovery.hasMore?' loaded':''}`}</p></div>{route.value.startsWith('@')?<div className="profile-results">{data.people.filter(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id)).map(p=><button className="person-result" key={p.id} onClick={()=>go('profile',p.username)}><Avatar person={p}/><span className="person-summary"><PersonName person={p}/>{p.bio&&<small>{p.bio}</small>}</span><ChevronRight size={18}/></button>)}{!data.people.some(p=>p.username.includes(route.value.slice(1).toLowerCase())&&!blocked.includes(p.id))&&empty('No profiles found','Try searching for another username.')}</div>:results.length?renderRanked(results,'search'):!discovery.loading&&!discovery.error&&empty('Nothing here just yet','Why not be the first to share something?',<Search size={26}/>,!me&&!waitlistSession&&!local?<button type="button" className="button primary small-button" onClick={()=>setModal({kind:'account',id:'signup'})}>Join the waitlist<ArrowRight size={15} aria-hidden="true"/></button>:undefined) }{!route.value.startsWith('@')&&discoveryControls}</section></div>}
+      {route.page==='messages'&&(me?<MessagesPage conversationId={route.value} onOpen={id=>void go('messages',id)} onClose={()=>void go('messages')} notify={setToast}/>:<div className="narrow-content"><p>Sign in to see your messages.</p></div>)}
       {route.page==='notifications'&&<div className="notifications-page narrow-content"><div className="notifications-page-heading"><div><h1>Notifications</h1><p>Updates about replies, follows, and activity on your account.</p></div>{unread>0&&<button className="button secondary small-button" onClick={()=>void markNotificationsRead()}>Mark all read</button>}</div><section className="notifications-list" aria-label="Notifications">{notificationList}</section></div>}
       {route.page==='post'&&(post&&!blocked.includes(post.author)?(()=>{const {panel,footer}=conversationParts(post,true);return <div className="discussion-shell conversation-sheet conversation-page"><h1 className="sr-only">Post</h1>{panel}<div className="replies-sheet-footer conversation-page-footer">{footer}</div></div>;})():<div className="narrow-content">{empty('Post unavailable','This post may have been deleted, muted, or its author is blocked.')}</div>)}
       {route.page==='profile'&&<h1 className="sr-only">{profile?`${profile.name} profile`:'Profile'}</h1>}
-      {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-top" {...(profile.id!==me?.id?holdProps('profile',profile.id,profile.id):{})}><Avatar person={profile} size="large"/><div className="profile-identity">
+      {route.page==='profile'&&(profile?<div className="profile-shell profile-page"><div className="profile-top" {...(profile.id!==me?.id?holdProps('profile',profile.id,profile.id):{})}>{profile.id!==me?.id&&moreActionsButton('profile',profile.id,profile.id)}<Avatar person={profile} size="large"/><div className="profile-identity">
         <div className="profile-name-line"><h2>{profile.name}<VerifiedBadge verified={profile.verified}/></h2><span className="profile-username">@{profile.username}</span></div>
         <div className="profile-counts">
           <button type="button" onClick={()=>setConnectionList('following')}><strong>{profile.followingCount??(data.follows[profile.id]||[]).length}</strong> Following</button>
@@ -1658,11 +1694,11 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     {analyticsOpenId&&<Dialog title="Post analytics" close={()=>setAnalyticsOpenId(null)}><AnalyticsPage data={data} id={analyticsOpenId} onBack={()=>setAnalyticsOpenId(null)}/></Dialog>}
     {historyEntry&&<VersionHistoryDialog key={`${historyEntry.target.type}:${historyEntry.target.id}`} target={historyEntry.target} currentText={historyEntry.currentText} localHistory={historyEntry.versions} local={local} fetcher={fetch} close={()=>setHistoryEntry(null)}/>}
     {(browsePage||officialPage)&&<Footer local={local}/>}
-    {me&&(browsePage||route.page==='profile')&&<nav className="bottom-nav" aria-label="Main navigation">
+    {me&&route.page!=='not-found'&&!(route.page==='messages'&&route.value)&&<nav className="bottom-nav" aria-label="Main navigation">
       <button type="button" className={`bottom-nav-item${['home','for-you','following'].includes(route.page)?' active':''}`} aria-current={['home','for-you','following'].includes(route.page)?'page':undefined} onClick={()=>void go('for-you')}><HomeIcon filled={['home','for-you','following'].includes(route.page)}/><span>Home</span></button>
       <button type="button" className={`bottom-nav-item${route.page==='home'||route.page==='search'?' active':''}`} aria-current={route.page==='home'||route.page==='search'?'page':undefined} onClick={()=>void go('home')}><Search size={21} strokeWidth={1.8} aria-hidden="true"/><span>Search</span></button>
       <button type="button" className="bottom-nav-create" aria-label="Create post" onClick={startPost}><Plus size={30} strokeWidth={2.8} aria-hidden="true"/></button>
-      <button type="button" className="bottom-nav-item" aria-disabled="true" title="Coming soon"><MessagesIcon/><span>Messages</span></button>
+      <button type="button" className={`bottom-nav-item${route.page==='messages'?' active':''}`} aria-current={route.page==='messages'?'page':undefined} onClick={()=>void go('messages')}><MessagesIcon/><span>Messages</span></button>
       <button type="button" className={`bottom-nav-item${route.page==='profile'&&route.value===me.username?' active':''}`} onClick={()=>void go('profile',me.username)}><ProfileIcon/><span>Profile</span></button>
     </nav>}
     {me&&drawerOpen&&<div className="account-drawer-layer" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();closeDrawerAnimated();}}}>
@@ -1680,9 +1716,9 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
         </nav>
       </aside>
     </div>}
-    {videoViewer&&<VideoViewer items={videoViewer.items} startKey={videoViewer.startKey} onClose={()=>setVideoViewer(null)} renderInfo={item=><>
+    {videoViewer&&<VideoViewer items={videoViewer.items} startKey={videoViewer.startKey} onClose={()=>setVideoViewer(null)} onNearEnd={()=>{if(discovery.hasMore&&!discovery.loading)discovery.loadMore();}} onDoubleTapLike={item=>{if(!isLiked(item.post.id))vote(item.post.id,'like');}} renderInfo={item=><>
       <div className="video-viewer-author">{postIdentity(item.post)}{item.post.author!==me?.id&&followButton(item.post.author)}</div>
-      {item.post.text.trim()&&<p className="video-viewer-caption">{item.post.text}</p>}
+      {item.post.text.trim()&&<ViewerCaption text={item.post.text}/>}
       {postActions(item.post)}
     </>}/>}
     {holdMenu&&<div className="hold-menu-layer" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setHoldMenu(null);}}}>
@@ -1977,13 +2013,27 @@ function ReportForm({onSubmit}:{onSubmit:(category:string,description:string)=>P
 }
 type DiscoveryResult=ReturnType<typeof useDiscovery>;
 function DiscoveryControls({result,search=false,library=false}:{result:DiscoveryResult;search?:boolean;library?:boolean}){
+  const moreRef=useRef<HTMLButtonElement>(null);
+  const loadMoreRef=useRef(result.loadMore);loadMoreRef.current=result.loadMore;
+  const canAutoLoad=result.hasMore&&!result.error&&!result.loading;
+  useEffect(()=>{
+    const button=moreRef.current;
+    if(!button||!canAutoLoad||typeof IntersectionObserver==='undefined')return;
+    const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))loadMoreRef.current();},{rootMargin:'800px 0px'});
+    observer.observe(button);
+    return()=>observer.disconnect();
+  },[canAutoLoad]);
   return <div className="discovery-controls">
     {result.loading&&<p role="status">{search?'Searching conversations…':library?'Loading your library…':'Loading posts…'}</p>}
     {result.error&&<div role="alert"><p>{result.error}</p><button className="button secondary small-button" onClick={result.retry}>Try again</button></div>}
-    {result.hasMore&&!result.error&&<button className="button secondary" disabled={result.loading} onClick={result.loadMore}>
+    {result.hasMore&&!result.error&&<button ref={moreRef} className="button secondary" disabled={result.loading} onClick={result.loadMore}>
       Load more {search?'results':library?'items':'posts'}
     </button>}
   </div>;
+}
+
+function FeedSkeleton(){
+  return <div className="feed-skeleton" role="status" aria-label="Loading posts">{[0,1,2].map(row=><div className="feed-skeleton-row" key={row} aria-hidden="true"><span className="feed-skeleton-avatar"/><span className="feed-skeleton-lines"><span/><span/><span/></span></div>)}</div>;
 }
 
 function ProfileContributions({data,profile,discovery,submittedPostIds,readRevision,onContent,postCard,replyCard,libraryReplyCard,empty}:{

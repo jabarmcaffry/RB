@@ -4,7 +4,7 @@ import {getSettings} from '../../domain/settings';
 import {canonicalPostPath} from './post-url.mjs';
 
 export type Route = { page: string; value: string; username?: string; replyId?:string };
-const routePages=new Set(['home','for-you','following','search','profile','post','notifications','settings','analytics','terms','privacy','guidelines','help']);
+const routePages=new Set(['home','for-you','following','search','profile','post','notifications','messages','settings','analytics','terms','privacy','guidelines','help']);
 const publicPostId=/^[0-9A-Za-z]{10}$/;
 const internalPostId=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 

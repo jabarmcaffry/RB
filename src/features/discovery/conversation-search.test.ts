@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildConversationIndex,matchingReply,searchConversations} from './search';
-import {emptyData,type Data,type Post} from '../../domain/model';
+import {emptyData,type Data} from '../../domain/model';
 import {filterMutedContent} from '../../domain/settings';
 import {postCharacterLimit} from '../../shared/runtime/app-mode';
 

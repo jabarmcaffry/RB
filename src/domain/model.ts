@@ -10,7 +10,7 @@ export type PostGroup = { type: 'text'; text: string } | { type: 'media'; attach
 export type ContentVersion={text:string;savedAt:number|string};
 export type Post = { delivery?:'sending'|'failed'; deliveryError?:string; id: string; shortId?:string; author: string; text: string; topic: string; created: number; edited?: boolean; history?:ContentVersion[]; ai?: boolean; serverBacked?: boolean; publicationState?:'held'|'published'; searchOnly?: boolean; serverLikeCount?:number; serverRankingLikeCount?:number; serverFollowedEndorsed?:boolean; serverLiked?:boolean; serverRepostCount?:number; serverRepostedByViewer?:boolean; serverRepostId?:string; quotedPost?: string; quotedReply?:string; quotedReplyData?:Reply; audience?:PostAudience; views?: number; viewDays?: Record<string,string>; attachments?: Attachment[]; blocks?: PostBlock[] };
 export const attachmentsOf=(post:Pick<Post,'attachments'>):Attachment[]=>post.attachments||[];
-export type DraftBlock={id:string;type:'text';text:string;keep?:boolean}|{id:string;type:'media';file:File;uploadId?:string};
+export type DraftBlock={id:string;type:'text';text:string;keep?:boolean}|{id:string;type:'media';file:File;uploadId?:string;alt?:string};
 export const PREVIEW_LINES=6;
 // Ordered content of a post: text paragraphs and media groups, in the order the author placed them.
 // Consecutive media items count as one group; empty text is dropped; posts without stored blocks are text, then media.

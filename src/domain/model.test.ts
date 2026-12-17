@@ -3,7 +3,7 @@ import { buildSearchIndex, chooseSurpriseCandidate, searchPreviewGroups, searchP
 import { routeHref, readRoute, guestSearchHref } from '../shared/routing/navigation';
 import assert from 'node:assert/strict';
 import { normalizeDraft, postGroups, previewGroups, blocksSummary, attachmentsOf, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, seed, STORAGE_KEY, toggle, requestFollow, resolveFollowRequest, toggleFollow } from './model';
-import {updateSettings,filterMutedContent,removeProfile} from './settings';
+import {filterMutedContent,removeProfile} from './settings';
 
 test('private follow requests hide posts until approved and can be declined or cancelled',()=>{
   let d=structuredClone(seed);
