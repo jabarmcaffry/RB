@@ -1,264 +1,77 @@
-import {BetaNotice,WaitlistStatus} from '../features/beta/BetaNotice';
-import {Footer} from '../shared/ui/Footer';
-import {saveSubmission,removeSubmission,loadSubmissions,orderSubmissions} from '../shared/storage/submission-storage';
-import {ConversationPreview,PostBylineMeta} from '../features/conversation/ReplyPreview';
-import {ConversationSheet} from '../features/conversation/ConversationSheet';
-import {conversationAncestors,conversationReplyTarget,replyFeedback,likedContributions,savedContributions,previousReplyView,type ReplyConversationHistory} from '../features/conversation/conversation';
-import {mergePublicContent} from '../features/feed/merge-public-content';
-import {useDiscovery} from '../features/discovery/useDiscovery';
-import {getTurnstileToken,prepareTurnstile} from '../shared/security/turnstile';
-import {createStateWriter} from '../shared/state/state-writer';
-import {useOptimisticData} from '../shared/state/useOptimisticData';
-import {actionRequest} from '../shared/state/optimistic-actions';
-import {feedback,following,blocking,repostState,putPost,putReply,deleteReply} from '../features/social/social-changes';
-import {LocalGate, LocalAccountForm, LOCAL_TEST_PASSCODE} from '../features/local-testing/LocalGate';
-import {LOCAL_DATA_KEY, loadLocalData} from '../features/local-testing/local-data';
-import {saveLocalMedia, removeLocalMedia} from '../shared/browser/local-media';
-import {appFetch as fetch, isLocalMode, isLocalPath, isPublicServer, LOCAL_PREFIX, LOCAL_TESTING_ENABLED, MAX_POST_MEDIA, MAX_POST_VIDEOS, MAX_POST_IMAGE_BYTES, MAX_POST_VIDEO_BYTES, MAX_POST_VIDEO_DURATION_SECONDS, PUBLIC_MEDIA_UPLOADS_ENABLED, postCharacterLimit} from '../shared/runtime/app-mode';
-import {AnalyticsPage} from '../features/creator/CreatorTools';
-import {Avatar} from '../shared/ui/Avatar';
-import {PersonName} from '../shared/ui/PersonName';
-import {VerifiedBadge} from '../shared/ui/VerifiedBadge';
-import {SearchGreeting} from '../shared/ui/SearchGreeting';
-import {Dialog} from '../shared/ui/Dialog';
-import {LinkifiedText} from '../shared/ui/LinkifiedText';
-import {VersionHistoryDialog,type ContentVersion,type HistoryTarget} from '../features/conversation/VersionHistoryDialog';
-import {PostComposerAuthor,ComposerMediaRow,PostAudienceSelect,ComposerMediaControls} from '../features/composer/ComposerControls';
-import {ProfileForm,type ProfileDetails} from '../features/profile/ProfileForm';
-import {ProfileConnections,type ConnectionList} from '../features/profile/ProfileConnections';
-import {SettingsPage,settingsPageTitle} from '../features/account/SettingsPage';
-import {PageBar} from '../shared/ui/PageBar';
-import {ContactSupport,HelpFaq} from '../features/support/Support';
-import {getSettings,indexingDirective,updateSettings,clearFeedActivity,filterMutedContent,canMentionUser,canReplyToPost,canViewPostAudience,mentionsInText,notificationsEnabled,type PostAudience} from '../domain/settings';
-import {personalizedFeed,recordEngagement,votePost,searchContext,readingThresholdMs} from '../features/discovery/ranking';
-import {useEngagement,type EntryContext} from '../features/discovery/useEngagement';
-import {SearchPreview} from '../features/discovery/SearchPreview';
-import {PreviewText} from '../shared/ui/PreviewText';
-import {MediaSet,PostMedia,removeMedia,isSupportedMediaFile,isVideoFile} from '../features/media/media';
+import { BetaNotice } from '../features/beta/BetaNotice';
+import { Footer } from '../shared/ui/Footer';
+import { saveSubmission, removeSubmission, loadSubmissions, orderSubmissions } from '../shared/storage/submission-storage';
+import { ConversationPreview, PostBylineMeta } from '../features/conversation/ReplyPreview';
+import { ConversationSheet } from '../features/conversation/ConversationSheet';
+import { conversationReplyTarget, replyFeedback, previousReplyView, type ReplyConversationHistory } from '../features/conversation/conversation';
+import { mergePublicContent } from '../features/feed/merge-public-content';
+import { useDiscovery } from '../features/discovery/useDiscovery';
+import { prepareTurnstile } from '../shared/security/turnstile';
+import { createStateWriter } from '../shared/state/state-writer';
+import { useOptimisticData } from '../shared/state/useOptimisticData';
+import { actionRequest } from '../shared/state/optimistic-actions';
+import { feedback, following, blocking, repostState, putPost, putReply, deleteReply } from '../features/social/social-changes';
+import { LocalGate, LOCAL_TEST_PASSCODE } from '../features/local-testing/LocalGate';
+import { LOCAL_DATA_KEY, loadLocalData } from '../features/local-testing/local-data';
+import { saveLocalMedia, removeLocalMedia } from '../shared/browser/local-media';
+import { appFetch as fetch, isLocalPath, isPublicServer, LOCAL_PREFIX, LOCAL_TESTING_ENABLED, MAX_POST_MEDIA, MAX_POST_VIDEOS, MAX_POST_IMAGE_BYTES, MAX_POST_VIDEO_BYTES, MAX_POST_VIDEO_DURATION_SECONDS, PUBLIC_MEDIA_UPLOADS_ENABLED, postCharacterLimit } from '../shared/runtime/app-mode';
+import { AnalyticsPage } from '../features/creator/CreatorTools';
+import { Avatar } from '../shared/ui/Avatar';
+import { PersonName } from '../shared/ui/PersonName';
+import { VerifiedBadge } from '../shared/ui/VerifiedBadge';
+import { SearchGreeting } from '../shared/ui/SearchGreeting';
+import { Dialog } from '../shared/ui/Dialog';
+import { LinkifiedText } from '../shared/ui/LinkifiedText';
+import { VersionHistoryDialog, type ContentVersion, type HistoryTarget } from '../features/conversation/VersionHistoryDialog';
+import { PostComposerAuthor, ComposerMediaRow, PostAudienceSelect, ComposerMediaControls } from '../features/composer/ComposerControls';
+import { ProfileForm, type ProfileDetails } from '../features/profile/ProfileForm';
+import { ProfileConnections, type ConnectionList } from '../features/profile/ProfileConnections';
+import { SettingsPage, settingsPageTitle } from '../features/account/SettingsPage';
+import { PageBar } from '../shared/ui/PageBar';
+import { ContactSupport, HelpFaq } from '../features/support/Support';
+import { getSettings, indexingDirective, updateSettings, clearFeedActivity, filterMutedContent, canMentionUser, canReplyToPost, canViewPostAudience, mentionsInText, notificationsEnabled, type PostAudience } from '../domain/settings';
+import { personalizedFeed, recordEngagement, votePost, searchContext, readingThresholdMs } from '../features/discovery/ranking';
+import { useEngagement, type EntryContext } from '../features/discovery/useEngagement';
+import { SearchPreview } from '../features/discovery/SearchPreview';
+import { PreviewText } from '../shared/ui/PreviewText';
+import { MediaSet, PostMedia, removeMedia, isSupportedMediaFile, isVideoFile } from '../features/media/media';
 import { redirect, useLocation, useNavigate, useNavigationType, useLoaderData, type LoaderFunctionArgs } from 'react-router';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Camera, Copy, Image as ImageIcon, Sparkles } from 'lucide-react';
+import { AccountDrawer } from '../features/navigation/AccountDrawer';
+import { BottomNav } from '../features/navigation/BottomNav';
+import { HoldMenu } from '../features/navigation/HoldMenu';
 import { MessagesPage } from '../features/messages/MessagesPage';
 import { usePullToRefresh } from '../shared/hooks/pull-to-refresh';
 import { useOverlayHistory } from '../shared/hooks/overlay-history';
 import { VideoViewer, ViewerCaption, type VideoViewerItem } from '../features/media/VideoViewer';
-import { HomeIcon, MessagesIcon, ProfileIcon } from '../shared/ui/NavIcons';
-import { ArrowLeft, ArrowRight, Bell, BarChart3, Bookmark, Check, ChevronRight, Compass, Eye, EyeOff, Flag, LockKeyhole, ThumbsUp, ThumbsDown, Share2, LogOut, Mail, MessageCircle, Pencil, Plus, Search, Repeat2, Settings, Shield, Shuffle, Trash2, Users, X } from 'lucide-react';
-import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, previewGroups, PREVIEW_LINES, type PostBlock, type PostGroup,  feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from '../domain/model';
-
-import { buildConversationIndex, searchConversations, matchingReply, chooseSurpriseCandidate, searchPreviewGroups, searchPreviewTarget, surpriseCandidates } from '../features/discovery/search';
-import {clearComposerDraft,loadComposerDraft,saveComposerDraft} from '../features/composer/draft-storage';
-import {CommunityGuidelines,PrivacyPolicy,TermsOfService} from '../features/legal/LegalDocuments';
+import { ArrowRight, Bell, BarChart3, Bookmark, Check, ChevronRight, Compass, Flag, LockKeyhole, ThumbsUp, ThumbsDown, Share2, MessageCircle, Pencil, Plus, Search, Repeat2, Shield, Shuffle, Trash2, Users, X } from 'lucide-react';
+import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, PREVIEW_LINES, type PostBlock, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from '../domain/model';
+import { buildConversationIndex, searchConversations, matchingReply, chooseSurpriseCandidate, surpriseCandidates } from '../features/discovery/search';
+import { clearComposerDraft, loadComposerDraft, saveComposerDraft } from '../features/composer/draft-storage';
+import { CommunityGuidelines, PrivacyPolicy, TermsOfService } from '../features/legal/LegalDocuments';
 import legalVersion from '../features/legal/legal-version.json';
 import { routeHref as resolveRoute, readRoute as parseRoute, notFoundHref, notFoundDisplayUrl, normalizeRouteDataUrl, defaultTab, guestSearchHref, homepagePreference, type Route } from '../shared/routing/navigation';
-import {loadRouteData} from './route-data.server';
+import { loadRouteData } from './route-data.server';
 import '../features/account/account.css';
+import { relative } from '../shared/format';
+import { compactNumber, ReplyPanel, type ReplyViewProps } from '../features/conversation/ReplyPanel';
+import { AutoTextarea, PostPreviewBody } from '../features/feed/PostContent';
+import { PostEdit, postContentSignature, initialPostBlocks, EditPostForm } from '../features/composer/EditPostForm';
+import { DisableTwoStepForm, AccountForm } from '../features/account/AccountForms';
+import { EditReplyForm, RepostForm, ReportForm } from '../features/content/ContentForms';
+import { DiscoveryControls, FeedSkeleton, ProfileContributions } from '../features/discovery/FeedParts';
+
 type UploadBlock=Omit<Extract<DraftBlock,{type:'media'}>,'file'> & {file?:File;name?:string;kind?:'image'|'video'};
 type PostSnapshotBlock=Extract<DraftBlock,{type:'text'}>|UploadBlock;
 function draftMediaLimitError(blocks:DraftBlock[]){const media=blocks.filter((block):block is Extract<DraftBlock,{type:'media'}>=>block.type==='media');if(media.length>MAX_POST_MEDIA)return `A post can include up to ${MAX_POST_MEDIA} media items. Remove the extra item before uploading.`;if(media.filter(block=>isVideoFile(block.file)).length>MAX_POST_VIDEOS)return `A post can include no more than ${MAX_POST_VIDEOS} video. Remove the extra video before uploading.`;return null;}
 type Modal = {kind:'account'|'editProfile'|'about'|'delete'|'edit'|'repost'|'disableTwoStep'; id?:string; type?:'post'|'reply'} | {kind:'report';id:string;type:'post'|'reply'|'profile'} | null;
-const relative=(n:number)=>{const h=Math.max(0,Math.floor((Date.now()-n)/3600000));return h<1?'Just now':h<24?`${h}h ago`:`${Math.floor(h/24)}d ago`;};
 type NoticeKind=NonNullable<Notice['kind']>;
 function makeNotices(data:Data,actor:string,post:string,kind:NoticeKind,text:string,recipients:string[],created=Date.now()):Notice[]{
   const target=data.posts.find(item=>item.id===post);
   return [...new Set(recipients)].filter(user=>user!==actor&&(!target||canViewPostAudience(data,target,user))&&
     data.people.some(person=>person.id===user)&&notificationsEnabled(data,user,kind==='followRequest'?'follow':kind))
     .map(user=>({id:uid(),user,actor,post,kind,text,read:false,created}));
-}
-type ReplyViewProps={replies:Reply[];person:(id:string)=>Person|undefined;hold:(id:string,author:string)=>Record<string,unknown>;more:(id:string,author:string)=>ReactNode;actions:(reply:Reply)=>ReactNode;onOpen:(id:string)=>void;onProfile:(id:string)=>void;openHistory:(type:HistoryTarget['type'],id:string,text:string,versions?:ContentVersion[])=>void};
-const compactNumber=(n:number)=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n);
-function ReplyArticle({reply,detail=false,...v}:ReplyViewProps&{reply:Reply;detail?:boolean}) {
-  return <article className={detail?'reply reply-detail':'reply'} {...v.hold(reply.id,reply.author)}>{v.more(reply.id,reply.author)}
-    <button type="button" className="reply-author-avatar" aria-label={'View '+(v.person(reply.author)?.name||'reply author')+' profile'} onClick={()=>v.onProfile(reply.author)}><Avatar person={v.person(reply.author)} size="small"/></button>
-    <div className="reply-main">
-      <div className="reply-header"><button type="button" className="reply-author-profile" aria-label={'View @'+(v.person(reply.author)?.username||'unknown')+' profile'} onClick={()=>v.onProfile(reply.author)}><PersonName person={v.person(reply.author)}/></button><PostBylineMeta entry={reply} timeLabel={relative(reply.created)} onHistory={()=>v.openHistory('reply',reply.id,reply.text,reply.history)}/></div>
-      <p>{detail?<LinkifiedText text={reply.text}/>:<button type="button" className="reply-content-open" title={'Open reply by '+(v.person(reply.author)?.name||'author')} onClick={()=>v.onOpen(reply.id)}>{reply.text}</button>}</p>
-      {v.actions(reply)}
-    </div>
-  </article>;
-}
-function ReplyEntry({reply,...v}:ReplyViewProps&{reply:Reply}) {
-  return <div className="reply-entry"><ReplyArticle reply={reply} {...v}/></div>;
-}
-function ReplyPanel({postId,parentId,roots,originalPost,originalContext,scrollPositions,pageScroll=false,anchor:startAt='replies',...v}:ReplyViewProps&{postId:string;parentId?:string;roots:Reply[];originalPost:ReactNode;originalContext:ReactNode;scrollPositions:Map<string,number>;pageScroll?:boolean;anchor?:'post'|'replies'}) {
-  const viewRef=useRef<HTMLDivElement>(null),selectedRef=useRef<HTMLDivElement>(null),historyRef=useRef<HTMLDivElement>(null);
-  const parent=parentId?v.replies.find(reply=>reply.id===parentId):undefined;
-  const ancestors=parent?conversationAncestors(v.replies,parent.id):[];
-  const children=parent?directReplies(v.replies,parent.id):roots;
-  useLayoutEffect(()=>{
-    const panel=viewRef.current;
-    if(!panel)return;
-    const key=postId+':'+(parentId||'post'),saved=scrollPositions.get(key);
-    if(parentId)panel.focus({preventScroll:true});
-    const scroller:HTMLElement|Window=pageScroll?window:panel;
-    const read=()=>pageScroll?window.scrollY:panel.scrollTop;
-    const write=(y:number)=>{if(pageScroll)window.scrollTo(0,y);else panel.scrollTop=y;};
-    const top=(element:HTMLElement)=>pageScroll?element.getBoundingClientRect().top+window.scrollY:element.offsetTop;
-    let userScrolled=false;
-    const align=()=>{
-      if(userScrolled)return;
-      if(saved!==undefined){write(saved);return;}
-      if(parentId){if(selectedRef.current)write(Math.max(0,top(selectedRef.current)-(pageScroll?64:12)));return;}
-      if(pageScroll||startAt==='post'){write(0);return;}
-      const anchor=panel.querySelector<HTMLElement>('.conversation-original .post-footer')||panel.querySelector<HTMLElement>('.conversation-replies-heading');
-      write(Math.max(0,(anchor?.offsetTop??0)-56));
-    };
-    const markScrolled=()=>{userScrolled=true;};
-    const remember=()=>scrollPositions.set(key,read());
-    align();
-    const observer=new ResizeObserver(align);
-    if(historyRef.current)observer.observe(historyRef.current);
-    observer.observe(panel);
-    scroller.addEventListener('wheel',markScrolled,{passive:true});scroller.addEventListener('touchstart',markScrolled,{passive:true});scroller.addEventListener('pointerdown',markScrolled,{passive:true});scroller.addEventListener('keydown',markScrolled);
-    if(pageScroll)window.addEventListener('scroll',remember,{passive:true});
-    return()=>{if(!pageScroll)remember();observer.disconnect();scroller.removeEventListener('wheel',markScrolled);scroller.removeEventListener('touchstart',markScrolled);scroller.removeEventListener('pointerdown',markScrolled);scroller.removeEventListener('keydown',markScrolled);if(pageScroll)window.removeEventListener('scroll',remember);};
-  },[postId,parentId,scrollPositions,pageScroll,startAt]);
-  const count=parent?replyDescendantCount(v.replies,parent.id):v.replies.length;
-  return <div ref={viewRef} className="replies-panel conversation-panel" onScroll={event=>scrollPositions.set(postId+':'+(parentId||'post'),event.currentTarget.scrollTop)} tabIndex={0} aria-label={parent?'Reply conversation':'Post and replies'}>
-    {parentId&&!parent?<div className="reply-empty">This reply is no longer available.</div>:<>
-      {parent&&<div ref={historyRef} className="conversation-history">{originalContext}{ancestors.map(ancestor=><div className="replies-history-entry" key={ancestor.id}><ReplyArticle reply={ancestor} {...v}/></div>)}</div>}
-      <div className={parent?'conversation-focal-content':undefined}>
-        <div ref={selectedRef} className="conversation-selected">{parent?<ReplyArticle reply={parent} detail {...v}/>:originalPost}</div>
-        <div className="conversation-replies-heading"><h3>Replies <span>{compactNumber(count)}</span></h3></div>
-        {children.length?<div className="reply-list">{children.map(child=><ReplyEntry key={child.id} reply={child} {...v}/>)}</div>:<div className="reply-empty">No replies yet. Start the conversation.</div>}
-      </div>
-    </>}
-  </div>;
-}
-function AutoTextarea({value,onChange,onCaret,placeholder,label,autoFocus,maxLength,rows=1}:{value:string;onChange:(value:string)=>void;onCaret?:(position:number)=>void;placeholder:string;label:string;autoFocus?:boolean;maxLength:number;rows?:number}) {
-  const ref=useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(()=>{
-    const element=ref.current;
-    if(!element)return;
-    const resize=()=>{
-      element.style.height='auto';
-      if(element.scrollHeight){
-        const borderHeight=element.offsetHeight-element.clientHeight;
-        element.style.height=`${element.scrollHeight+borderHeight}px`;
-      }
-    };
-    resize();
-    let width=element.clientWidth;
-    const observer=new ResizeObserver(()=>{
-      if(element.clientWidth===width)return;
-      width=element.clientWidth;
-      resize();
-    });
-    observer.observe(element);
-    return()=>observer.disconnect();
-  },[value,rows]);
-  const caret=()=>onCaret?.(ref.current?.selectionStart??0);
-  return <textarea ref={ref} className="create-post-body result-body" autoFocus={autoFocus} aria-label={label} placeholder={placeholder} value={value} rows={rows} maxLength={maxLength} onChange={e=>{onChange(e.target.value);caret();}} onSelect={caret} onFocus={caret}/>;
-}
-function ClampedPreviewText({text,maxLines,href,onOpen,className,anchorRef}:{text:string;maxLines:number;href:string;onOpen:()=>void;className:string;anchorRef?:{current:HTMLAnchorElement|null}}){
-  return <a ref={anchorRef} className={className} href={href} onClick={event=>{
-    if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onOpen();}
-  }}><PreviewText text={text} maxLines={maxLines}/></a>;
-}
-// Feed preview: text is limited to PREVIEW_LINES lines in total, and the preview stops before a second image group.
-function PostPreviewBody({groups,href,onOpen,transform,dataSaver,autoplay,repost,searchQuery}:{groups:PostGroup[];href:string;onOpen:()=>void;transform:(text:string,maxLines:number)=>ReactNode;dataSaver:boolean;autoplay:boolean;repost:boolean;searchQuery?:string}) {
-  const shown=searchQuery?searchPreviewGroups(groups,searchQuery):previewGroups(groups);
-  const searchTarget=searchQuery?searchPreviewTarget(shown,searchQuery):undefined;
-  const firstText=useRef<HTMLAnchorElement>(null);
-  const secondText=useRef<HTMLAnchorElement>(null);
-  const [used,setUsed]=useState(PREVIEW_LINES);
-  const [trimmedSearchLead,setTrimmedSearchLead]=useState('');
-  const textCount=shown.filter(group=>group.type==='text').length;
-  const key=shown.map(group=>group.type==='text'?group.text:group.attachments.map(item=>item.id).join(',')).join('|');
-  const searchKey=`${key}\0${searchQuery||''}`;
-  const trimSearchLead=!!searchQuery&&trimmedSearchLead===searchKey;
-  useLayoutEffect(()=>{
-    const el=firstText.current;
-    if(textCount<2||!el)return;
-    const measure=()=>{
-      const style=getComputedStyle(el),lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.8;
-      const lines=Math.min(PREVIEW_LINES,Math.max(1,Math.round(el.clientHeight/lineHeight)));
-      setUsed(lines);
-      if(!searchQuery||!searchTarget)return;
-      if(shown.find(group=>group.type==='text')===searchTarget){setTrimmedSearchLead('');return;}
-      const currentSearchKey=`${key}\0${searchQuery}`;
-      if(PREVIEW_LINES-lines<=0){setTrimmedSearchLead(currentSearchKey);return;}
-      const next=secondText.current;
-      if(!next)return;
-      const bounds=next.getBoundingClientRect();
-      const matches=[...next.querySelectorAll('.search-match')];
-      const matchedTextVisible=matches.length>0&&matches.every(match=>{
-        const rects=[...match.getClientRects()];
-        return rects.length>0&&rects.every(rect=>rect.top>=bounds.top-0.5&&rect.bottom<=bounds.bottom+0.5);
-      });
-      setTrimmedSearchLead(matchedTextVisible?'':currentSearchKey);
-    };
-    measure();
-    const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(measure):null;
-    observer?.observe(el);
-    return()=>observer?.disconnect();
-  },[key,textCount,used,searchQuery]);
-  let textIndex=0;
-  return <>{(trimSearchLead?shown.slice(1):shown).map((group,index)=>{
-    if(group.type==='media')return <MediaSet key={`media-${index}`} dataSaver={dataSaver} autoplay={autoplay} attachments={group.attachments} preview/>;
-    const order=textIndex++;
-    const lines=order===0?PREVIEW_LINES:Math.max(0,PREVIEW_LINES-used);
-    if(lines===0)return null;
-    if(!searchQuery)return <ClampedPreviewText key={`text-${index}`} text={group.text} maxLines={lines} href={href} onOpen={onOpen} className={`${repost?'result-body repost-comment':'result-body'} measured-preview`} anchorRef={order===0?firstText:order===1?secondText:undefined}/>;
-    return <a key={`text-${index}`} ref={order===0?firstText:order===1?secondText:undefined} className={`${repost?'result-body repost-comment':'result-body'} measured-preview`} href={href} onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onOpen();}}}>{transform(group.text,lines)}</a>;
-  })}</>;
-}
-type PostEdit={audience?:PostAudience;blocks?:PostBlock[]};
-function postContentSignature(blocks:PostBlock[]){
-  return JSON.stringify(blocks.flatMap(block=>block.type==='media'?[['media',block.attachment.id]]:block.text.trim()?[['text',block.text.trim()]]:[]));
-}
-function initialPostBlocks(post:Post):PostBlock[]{
-  const stored:PostBlock[]=post.blocks?.length?post.blocks:attachmentsOf(post).map(attachment=>({type:'media' as const,attachment}));
-  return stored.some(block=>block.type==='text')?stored:[{type:'text',text:post.text},...stored];
-}
-function EditPostForm({post,author,dataSaver,onSave}:{post:Post;author?:Person;dataSaver:boolean;onSave:(edit:PostEdit)=>void}){
-  const limit=postCharacterLimit();
-  const [initialBlocks]=useState(()=>initialPostBlocks(post).map((block,index)=>({...block,key:index})));
-  const [blocks,setBlocks]=useState(initialBlocks);
-  const originalAudience=post.audience||'everyone';
-  const [audience,setAudience]=useState(originalAudience);
-  const {text,attachments}=blocksSummary(blocks);
-  const textLength=Math.max(text.length,blocks.reduce((total,block)=>total+(block.type==='text'?block.text.length:0),0));
-  const contentChanged=postContentSignature(initialBlocks)!==postContentSignature(blocks);
-  const audienceChanged=audience!==originalAudience;
-  const valid=(audienceChanged||contentChanged)&&textLength<=limit&&
-    (text||attachments.length||post.quotedPost||post.quotedReply);
-  const move=(index:number,direction:-1|1)=>setBlocks(current=>{
-    const next=[...current],target=index+direction;
-    [next[index],next[target]]=[next[target],next[index]];
-    return next;
-  });
-
-  return <form className="composer notes-composer create-post-composer edit-post-composer" onSubmit={event=>{
-    event.preventDefault();
-    if(valid)onSave({
-      ...(audienceChanged?{audience}:{}),
-      ...(contentChanged?{blocks:blocks.flatMap((block):PostBlock[]=>block.type==='media'
-        ?[{type:'media',attachment:block.attachment}]
-        :block.text.trim()?[{type:'text',text:block.text.trim()}]:[])}:{}),
-    });
-  }}>
-    <div className="edit-post-heading"><div><span className="edit-post-kicker">EDITING</span><h2>Edit post</h2></div><p>Update the text, attachments, or audience for this post.</p></div>
-    <PostComposerAuthor person={author} audience={<PostAudienceSelect value={audience} onChange={setAudience}/>}/>
-    <div className="composer-blocks">{blocks.map((block,index)=>{
-      if(block.type==='media')return <ComposerMediaRow key={block.key} name={block.attachment.name}
-        media={<PostMedia attachment={block.attachment} dataSaver={dataSaver} preview/>}>
-        <ComposerMediaControls name={block.attachment.name} canMoveUp={index>0} canMoveDown={index<blocks.length-1}
-          onMove={direction=>move(index,direction)} onRemove={()=>setBlocks(current=>current.filter(item=>item.key!==block.key))}/>
-      </ComposerMediaRow>;
-      return <div className="composer-text-block" key={block.key}>
-        <AutoTextarea value={block.text} label={blocks.length===1?'Post text':`Post text ${index+1}`} placeholder="Write a post…"
-          autoFocus={index===0} rows={blocks.length===1?6:1} maxLength={Math.max(block.text.length,limit-(textLength-block.text.length))}
-          onChange={text=>setBlocks(current=>current.map(item=>item.key===block.key?{...block,text}:item))}/>
-      </div>;
-    })}</div>
-    <div className="composer-toolbar edit-post-toolbar">
-      <div className="composer-bottom">
-        <small aria-live="polite">{textLength.toLocaleString()} / {limit.toLocaleString()} characters</small>
-        <button className="button primary" disabled={!valid}>Save changes<ArrowRight size={15}/></button>
-      </div>
-    </div>
-  </form>;
 }
 function useDraft(key:string,initialValue='') {
   const [draft,setDraft]=useState(()=>({key,value:initialValue}));
@@ -427,42 +240,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   useOverlayHistory(!!videoViewer,()=>setVideoViewer(null));
   useOverlayHistory(!!holdMenu,()=>setHoldMenu(null));
   const holdTimer=useRef<number|null>(null),holdStart=useRef<{x:number;y:number}|null>(null),holdFired=useRef(false);
-  const drawerRef=useRef<HTMLElement>(null),drawerBackdropRef=useRef<HTMLDivElement>(null);
-  const drawerDrag=useRef<{x:number;y:number;dx:number;time:number;active:boolean}|null>(null),drawerDragged=useRef(false);
-  const closeDrawerAnimated=()=>{
-    const panel=drawerRef.current,backdrop=drawerBackdropRef.current;
-    if(!panel){setDrawerOpen(false);return;}
-    panel.style.transition='transform .2s ease-out';panel.style.transform='translateX(-100%)';
-    if(backdrop){backdrop.style.transition='opacity .2s ease-out';backdrop.style.opacity='0';}
-    window.setTimeout(()=>setDrawerOpen(false),190);
-  };
-  const drawerPointerDown=(event:ReactPointerEvent<HTMLElement>)=>{
-    if(event.pointerType==='mouse')return;
-    drawerDrag.current={x:event.clientX,y:event.clientY,dx:0,time:Date.now(),active:false};drawerDragged.current=false;
-  };
-  const drawerPointerMove=(event:ReactPointerEvent<HTMLElement>)=>{
-    const drag=drawerDrag.current,panel=drawerRef.current;
-    if(!drag||!panel)return;
-    const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
-    if(!drag.active){
-      if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){drawerDrag.current=null;return;}
-      if(Math.abs(dx)<10||Math.abs(dx)<Math.abs(dy)*1.2)return;
-      drag.active=true;drawerDragged.current=true;
-      try{event.currentTarget.setPointerCapture(event.pointerId);}catch{/* pointer already released */}
-    }
-    const shift=Math.min(0,dx);drag.dx=shift;
-    panel.style.transition='none';panel.style.transform=`translateX(${shift}px)`;
-    if(drawerBackdropRef.current){drawerBackdropRef.current.style.transition='none';drawerBackdropRef.current.style.opacity=String(Math.max(0,1+shift/panel.offsetWidth));}
-  };
-  const drawerPointerEnd=()=>{
-    const drag=drawerDrag.current,panel=drawerRef.current;
-    drawerDrag.current=null;
-    if(!drag?.active||!panel)return;
-    const quickFlick=drag.dx<-40&&Date.now()-drag.time<260;
-    if(drag.dx<-panel.offsetWidth*0.3||quickFlick){closeDrawerAnimated();return;}
-    panel.style.transition='transform .18s ease-out';panel.style.transform='';
-    if(drawerBackdropRef.current){drawerBackdropRef.current.style.transition='opacity .18s ease-out';drawerBackdropRef.current.style.opacity='';}
-  };
   const [toast,setToast]=useState('');
   const [actionErrors,setActionErrors]=useState<{id:string;message:string;retry?:()=>void;target?:string}[]>([]);
   const failed=(error:Error,retry?:()=>void,target?:string)=>setActionErrors(current=>[...current.filter(item=>!target||item.target!==target),{id:uid(),message:error.message,retry,target}]);
@@ -1694,40 +1471,14 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     {analyticsOpenId&&<Dialog title="Post analytics" close={()=>setAnalyticsOpenId(null)}><AnalyticsPage data={data} id={analyticsOpenId} onBack={()=>setAnalyticsOpenId(null)}/></Dialog>}
     {historyEntry&&<VersionHistoryDialog key={`${historyEntry.target.type}:${historyEntry.target.id}`} target={historyEntry.target} currentText={historyEntry.currentText} localHistory={historyEntry.versions} local={local} fetcher={fetch} close={()=>setHistoryEntry(null)}/>}
     {(browsePage||officialPage)&&<Footer local={local}/>}
-    {me&&route.page!=='not-found'&&!(route.page==='messages'&&route.value)&&<nav className="bottom-nav" aria-label="Main navigation">
-      <button type="button" className={`bottom-nav-item${['home','for-you','following'].includes(route.page)?' active':''}`} aria-current={['home','for-you','following'].includes(route.page)?'page':undefined} onClick={()=>void go('for-you')}><HomeIcon filled={['home','for-you','following'].includes(route.page)}/><span>Home</span></button>
-      <button type="button" className={`bottom-nav-item${route.page==='home'||route.page==='search'?' active':''}`} aria-current={route.page==='home'||route.page==='search'?'page':undefined} onClick={()=>void go('home')}><Search size={21} strokeWidth={1.8} aria-hidden="true"/><span>Search</span></button>
-      <button type="button" className="bottom-nav-create" aria-label="Create post" onClick={startPost}><Plus size={30} strokeWidth={2.8} aria-hidden="true"/></button>
-      <button type="button" className={`bottom-nav-item${route.page==='messages'?' active':''}`} aria-current={route.page==='messages'?'page':undefined} onClick={()=>void go('messages')}><MessagesIcon/><span>Messages</span></button>
-      <button type="button" className={`bottom-nav-item${route.page==='profile'&&route.value===me.username?' active':''}`} onClick={()=>void go('profile',me.username)}><ProfileIcon/><span>Profile</span></button>
-    </nav>}
-    {me&&drawerOpen&&<div className="account-drawer-layer" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();closeDrawerAnimated();}}}>
-      <div ref={drawerBackdropRef} className="account-drawer-backdrop" onClick={closeDrawerAnimated}/>
-      <aside ref={drawerRef} id="account-drawer" className="account-drawer" role="dialog" aria-modal="true" aria-label="Account" onPointerDown={drawerPointerDown} onPointerMove={drawerPointerMove} onPointerUp={drawerPointerEnd} onPointerCancel={drawerPointerEnd} onClickCapture={event=>{if(drawerDragged.current){event.preventDefault();event.stopPropagation();drawerDragged.current=false;}}}>
-        <div className="account-drawer-head">
-          <button type="button" className="account-drawer-profile" onClick={()=>{setDrawerOpen(false);go('profile',me.username);}}><Avatar person={me} size="large"/><span className="account-drawer-name"><strong>{me.name}<VerifiedBadge verified={me.verified}/></strong><small>@{me.username}</small></span></button>
-        </div>
-        <nav className="account-drawer-nav" aria-label="Account">
-          <button type="button" onClick={()=>{setDrawerOpen(false);go('notifications');}}><Bell size={20}/>Notifications{unread>0&&<strong className="account-drawer-count">{unread>99?'99+':unread}</strong>}</button>
-          {!local&&<button type="button" onClick={()=>{setDrawerOpen(false);setModal({kind:'account',id:'waitlist'});}}><Users size={20}/>Beta invitations</button>}
-          <div className="menu-divider"/>
-          <button type="button" onClick={()=>{setDrawerOpen(false);go('settings');}}><Settings size={20}/>Settings</button>
-          <button type="button" onClick={()=>{setDrawerOpen(false);void signOut();}}><LogOut size={20}/>Sign out</button>
-        </nav>
-      </aside>
-    </div>}
+    {me&&route.page!=='not-found'&&!(route.page==='messages'&&route.value)&&<BottomNav page={route.page} value={route.value} username={me.username} onNavigate={(page,value)=>void go(page,value)} onCreate={startPost}/>}
+    {me&&drawerOpen&&<AccountDrawer me={me} unread={unread} showBeta={!local} onClose={()=>setDrawerOpen(false)} onProfile={()=>{setDrawerOpen(false);go('profile',me.username);}} onNotifications={()=>{setDrawerOpen(false);go('notifications');}} onBeta={()=>{setDrawerOpen(false);setModal({kind:'account',id:'waitlist'});}} onSettings={()=>{setDrawerOpen(false);go('settings');}} onSignOut={()=>{setDrawerOpen(false);void signOut();}}/>}
     {videoViewer&&<VideoViewer items={videoViewer.items} startKey={videoViewer.startKey} onClose={()=>setVideoViewer(null)} onNearEnd={()=>{if(discovery.hasMore&&!discovery.loading)discovery.loadMore();}} onDoubleTapLike={item=>{if(!isLiked(item.post.id))vote(item.post.id,'like');}} renderInfo={item=><>
       <div className="video-viewer-author">{postIdentity(item.post)}{item.post.author!==me?.id&&followButton(item.post.author)}</div>
       {item.post.text.trim()&&<ViewerCaption text={item.post.text}/>}
       {postActions(item.post)}
     </>}/>}
-    {holdMenu&&<div className="hold-menu-layer" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setHoldMenu(null);}}}>
-      <div className="hold-menu-backdrop" onClick={()=>setHoldMenu(null)}/>
-      <div className="hold-menu" role="dialog" aria-modal="true" aria-label={holdMenu.type==='profile'?'Profile controls':holdMenu.type==='reply'?'Reply controls':'Post controls'}>
-        {holdMenuContent(holdMenu)}
-        <button type="button" className="hold-menu-cancel" autoFocus onClick={()=>setHoldMenu(null)}>Cancel</button>
-      </div>
-    </div>}
+    {holdMenu&&<HoldMenu label={holdMenu.type==='profile'?'Profile controls':holdMenu.type==='reply'?'Reply controls':'Post controls'} onClose={()=>setHoldMenu(null)}>{holdMenuContent(holdMenu)}</HoldMenu>}
     {actionErrors.length>0&&<div className="action-errors" aria-label="Unsaved actions">{actionErrors.filter(error=>route.page!=='post'||error.target!==post?.id).map(error=><div key={error.id} className="action-error" role="alert"><span>{error.message}</span>{error.retry&&<button type="button" className="text-action" onClick={()=>{setActionErrors(items=>items.filter(item=>item.id!==error.id));error.retry?.();}}>Try again</button>}<button type="button" className="icon-button" aria-label="Dismiss error" onClick={()=>setActionErrors(items=>items.filter(item=>item.id!==error.id))}><X size={16}/></button></div>)}</div>}
     {toast&&<div className="toast" role="status"><Check size={16}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={15}/></button></div>}
     {composing&&<Dialog close={()=>setComposing(false)}>{composer}</Dialog>}
@@ -1765,358 +1516,4 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       {modal.kind==='about'&&<div className="prose"><p>Find posts and profiles, follow accounts, and share updates with text, images, and video. Reply to posts, save them for later, and decide who can follow you.</p><div className="about-principles"><span><Search/>Search public posts and profiles.</span><span><Users/>Follow accounts and join conversations.</span><span><Compass/>Set your account to public or private.</span></div><p>Search results are ordered by relevance. Follower counts do not affect search ranking.</p></div>}
     </Dialog>}
   </div>;
-}
-function DisableTwoStepForm({local,onCancel,onConfirm}:{local:boolean;onCancel:()=>void;onConfirm:(password:string)=>Promise<void>}){
-  const [password,setPassword]=useState('');
-  const [pending,setPending]=useState(false);
-  const [error,setError]=useState('');
-  const inputRef=useRef<HTMLInputElement>(null);
-  const submit=async(event:FormEvent)=>{
-    event.preventDefault();
-    if(pending||!password)return;
-    setPending(true);
-    setError('');
-    try{await onConfirm(password);}
-    catch(error){
-      setPassword('');
-      setError(error instanceof Error?error.message:'Could not turn off two-step verification.');
-      inputRef.current?.focus();
-    }finally{setPending(false);}
-  };
-  return <>
-    <p className="dialog-description">{local?'Enter the local test passcode to try turning off two-step verification.':'Confirm your current password to turn off two-step verification.'}</p>
-    <form className="stack-form" onSubmit={submit}>
-      <label>{local?'Local test passcode':'Current password'}
-        <input ref={inputRef} autoFocus type="password" autoComplete={local?'off':'current-password'} inputMode={local?'numeric':undefined} maxLength={local?LOCAL_TEST_PASSCODE.length:128} value={password} readOnly={pending} onChange={event=>setPassword(event.target.value)} required/>
-      </label>
-      {error&&<p className="form-error" role="alert">{error}</p>}
-      <div className="dialog-actions">
-        <button type="button" className="button secondary" onClick={onCancel} disabled={pending}>Cancel</button>
-        <button type="submit" className="button primary" disabled={!password||pending}>{pending?'Turning off…':'Turn off two-step verification'}</button>
-      </div>
-    </form>
-  </>;
-}
-
-type AccountFormProps={data:Data;referral:string;onCreate:(p:Person,twoStepEnabled?:boolean,postAudience?:PostAudience)=>void|Promise<void>;onSelect:(id:string)=>void;initialMode?:'signup'|'login'|'waitlist';onWaitlisted:()=>void;onWaitlistSessionChange:(active:boolean)=>void;onWaitlistSignOut:()=>Promise<void>;onGuest:()=>void};
-function AccountForm(props:AccountFormProps) {
-  return isLocalMode()?<LocalAccountForm data={props.data} onCreate={props.onCreate} onSelect={props.onSelect}/>:<ServerAccountForm {...props}/>;
-}
-function ServerAccountForm({data,referral,onCreate,initialMode='login',onGuest,onWaitlisted,onWaitlistSessionChange,onWaitlistSignOut}:AccountFormProps) {
-  const [mode,setMode]=useState<'signup'|'login'>(initialMode==='signup'?'signup':'login');
-  const [waitlist,setWaitlist]=useState<{verified:boolean;username?:string}|null>(initialMode==='waitlist'?{verified:true}:null);
-  const [displayName,setDisplayName]=useState('');
-  const [birthday,setBirthday]=useState('');
-  const [signupStep,setSignupStep]=useState<0|1|2>(0);
-  const [ageIneligible,setAgeIneligible]=useState(false);
-  const [username,setUsername]=useState('');const [email,setEmail]=useState('');const [password,setPassword]=useState('');
-  const [acceptTerms,setAcceptTerms]=useState(false);
-  const [challenge,setChallenge]=useState<{id:string;resendAt:number;emailHint?:string}|null>(null);const [code,setCode]=useState('');const [seconds,setSeconds]=useState(0);
-  const [error,setError]=useState('');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);const [forgotBusy,setForgotBusy]=useState(false);const [showPassword,setShowPassword]=useState(false);const [unverified,setUnverified]=useState(false);
-  const turnstileMountRef=useRef<HTMLDivElement>(null);
-  const authRequest=async(path:string,data:Record<string,unknown>,action:string)=>{
-    const turnstileToken=await getTurnstileToken(action,undefined,turnstileMountRef.current);
-    return fetch(path,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({...data,turnstileToken})});
-  };
-  useEffect(()=>{if(!challenge)return;const tick=()=>setSeconds(Math.max(0,Math.ceil((challenge.resendAt-Date.now())/1000)));tick();const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer);},[challenge]);
-  const resend=async()=>{
-    if(busy||forgotBusy)return;
-    setBusy(true);setError('');setMessage('');
-    try{
-      const response=await authRequest('/api/auth/verification/resend',{email},'verification_resend');
-      const result=await response.json().catch(()=>({}));
-      if(!response.ok)throw new Error(result.error||'Could not resend the verification email.');
-      setMessage(result.message||'Check your email.');
-    }catch(error){setError(error instanceof Error?error.message:'Could not resend the verification email.');}
-    finally{setBusy(false);}
-  };
-  const resendCode=async()=>{
-    if(!challenge||busy||seconds>0)return;
-    setBusy(true);setError('');setMessage('');
-    try{
-      const response=await authRequest('/api/auth/login/resend',{challengeId:challenge.id},'login_resend');
-      const result=await response.json().catch(()=>({}));
-      if(typeof result.resendAt==='number')setChallenge({...challenge,resendAt:result.resendAt});
-      if(!response.ok)throw new Error(result.error||'Could not resend the sign-in code.');
-      setCode('');setMessage('A new sign-in code has been sent.');
-    }catch(error){setError(error instanceof Error?error.message:'Could not resend the sign-in code.');}
-    finally{setBusy(false);}
-  };
-  const submit=async(event:FormEvent)=>{event.preventDefault();if(busy||forgotBusy)return;const normalizedEmail=email.trim().toLowerCase();if(email!==normalizedEmail)setEmail(normalizedEmail);setBusy(true);setError('');setMessage('');setUnverified(false);try{
-    if(challenge){const response=await authRequest('/api/auth/login/verify-code',{challengeId:challenge.id,code},'login_verify');const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not verify the sign-in code.');const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage',verified:user.verified===true},user.twoStepEnabled===true,user.postAudience);return;}
-    if(mode==='signup'&&signupStep===0){
-      if(ageIneligible)return;
-      const response=await authRequest('/api/auth/signup/eligibility',{birthday},'signup_eligibility');
-      const result=await response.json().catch(()=>({}));
-      if(result.code==='signup_age_ineligible'){setAgeIneligible(true);setBirthday('');}
-      if(!response.ok)throw new Error(result.error||'Could not check your birthday. Try again.');
-      setSignupStep(1);return;
-    }
-    if(mode==='signup'&&signupStep===1){setShowPassword(false);setSignupStep(2);return;}
-    const name=displayName.trim();
-    if(mode==='signup'&&!name)throw new Error('Enter a display name.');
-    if(mode==='signup'&&name.length>50)throw new Error('Your display name can be up to 50 characters.');
-    const response=await authRequest(mode==='signup'?'/api/auth/signup':'/api/auth/login',mode==='signup'?{name,username,email:normalizedEmail,password,birthday,acceptTerms,termsVersion:legalVersion.version,referral}:{identifier:normalizedEmail,password},mode==='signup'?'signup':'login');const result=await response.json().catch(()=>({}));if(!response.ok){const deliveryFailed=result.code==='verification_delivery_failed';setUnverified(result.code==='email_not_verified'||deliveryFailed);if(deliveryFailed){setMode('login');setPassword('');setBirthday('');}if(result.code==='signup_age_ineligible'||result.code==='invalid_birthday'){setSignupStep(0);setAgeIneligible(result.code==='signup_age_ineligible');setBirthday('');setPassword('');}throw new Error(result.error||'Account request failed.');}
-    if(mode==='signup'){setPassword('');setBirthday('');setWaitlist({verified:false});setMessage('');return;}
-    if(result.waitlisted){onWaitlisted();setPassword('');setWaitlist({verified:true,username:result.username});return;}
-    if(result.twoStepRequired){setChallenge({id:result.challengeId,resendAt:result.resendAt,emailHint:result.emailHint});setPassword('');setCode('');return;}
-    const user=result.user;await onCreate({id:user.id,name:user.name,firstName:user.firstName,lastName:user.lastName,username:user.username,bio:'',color:'sage',verified:user.verified===true},user.twoStepEnabled===true,user.postAudience);
-  }catch(e){setError(e instanceof Error?e.message:'Account request failed.');}finally{setBusy(false);}};
-  const forgot=async()=>{const normalizedEmail=email.trim().toLowerCase();if(!normalizedEmail){setError('Enter your email first.');return;}setForgotBusy(true);setError('');setMessage('');try{const response=await authRequest('/api/auth/password/forgot',{email:normalizedEmail},'password_forgot');const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not request a password reset.');setMessage(result.message||'If an account exists, a reset link is on its way.');}catch(error){setError(error instanceof Error?error.message:'Could not request a password reset.');}finally{setForgotBusy(false);}};
-  const switchMode=()=>{
-    setMode(mode==='signup'?'login':'signup');
-    setSignupStep(0);
-    setPassword('');
-    setAcceptTerms(false);
-    setShowPassword(false);
-    setUnverified(false);
-    setError('');
-    setMessage('');
-  };
-  if(waitlist)return <WaitlistStatus
-    signedIn={!!data.current} verified={waitlist.verified} username={waitlist.username} email={email}
-    onGuest={onGuest} onWaitlistSessionChange={onWaitlistSessionChange} onSignOut={()=>void onWaitlistSignOut()} onResend={()=>void resend()} busy={busy} error={error} message={message}
-    onSignIn={()=>{setWaitlist(null);setMode('login');setPassword('');setMessage('');setError('');}} turnstileMountRef={turnstileMountRef}
-  />;
-
-  if(challenge)return <section>
-    <header className="account-intro">
-      <span className="account-status-icon" aria-hidden="true"><Mail size={23}/></span>
-      <h2 id="account-dialog-title">Check your email</h2>
-      <p>Enter the sign-in code sent to <strong>{challenge.emailHint||'your verified email'}</strong>.</p>
-    </header>
-    <form className="account-fields" onSubmit={submit}>
-      <div className="account-field">
-        <div className="account-field-heading"><label htmlFor="login-verification-code">Six-digit code</label><small>Expires in 10 minutes</small></div>
-        <input id="login-verification-code" className="account-verification-code" autoFocus autoComplete="one-time-code"
-          inputMode="numeric" pattern="[0-9]{6}" value={code} onChange={event=>setCode(event.target.value.replace(/\D/g,'').slice(0,6))}
-          placeholder="000000" maxLength={6} required/>
-      </div>
-      {error&&<p role="alert" className="account-feedback error">{error}</p>}
-      {message&&<p role="status" className="account-feedback">{message}</p>}
-      <button className="account-primary" disabled={busy||code.length!==6}>
-        {busy?'Verifying…':'Verify and sign in'}<ArrowRight size={17} aria-hidden="true"/>
-      </button>
-      <button type="button" className="link account-resend" disabled={busy||seconds>0} onClick={()=>void resendCode()}>
-        {seconds>0?'Resend in '+seconds+'s':'Resend code'}
-      </button>
-      <div ref={turnstileMountRef} className="turnstile-mount"/>
-    </form>
-    <div className="account-footer">
-      <button type="button" className="link" disabled={busy} onClick={()=>{setChallenge(null);setCode('');setError('');setMessage('');}}>Back to sign in</button>
-    </div>
-  </section>;
-
-  const signingUp=mode==='signup';
-  return <section>
-    <header className="account-intro">
-      <h2 id="account-dialog-title">{signingUp?'Join the waitlist':'Welcome back'}</h2>
-      <p>{signingUp?ageIneligible?'You aren’t eligible to create a Rebur account.':['Let’s start with your birthday. It stays private.','Use your email and create a password.','Choose a display name and reserve your username.'][signupStep]:'Sign in to your Rebur account.'}</p>
-    </header>
-    {signingUp&&!ageIneligible&&<div className="account-progress" aria-live="polite" aria-atomic="true">
-      <div className="account-progress-label"><span>Step {signupStep+1} of 3</span><span>{['Birthday','Email and password','Display name and username'][signupStep]}</span></div>
-      <div className="account-progress-track" aria-hidden="true">{[0,1,2].map(step=><span key={step} className={step<=signupStep?'complete':undefined}/>)}</div>
-    </div>}
-    {signingUp&&ageIneligible?<div className="account-fields"><button type="button" className="account-primary" onClick={onGuest}>Continue browsing<ArrowRight size={17} aria-hidden="true"/></button></div>:<form key={`${mode}-${signupStep}`} className="account-fields" autoComplete="on" onSubmit={submit}>
-      <fieldset className="account-step-fields" disabled={busy||forgotBusy}>
-      {signingUp&&signupStep===0&&<div className="account-field">
-        <label htmlFor="signup-birthday">Birthday</label>
-        <input id="signup-birthday" type="date" autoComplete="bday" aria-describedby="signup-birthday-hint"
-          value={birthday} onChange={event=>setBirthday(event.target.value)} required/>
-        <small id="signup-birthday-hint">We use your birthday to check eligibility.</small>
-      </div>}
-      {signingUp&&signupStep===2&&<>
-        <div className="account-field">
-          <label htmlFor="account-display-name">Display Name</label>
-          <input id="account-display-name" autoComplete="name" autoFocus value={displayName} onChange={event=>setDisplayName(event.target.value)} maxLength={50} required/>
-        </div>
-        <div className="account-field">
-          <label htmlFor="account-username">Username</label>
-          <div className="account-input-addon">
-            <span aria-hidden="true">@</span>
-            <input id="account-username" autoComplete="username" autoCapitalize="none" spellCheck={false}
-              value={username} onChange={event=>setUsername(event.target.value.toLowerCase())}
-              minLength={3} maxLength={20} pattern="[a-z0-9_]{3,20}" title="3–20 letters, numbers, or underscores" required/>
-          </div>
-        </div>
-      </>}
-      {(!signingUp||signupStep===1)&&<><div className="account-field">
-        <label htmlFor="account-identifier">{signingUp?'Email':'Email or username'}</label>
-        <input id="account-identifier" type={signingUp?'email':'text'} autoComplete={signingUp?'email':'username'}
-          autoFocus autoCapitalize="none" spellCheck={false} value={email} onChange={event=>setEmail(event.target.value)} maxLength={254} required/>
-      </div>
-      <div className="account-field">
-        <div className="account-field-heading">
-          <label htmlFor="account-password">Password</label>
-          {signingUp?<small id="account-password-hint">12+ characters</small>:<button type="button" className="link" disabled={forgotBusy||busy} onClick={()=>void forgot()}>
-            {forgotBusy?'Sending…':'Forgot password?'}
-          </button>}
-        </div>
-        <div className="account-input-addon">
-          <input id="account-password" type={showPassword?'text':'password'} autoComplete={signingUp?'new-password':'current-password'}
-            aria-describedby={signingUp?'account-password-hint':undefined} value={password} onChange={event=>setPassword(event.target.value)}
-            minLength={signingUp?12:undefined} maxLength={128} required/>
-          <button type="button" className="account-password-toggle" aria-label={showPassword?'Hide password':'Show password'} onClick={()=>setShowPassword(value=>!value)}>
-            {showPassword?<EyeOff size={18}/>:<Eye size={18}/>}
-          </button>
-        </div>
-      </div></>}
-      {signingUp&&signupStep===2&&<div className="account-consent">
-        <input id="account-consent" type="checkbox" aria-labelledby="account-consent-copy" checked={acceptTerms} onChange={event=>setAcceptTerms(event.target.checked)} required/>
-        <span id="account-consent-copy">
-          <label htmlFor="account-consent">I agree to the </label>
-          <a className="link" href="/terms" target="_blank" rel="noreferrer">Terms</a> and{' '}
-          <a className="link" href="/guidelines" target="_blank" rel="noreferrer">Community Guidelines</a>. I’ve read the{' '}
-          <a className="link" href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.
-        </span>
-      </div>}
-      </fieldset>
-      {error&&<p role="alert" className="account-feedback error">{error}</p>}
-      {message&&<p role="status" className="account-feedback">{message}</p>}
-      {unverified&&<button type="button" className="link account-resend" disabled={busy||forgotBusy} onClick={()=>void resend()}>Resend verification email</button>}
-      <div className="account-step-actions">
-        {signingUp&&signupStep>0&&<button type="button" className="account-secondary" disabled={busy} onClick={()=>{setSignupStep(signupStep===2?1:0);setShowPassword(false);setError('');setMessage('');}}><ArrowLeft size={16} aria-hidden="true"/>Back</button>}
-        <button className="account-primary" disabled={busy||forgotBusy}>
-          {busy?(signingUp?signupStep===0?'Checking…':'Joining…':'Signing in…'):signingUp?signupStep===2?'Join waitlist':'Continue':'Sign in'}<ArrowRight size={17} aria-hidden="true"/>
-        </button>
-      </div>
-      <div ref={turnstileMountRef} className="turnstile-mount"/>
-    </form>}
-    <div className="account-footer">
-      <span>{signingUp?'Already have an account?':'New to Rebur?'}</span>
-      <button type="button" className="link" disabled={busy||forgotBusy} onClick={switchMode}>{signingUp?'Sign in':'Sign up'}</button>
-    </div>
-  </section>;
-}
-function EditReplyForm({text,onSave}:{text:string;onSave:(text:string)=>void}) {
-  const [value,setValue]=useState(text);
-  const valid=!!value.trim();
-  return <form className="stack-form notes-composer edit-composer" onSubmit={event=>{event.preventDefault();if(valid)onSave(value.trim());}}>
-    <textarea aria-label="Edit reply" autoFocus value={value} onChange={event=>setValue(event.target.value)} rows={8} maxLength={3000} required/>
-    <div className="edit-composer-bottom"><button className="button primary" disabled={!valid}>Save changes</button></div>
-  </form>;
-}
-function RepostForm({post,author,reposter,onCancel,onSubmit}:{post:Pick<Post,'text'>;author?:Person;reposter?:Person;onCancel:()=>void;onSubmit:(comment:string)=>void|Promise<void>}) {
-  const MAX_POST_CHARS=postCharacterLimit();
-  const [comment,setComment]=useState(''),[busy,setBusy]=useState(false);
-  return <form className="stack-form" onSubmit={async e=>{e.preventDefault();if(busy||comment.length>MAX_POST_CHARS)return;setBusy(true);try{await onSubmit(comment.trim());}finally{setBusy(false);}}}>
-    <p className="dialog-description">Add a comment to your repost, or repost without one.</p>
-    <div className="repost-composer-person"><Avatar person={reposter}/><PersonName person={reposter}/></div>
-    <label>Your comment<textarea autoFocus value={comment} onChange={e=>setComment(e.target.value)} rows={3} maxLength={MAX_POST_CHARS} placeholder="Write a comment…"/></label>
-    <div className="quoted-post repost-composer-quote"><div className="repost-identity"><Avatar person={author} size="small"/><PersonName person={author}/></div><p className="quoted-post-body"><PreviewText text={post.text} maxLines={4}/></p></div>
-    <div className="dialog-actions"><button type="button" className="button secondary" onClick={onCancel}>Cancel</button><button className="button primary" disabled={busy}><Repeat2 size={16}/>{busy?'Reposting…':'Repost'}</button></div>
-  </form>;
-}
-function ReportForm({onSubmit}:{onSubmit:(category:string,description:string)=>Promise<void>}) {
-  const [category,setCategory]=useState('spam');const [description,setDescription]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);
-  return <form className="stack-form" onSubmit={async event=>{event.preventDefault();setBusy(true);setError('');try{await onSubmit(category,description.trim());}catch(reason){setError(reason instanceof Error?reason.message:'Could not send this report.');}finally{setBusy(false);}}}><p className="dialog-description">{isLocalMode()?'Test reports stay in this browser.':'Reports are sent to Rebur’s moderation queue. Avoid including unnecessary sensitive details.'}</p><label>Reason<select value={category} onChange={event=>setCategory(event.target.value)}><option value="spam">Spam or misleading content</option><option value="harassment">Harassment or threats</option><option value="safety_concern">Safety concern</option><option value="impersonation">Impersonation</option><option value="privacy">Private information</option><option value="other">Other</option></select></label><label>Details (optional)<textarea value={description} onChange={event=>setDescription(event.target.value)} maxLength={2000} rows={3}/></label>{error&&<p className="form-error" role="alert">{error}</p>}<button className="button primary" disabled={busy}>{busy?'Sending…':'Send report'}</button></form>;
-}
-type DiscoveryResult=ReturnType<typeof useDiscovery>;
-function DiscoveryControls({result,search=false,library=false}:{result:DiscoveryResult;search?:boolean;library?:boolean}){
-  const moreRef=useRef<HTMLButtonElement>(null);
-  const loadMoreRef=useRef(result.loadMore);loadMoreRef.current=result.loadMore;
-  const canAutoLoad=result.hasMore&&!result.error&&!result.loading;
-  useEffect(()=>{
-    const button=moreRef.current;
-    if(!button||!canAutoLoad||typeof IntersectionObserver==='undefined')return;
-    const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))loadMoreRef.current();},{rootMargin:'800px 0px'});
-    observer.observe(button);
-    return()=>observer.disconnect();
-  },[canAutoLoad]);
-  return <div className="discovery-controls">
-    {result.loading&&<p role="status">{search?'Searching conversations…':library?'Loading your library…':'Loading posts…'}</p>}
-    {result.error&&<div role="alert"><p>{result.error}</p><button className="button secondary small-button" onClick={result.retry}>Try again</button></div>}
-    {result.hasMore&&!result.error&&<button ref={moreRef} className="button secondary" disabled={result.loading} onClick={result.loadMore}>
-      Load more {search?'results':library?'items':'posts'}
-    </button>}
-  </div>;
-}
-
-function FeedSkeleton(){
-  return <div className="feed-skeleton" role="status" aria-label="Loading posts">{[0,1,2].map(row=><div className="feed-skeleton-row" key={row} aria-hidden="true"><span className="feed-skeleton-avatar"/><span className="feed-skeleton-lines"><span/><span/><span/></span></div>)}</div>;
-}
-
-function ProfileContributions({data,profile,discovery,submittedPostIds,readRevision,onContent,postCard,replyCard,libraryReplyCard,empty}:{
-  data:Data;
-  profile:Person;
-  discovery:DiscoveryResult;
-  submittedPostIds:string[];
-  readRevision:()=>number;
-  onContent:(payload:unknown)=>void;
-  postCard:(post:Post)=>ReactNode;
-  replyCard:(post:Post,reply:Reply)=>ReactNode;
-  libraryReplyCard:(post:Post,reply:Reply,kind:'liked'|'saved')=>ReactNode;
-  empty:(title:string,body:string,icon?:ReactNode)=>ReactNode;
-}){
-  const [tab,setTab]=useState<'posts'|'reposts'|'replies'|'library'>('posts');
-  const [filter,setFilter]=useState<'all'|'public'|'friends'|'private'>('all');
-  const [library,setLibrary]=useState<'liked'|'saved'>('liked');
-  const owner=data.current===profile.id;
-  const inLibrary=owner&&tab==='library';
-  const audience=owner&&tab==='posts'&&filter!=='all'?
-    {public:'everyone',friends:'followers',private:'private'}[filter] as PostAudience:undefined;
-  const filteredDiscovery=useDiscovery({
-    page:inLibrary?library:audience?'profile':'',query:'',viewer:data.current,
-    authorId:audience?profile.id:undefined,audience,onContent,readRevision,
-  });
-  const activeDiscovery=inLibrary||audience?filteredDiscovery:discovery;
-  const hasMediaInProgress=owner&&data.posts.some(post=>post.author===profile.id&&post.publicationState==='held'&&post.attachments?.some(attachment=>['requested','uploaded','processing'].includes(attachment.state||'')||['queued','running','retry'].includes(attachment.processingJobState||'')));
-  const refreshRef=useRef(activeDiscovery.refresh);refreshRef.current=activeDiscovery.refresh;
-  useEffect(()=>{if(!hasMediaInProgress)return;const timer=window.setInterval(()=>refreshRef.current(),6000);return()=>window.clearInterval(timer);},[hasMediaInProgress]);
-  const contributions=(ids:string[]|null)=>{
-    const loaded=ids&&new Set([...ids,...submittedPostIds]);
-    return data.posts.filter(post=>post.author===profile.id&&(owner||!post.audience||post.audience==='everyone')&&
-      (!loaded||loaded.has(post.id)||post.delivery)).sort((a,b)=>b.created-a.created);
-  };
-  const items=contributions(discovery.ids);
-  const posts=items.filter(post=>!post.quotedPost&&!post.quotedReply);
-  const reposts=items.filter(post=>post.quotedPost||post.quotedReply);
-  const filteredPosts=audience?contributions(filteredDiscovery.ids).filter(post=>
-    !post.quotedPost&&!post.quotedReply&&(post.audience||'everyone')===audience):posts;
-  const visiblePosts=new Map(data.posts.map(post=>[post.id,post]));
-  const replies=data.replies.flatMap(reply=>{
-    if(reply.parent||reply.author!==profile.id)return [];
-    const post=visiblePosts.get(reply.post);
-    return post?[{post,reply}]:[];
-  });
-  const showEmpty=!activeDiscovery.loading&&!activeDiscovery.error;
-  const libraryItems=inLibrary?(library==='liked'?likedContributions(data,profile.id):savedContributions(data,profile.id)):[];
-  return <>
-    <div className="profile-tabs" role="tablist" aria-label="Profile contributions">
-      <button role="tab" aria-selected={tab==='posts'} onClick={()=>setTab('posts')}>Posts <span>{posts.length}</span></button>
-      <button role="tab" aria-selected={tab==='reposts'} onClick={()=>setTab('reposts')}>Reposts <span>{reposts.length}</span></button>
-      <button role="tab" aria-selected={tab==='replies'} onClick={()=>setTab('replies')}>Replies <span>{replies.length}</span></button>
-      {owner&&<button role="tab" aria-selected={inLibrary} onClick={()=>setTab('library')}>Library</button>}
-    </div>
-    <div role="tabpanel" aria-label={inLibrary?'Library':tab}>
-      {tab==='posts'&&<>
-        {owner&&<div className="profile-subtabs" role="group" aria-label="Post visibility">
-          <button type="button" aria-pressed={filter==='all'} onClick={()=>setFilter('all')}>All</button>
-          <button type="button" aria-pressed={filter==='public'} onClick={()=>setFilter('public')}>Public</button>
-          <button type="button" aria-pressed={filter==='friends'} onClick={()=>setFilter('friends')}>Friends</button>
-          <button type="button" aria-pressed={filter==='private'} onClick={()=>setFilter('private')}>Private</button>
-        </div>}
-        {owner&&filter==='friends'&&<p className="profile-subtab-note">Visible to people you follow who follow you back.</p>}
-        {owner&&filter==='private'&&<p className="profile-subtab-note">Only you can see these posts.</p>}
-        {filteredPosts.length?filteredPosts.map(postCard):showEmpty&&empty(
-          filter==='public'?'No public posts yet.':filter==='friends'?'No friends-only posts yet.':filter==='private'?'No private posts yet.':'No posts yet.',
-          owner?'Posts you publish will appear here.':'Public posts from this profile will appear here.',
-        )}
-      </>}
-      {tab==='reposts'&&(reposts.length?reposts.map(postCard):showEmpty&&empty('No reposts yet.',owner?'Posts you repost will appear here.':'Reposts from this profile will appear here.'))}
-      {tab==='replies'&&(replies.length?replies.map(({post,reply})=>replyCard(post,reply)):showEmpty&&empty('No replies yet.',owner?'Replies you write will appear here.':'Replies from this profile will appear here.'))}
-      {inLibrary&&<>
-        <div className="profile-subtabs" role="group" aria-label="Library filters">
-          <button type="button" aria-pressed={library==='liked'} onClick={()=>setLibrary('liked')}>Liked</button>
-          <button type="button" aria-pressed={library==='saved'} onClick={()=>setLibrary('saved')}>Saved</button>
-        </div>
-        {libraryItems.length?libraryItems.map(item=>item.kind==='post'?postCard(item.post):libraryReplyCard(item.post,item.reply,library)):
-          showEmpty&&empty(library==='liked'?'Nothing liked yet.':'Nothing saved yet.',
-            library==='liked'?'Posts and replies you like will appear here.':'Save posts and replies to find them here.',
-            library==='liked'?<ThumbsUp size={25}/>:<Bookmark size={25}/>)
-        }
-      </>}
-      <DiscoveryControls result={activeDiscovery} library={inLibrary}/>
-    </div>
-  </>;
 }
