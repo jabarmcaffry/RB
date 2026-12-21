@@ -6,6 +6,24 @@ const stack: Entry[] = [];
 let nextId = 1;
 let programmaticBacks = 0;
 let listening = false;
+let waiters: Array<() => void> = [];
+
+function notifySettled() {
+  if (programmaticBacks > 0) return;
+  const ready = waiters;
+  waiters = [];
+  ready.forEach(resolve => resolve());
+}
+
+/** Resolves once any history entry removed by a just-closed overlay is really gone, so a navigation that follows is not undone by it. */
+export async function overlayHistorySettled() {
+  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  if (programmaticBacks === 0) return;
+  await new Promise<void>(resolve => {
+    const timer = window.setTimeout(() => { programmaticBacks = 0; resolve(); }, 500);
+    waiters.push(() => { window.clearTimeout(timer); resolve(); });
+  });
+}
 
 function markerOf(state: unknown) {
   return (state as { reburOverlayId?: number } | null)?.reburOverlayId;
@@ -16,6 +34,7 @@ function onPopState(event: PopStateEvent) {
   if (programmaticBacks > 0) {
     programmaticBacks -= 1;
     event.stopImmediatePropagation();
+    notifySettled();
     return;
   }
   const marker = markerOf(event.state);

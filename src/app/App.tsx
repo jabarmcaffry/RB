@@ -43,7 +43,7 @@ import { BottomNav } from '../features/navigation/BottomNav';
 import { HoldMenu } from '../features/navigation/HoldMenu';
 import { MessagesPage } from '../features/messages/MessagesPage';
 import { usePullToRefresh } from '../shared/hooks/pull-to-refresh';
-import { useOverlayHistory } from '../shared/hooks/overlay-history';
+import { overlayHistorySettled, useOverlayHistory } from '../shared/hooks/overlay-history';
 import { VideoViewer, ViewerCaption, type VideoViewerItem } from '../features/media/VideoViewer';
 import { ArrowRight, Bell, BarChart3, Bookmark, Check, ChevronRight, Compass, Flag, LockKeyhole, ThumbsUp, ThumbsDown, Share2, MessageCircle, Pencil, Plus, Search, Repeat2, Shield, Shuffle, Trash2, Users, X } from 'lucide-react';
 import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, PREVIEW_LINES, type PostBlock, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from '../domain/model';
@@ -541,6 +541,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   };
   const go=async(page:string,value='',username?:string,trackClick=true,replyId?:string)=>{
     repliesSwitchRequest.current?.abort();
+    await overlayHistorySettled();
     const followProfile=page==='post'&&value.startsWith('profile:')?person(value.slice('profile:'.length)):undefined;
     const destinationPage=followProfile?'profile':page;
     const destinationValue=followProfile?.username||value;
