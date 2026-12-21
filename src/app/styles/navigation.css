@@ -1094,3 +1094,17 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
   .primary-tabs button{min-height:40px}
   .feed-view-controls button{min-height:34px}
 }
+
+/* One continuous background from header to tabs, like the reference: no strip, no top line. */
+.header.header-has-profile,.primary-tabs{background:var(--paper)}
+.header.header-has-profile{border-bottom:0}
+.primary-tabs{border-top:0;border-bottom:1px solid color-mix(in srgb,var(--ink) 7%,transparent)}
+@media(max-width:760px){
+  .header-profile-tab{border:0;background:none;box-shadow:none;border-radius:50%}
+  .header-has-profile .wordmark{font-size:26px}
+  .primary-tabs button{color:color-mix(in srgb,var(--ink) 87%,transparent);font-weight:500}
+  .primary-tabs button.active{color:var(--ink);font-weight:700}
+  .feed-view-controls{border-bottom-color:color-mix(in srgb,var(--ink) 7%,transparent)}
+  .feed-view-controls button{border-color:color-mix(in srgb,var(--ink) 13%,transparent);background:color-mix(in srgb,var(--ink) 5%,var(--paper))}
+  .feed-view-controls button[aria-pressed="true"],html[data-theme="dark"] .feed-view-controls button[aria-pressed="true"]{border-color:color-mix(in srgb,var(--ink) 50%,transparent);background:color-mix(in srgb,var(--ink) 14%,var(--paper))}
+}
