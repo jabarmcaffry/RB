@@ -1127,3 +1127,10 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
 @media(pointer:coarse) and (max-width:760px){
   .primary-tabs button{min-height:32px}
 }
+
+/* Feed pages have a more specific .header rule (80px minimum, 20px padding); match its specificity so the compact header applies. */
+@media(max-width:760px){
+  .app:not(.home-app).feed-app .header.header-has-profile,
+  .app:not(.home-app) .header.header-has-profile,
+  .browse-app .header.header-has-profile{height:auto;min-height:44px;padding-top:0;padding-bottom:0;row-gap:0}
+}
