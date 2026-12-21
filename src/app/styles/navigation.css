@@ -1051,3 +1051,21 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
   .feed-view-controls button{flex:0 0 auto;min-height:40px;padding:0 20px;border:1px solid var(--line-strong);border-radius:999px;background:var(--soft);color:var(--ink);font-size:15px;font-weight:500}
   .feed-view-controls button[aria-pressed="true"],html[data-theme="dark"] .feed-view-controls button[aria-pressed="true"]{border-color:color-mix(in srgb,var(--ink) 65%,transparent);background:color-mix(in srgb,var(--ink) 14%,transparent);color:var(--ink)}
 }
+
+/* Tone the mobile header down: compact bar, smaller tabs and pills. */
+@media(max-width:760px){
+  .header.header-has-profile{height:56px;min-height:56px;padding:0 16px;gap:12px}
+  .header-has-profile .wordmark{gap:6px;font-size:20px}
+  .header-has-profile .wordmark .brand-logo{width:22px;height:22px}
+  .header-profile-tab{width:38px;height:38px;padding:2px}
+  .header-profile-tab .avatar[data-avatar-size="medium"]{width:32px;height:32px}
+  .primary-tabs{height:44px;flex-basis:44px}
+  .primary-tabs button{font-size:15px}
+  .primary-tabs button.active:after{width:56px;height:2px}
+  .feed-view-controls{gap:8px;padding:10px 16px 4px}
+  .feed-view-controls button{min-height:34px;padding:0 14px;font-size:13px}
+}
+@media(pointer:coarse) and (max-width:760px){
+  .header-profile-tab{min-width:44px;min-height:44px}
+  .feed-view-controls button,.primary-tabs button{min-height:40px}
+}
