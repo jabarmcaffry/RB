@@ -16,7 +16,7 @@ type Props = {
   onSignOut: () => void;
 };
 
-/** Left sidebar for the signed-in account. Swipe left, tap outside, or press Escape to close it. */
+/** Left sidebar for the signed-in account. Swipe right, tap outside, or press Escape to close it. */
 export function AccountDrawer({ me, unread, showBeta, onClose, onProfile, onNotifications, onBeta, onSettings, onSignOut }: Props) {
   const panelRef = useRef<HTMLElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -26,7 +26,7 @@ export function AccountDrawer({ me, unread, showBeta, onClose, onProfile, onNoti
   const closeAnimated = () => {
     const panel = panelRef.current, backdrop = backdropRef.current;
     if (!panel) { onClose(); return; }
-    panel.style.transition = 'transform .2s ease-out'; panel.style.transform = 'translateX(-100%)';
+    panel.style.transition = 'transform .2s ease-out'; panel.style.transform = 'translateX(100%)';
     if (backdrop) { backdrop.style.transition = 'opacity .2s ease-out'; backdrop.style.opacity = '0'; }
     window.setTimeout(onClose, 190);
   };
@@ -45,17 +45,17 @@ export function AccountDrawer({ me, unread, showBeta, onClose, onProfile, onNoti
       state.active = true; dragged.current = true;
       try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* pointer already released */ }
     }
-    const shift = Math.min(0, dx);
+    const shift = Math.max(0, dx);
     state.dx = shift;
     panel.style.transition = 'none'; panel.style.transform = `translateX(${shift}px)`;
-    if (backdropRef.current) { backdropRef.current.style.transition = 'none'; backdropRef.current.style.opacity = String(Math.max(0, 1 + shift / panel.offsetWidth)); }
+    if (backdropRef.current) { backdropRef.current.style.transition = 'none'; backdropRef.current.style.opacity = String(Math.max(0, 1 - shift / panel.offsetWidth)); }
   };
   const pointerEnd = () => {
     const state = drag.current, panel = panelRef.current;
     drag.current = null;
     if (!state?.active || !panel) return;
-    const quickFlick = state.dx < -40 && Date.now() - state.time < 260;
-    if (state.dx < -panel.offsetWidth * 0.3 || quickFlick) { closeAnimated(); return; }
+    const quickFlick = state.dx > 40 && Date.now() - state.time < 260;
+    if (state.dx > panel.offsetWidth * 0.3 || quickFlick) { closeAnimated(); return; }
     panel.style.transition = 'transform .18s ease-out'; panel.style.transform = '';
     if (backdropRef.current) { backdropRef.current.style.transition = 'opacity .18s ease-out'; backdropRef.current.style.opacity = ''; }
   };
