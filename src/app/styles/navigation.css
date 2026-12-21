@@ -1075,3 +1075,22 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
   .header.header-has-profile{padding:0 14px}
   .header-has-profile .header-profile-control{margin-left:auto;margin-right:0}
 }
+
+/* Header sized to the reference: logo and avatar row, wide-underline tabs, pill row with a divider. */
+@media(max-width:760px){
+  .header.header-has-profile{height:48px;min-height:48px;padding:0 14px}
+  .header-has-profile .wordmark{gap:7px;font-size:25px;letter-spacing:-.8px}
+  .header-has-profile .wordmark .brand-logo{width:24px;height:24px}
+  .header-profile-tab{width:34px;height:34px;padding:2px}
+  .header-profile-tab .avatar[data-avatar-size="medium"]{width:30px;height:30px}
+  .primary-tabs{height:40px;flex-basis:40px}
+  .primary-tabs button{font-size:16px;font-weight:600}
+  .primary-tabs button.active:after{left:50%;width:64%;height:3px;border-radius:3px 3px 0 0;transform:translateX(-50%)}
+  .feed-view-controls{gap:8px;padding:14px 16px;border-bottom:1px solid var(--border)}
+  .feed-view-controls button{min-height:32px;padding:0 16px;font-size:14px}
+}
+@media(pointer:coarse) and (max-width:760px){
+  .feed-view-controls button,.primary-tabs button{min-height:0}
+  .primary-tabs button{min-height:40px}
+  .feed-view-controls button{min-height:34px}
+}
