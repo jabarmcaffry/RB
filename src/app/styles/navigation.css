@@ -1108,3 +1108,12 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
   .feed-view-controls button{border-color:color-mix(in srgb,var(--ink) 13%,transparent);background:color-mix(in srgb,var(--ink) 5%,var(--paper))}
   .feed-view-controls button[aria-pressed="true"],html[data-theme="dark"] .feed-view-controls button[aria-pressed="true"]{border-color:color-mix(in srgb,var(--ink) 50%,transparent);background:color-mix(in srgb,var(--ink) 14%,var(--paper))}
 }
+
+/* Bigger logo and avatar, tabs tucked closer to the header. */
+@media(max-width:760px){
+  .header.header-has-profile{height:44px;min-height:44px;margin-bottom:0}
+  .header-has-profile .wordmark .brand-logo{width:30px;height:30px}
+  .header-profile-tab{width:42px;height:42px;padding:2px}
+  .header-profile-tab .avatar[data-avatar-size="medium"]{width:38px;height:38px}
+  .header-profile-tab .avatar[data-avatar-size="medium"] span{font-size:13px}
+}
