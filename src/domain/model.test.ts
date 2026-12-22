@@ -9,6 +9,7 @@ test('a server-approved original stays reachable after its audience is narrowed,
   const d=structuredClone(seed);
   d.people.push({id:'viewer',name:'Viewer',username:'viewer',bio:'',color:'sage'});
   d.current='viewer';
+  d.follows={...d.follows,viewer:['maya']};
   d.posts=[
     {id:'server-original',author:'maya',text:'Was public, now friends only',topic:'',created:1,audience:'followers',serverBacked:true},
     {id:'local-original',author:'maya',text:'Friends only, not approved for this viewer',topic:'',created:2,audience:'followers'},

@@ -28,8 +28,9 @@ export function canViewPostAudience(data:Data,post:Data['posts'][number],viewer=
   if(post.author===viewer)return true;
   if(post.audience==='private')return false;
   if(post.audience!=='followers'&&!getSettings(data,post.author).privateAccount)return true;
+  // The server already confirmed a mutual follow for posts it returned; the client only knows the viewer's own follows.
   return !!viewer&&(data.follows[viewer]||[]).includes(post.author)&&
-    (post.audience!=='followers'||(data.follows[post.author]||[]).includes(viewer));
+    (post.audience!=='followers'||!!post.serverBacked||(data.follows[post.author]||[]).includes(viewer));
 }
 function compileMutedWords(mutedWords:string):RegExp[]{
   return mutedWords.split(/\r?\n/u).map(word=>word.trim().normalize('NFKC').toLowerCase()).filter(Boolean)
@@ -51,8 +52,7 @@ export function filterMutedContent(data:Data,mutedWords:string):Data{
     let current:Data['posts'][number]|undefined=post;
     while(current&&!visited.has(current.id)){
       if(matchesMutedWords(current.text,matchers)||(viewer&&((data.blocks[viewer]||[]).includes(current.author)||(data.blocks[current.author]||[]).includes(viewer))))return false;
-      // Posts that came from the server were already checked against the viewer's access there; the client only knows part of the follow graph.
-      if(!current.serverBacked&&!canViewPostAudience(data,current,viewer))return false;
+      if(!canViewPostAudience(data,current,viewer))return false;
       visited.add(current.id);
       if(current.quotedReply){
         const reply=current.quotedReplyData||data.replies.find(reply=>reply.id===current!.quotedReply);
