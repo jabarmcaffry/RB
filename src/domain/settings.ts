@@ -51,7 +51,8 @@ export function filterMutedContent(data:Data,mutedWords:string):Data{
     let current:Data['posts'][number]|undefined=post;
     while(current&&!visited.has(current.id)){
       if(matchesMutedWords(current.text,matchers)||(viewer&&((data.blocks[viewer]||[]).includes(current.author)||(data.blocks[current.author]||[]).includes(viewer))))return false;
-      if(!canViewPostAudience(data,current,viewer))return false;
+      // Posts that came from the server were already checked against the viewer's access there; the client only knows part of the follow graph.
+      if(!current.serverBacked&&!canViewPostAudience(data,current,viewer))return false;
       visited.add(current.id);
       if(current.quotedReply){
         const reply=current.quotedReplyData||data.replies.find(reply=>reply.id===current!.quotedReply);

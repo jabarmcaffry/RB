@@ -5,6 +5,18 @@ import assert from 'node:assert/strict';
 import { normalizeDraft, postGroups, previewGroups, blocksSummary, attachmentsOf, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, loadData, removePost, recordPostView, seed, STORAGE_KEY, toggle, requestFollow, resolveFollowRequest, toggleFollow } from './model';
 import {filterMutedContent,removeProfile} from './settings';
 
+test('a server-approved original stays reachable after its audience is narrowed, local-only posts are still filtered',()=>{
+  const d=structuredClone(seed);
+  d.people.push({id:'viewer',name:'Viewer',username:'viewer',bio:'',color:'sage'});
+  d.current='viewer';
+  d.posts=[
+    {id:'server-original',author:'maya',text:'Was public, now friends only',topic:'',created:1,audience:'followers',serverBacked:true},
+    {id:'local-original',author:'maya',text:'Friends only, not approved for this viewer',topic:'',created:2,audience:'followers'},
+  ];
+  const visible=filterMutedContent(d,'').posts.map(post=>post.id);
+  assert.deepEqual(visible,['server-original']);
+});
+
 test('private follow requests hide posts until approved and can be declined or cancelled',()=>{
   let d=structuredClone(seed);
   d.people.push({id:'requester',name:'Requester',username:'requester',bio:'',color:'sage'});

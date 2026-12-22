@@ -1140,5 +1140,5 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
   .header.header-has-profile,
   .app:not(.home-app).feed-app .header.header-has-profile,
   .app:not(.home-app) .header.header-has-profile,
-  .browse-app .header.header-has-profile{min-height:52px}
+  .browse-app .header.header-has-profile{min-height:64px}
 }

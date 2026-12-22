@@ -1287,7 +1287,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const original=visibleContentData.posts.find(candidate=>candidate.id===p.quotedPost);
     const attachments=original?attachmentsOf(original):[];
     // Gone, blocked, no longer public, or edited down to a repost with no comment of its own.
-    const unavailable=!original||blocked.includes(original.author)||(!!original.audience&&original.audience!=='everyone')||((!!original.quotedPost||!!original.quotedReply)&&!original.text.trim()&&!attachments.length);
+    const unavailable=!original||blocked.includes(original.author)||((!!original.quotedPost||!!original.quotedReply)&&!original.text.trim()&&!attachments.length);
     if(unavailable||!original)return <div className="context-preview quote-context unavailable-quote">This post is unavailable. It may have been deleted, removed, or made private.</div>;
     const author=person(original.author);
     return <ConversationPreview person={author} entry={original} timeLabel={relative(original.created)} kind="post" variant="quote" label="Reposted" onHistory={()=>openHistory('post',original.id,original.text,original.history)}
