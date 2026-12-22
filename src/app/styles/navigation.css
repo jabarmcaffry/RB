@@ -1142,3 +1142,12 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
   .app:not(.home-app) .header.header-has-profile,
   .browse-app .header.header-has-profile{min-height:64px}
 }
+
+/* Link preview cards inside posts. */
+.link-preview{display:flex;flex-direction:column;margin:12px 0 4px;overflow:hidden;border:1px solid var(--border);border-radius:14px;background:var(--soft);color:var(--ink);text-decoration:none}
+.link-preview:hover{border-color:var(--line-strong)}
+.link-preview img{display:block;width:100%;aspect-ratio:1.91/1;max-height:220px;object-fit:cover;background:var(--paper)}
+.link-preview-body{display:flex;flex-direction:column;gap:3px;min-width:0;padding:10px 12px 12px}
+.link-preview-site{overflow:hidden;color:var(--muted);font-size:12px;white-space:nowrap;text-overflow:ellipsis}
+.link-preview-body strong{display:-webkit-box;overflow:hidden;font-size:14px;line-height:1.35;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.link-preview-description{display:-webkit-box;overflow:hidden;color:var(--muted);font-size:13px;line-height:1.4;-webkit-box-orient:vertical;-webkit-line-clamp:2}

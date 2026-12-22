@@ -6,6 +6,7 @@ import {rateLimit} from '../../features/auth/rate-limit.mjs';
 import { deliverActivityNotification as deliverNotification } from '../../features/notifications/delivery.mjs';
 import { moderateTextAndImages } from '../../features/moderation/detectors.mjs';
 import {generatePublicId,insertWithPublicIdRetry} from '../../features/posts/public-ids.mjs';
+import {firstLinkIn,previewForUrl} from '../../features/link-previews/preview.mjs';
 
 const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -20,6 +21,16 @@ async function visiblePost(sql,postId,viewer){const rows=await sql`select p.id,p
 
 export async function handlePublicContent(request,url,dependencies={}){
   const sql=dependencies.sql||((strings,...values)=>database()(strings,...values)),session=dependencies.session||publicSession,limitRate=dependencies.rateLimit||rateLimit,moderate=dependencies.moderate||moderateTextAndImages,like=url.pathname.match(/^\/api\/(posts|replies)\/([0-9a-f-]+)\/likes$/i);
+  if(request.method==='GET'&&url.pathname==='/api/link-previews'){
+    // Previews are only built for a link inside a post the viewer can already see, so this is not an open proxy.
+    const postId=url.searchParams.get('post')||'';if(!uuid.test(postId))throw invalid('Post ID is invalid.');
+    let viewer=null;try{viewer=await session(request);}catch{}
+    await limitRate(request,viewer?.id||'guest',60,{windowSeconds:60});
+    const post=await visiblePost(sql,postId,{id:viewer?.id||null});
+    const link=post?firstLinkIn(post.body):null;
+    const preview=link?await(dependencies.linkPreview||previewForUrl)(link):null;
+    return Response.json({preview},{headers:{'cache-control':'private, max-age=600','x-content-type-options':'nosniff'}});
+  }
   const replyRoute=url.pathname.match(/^\/api\/replies\/([0-9a-f-]+)$/i);
   const postHistoryRoute=url.pathname.match(/^\/api\/posts\/([0-9a-f-]+)\/history$/i),replyHistoryRoute=url.pathname.match(/^\/api\/replies\/([0-9a-f-]+)\/history$/i);
   if(request.method==='GET'&&(postHistoryRoute||replyHistoryRoute)){

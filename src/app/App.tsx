@@ -38,6 +38,7 @@ import { MediaSet, PostMedia, removeMedia, isSupportedMediaFile, isVideoFile } f
 import { redirect, useLocation, useNavigate, useNavigationType, useLoaderData, type LoaderFunctionArgs } from 'react-router';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Camera, Copy, Image as ImageIcon, Sparkles } from 'lucide-react';
+import { LinkPreview } from '../features/feed/LinkPreview';
 import { AccountDrawer } from '../features/navigation/AccountDrawer';
 import { BottomNav } from '../features/navigation/BottomNav';
 import { HoldMenu } from '../features/navigation/HoldMenu';
@@ -46,7 +47,7 @@ import { usePullToRefresh } from '../shared/hooks/pull-to-refresh';
 import { overlayHistorySettled, useOverlayHistory } from '../shared/hooks/overlay-history';
 import { VideoViewer, ViewerCaption, type VideoViewerItem } from '../features/media/VideoViewer';
 import { ArrowRight, Bell, BarChart3, Bookmark, Check, ChevronRight, Compass, Flag, LockKeyhole, ThumbsUp, ThumbsDown, Share2, MessageCircle, Pencil, Plus, Search, Repeat2, Shield, Shuffle, Trash2, Users, X } from 'lucide-react';
-import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, PREVIEW_LINES, type PostBlock, feedEntries, directReplies, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from '../domain/model';
+import { attachmentsOf, blocksSummary, normalizeDraft, type DraftBlock, excerptOf, postGroups, PREVIEW_LINES, type PostBlock, feedEntries, replyDescendantCount, replyThreadRoot, toggleRepost, toggleReplyRepost, emptyData, removePost, recordPostView, guestViewerId, toggle, uid, type Data, type Person, type Post, type Reply, type Notice, toggleFollow, resolveFollowRequest } from '../domain/model';
 import { buildConversationIndex, searchConversations, matchingReply, chooseSurpriseCandidate, surpriseCandidates } from '../features/discovery/search';
 import { clearComposerDraft, loadComposerDraft, saveComposerDraft } from '../features/composer/draft-storage';
 import { CommunityGuidelines, PrivacyPolicy, TermsOfService } from '../features/legal/LegalDocuments';
@@ -1056,7 +1057,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     return [...threads.values()].map(thread=>({...thread,replies:thread.replies.filter(r=>r.id!==thread.root.id).sort((a,b)=>a.created-b.created)}));
   };
   const visibleReplies=(id:string)=>replyThreads(id).flatMap(thread=>[thread.root,...thread.replies]);
-  const previewReplyCount=(id:string)=>directReplies(visibleContentData.replies,id).filter(reply=>!blocked.includes(reply.author)).length;
   const isLiked=(id:string)=>!!me&&((data.likes[id]||[]).includes(me.id)||!!data.posts.find(item=>item.id===id)?.serverLiked||!!data.replies.find(item=>item.id===id)?.serverLiked);
   const isSaved=(id:string)=>!!me&&(data.saves[me.id]||[]).includes(id);
   const repost=(id:string,type:'post'|'reply'='post')=>{
@@ -1210,8 +1210,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       </form>;
     const panel=<ReplyPanel key={p.id+':'+(selectedId||'post')} postId={p.id} parentId={selectedId} roots={roots} scrollPositions={replyScrollPositions.current} pageScroll={pageMode} anchor={pageMode?'post':repliesAnchor} {...view}
         originalPost={(p.quotedPost||p.quotedReply)
-          ?<article className="conversation-original discussion post-thread repost-detail" {...holdProps('post',p.id,p.author)}>{moreActionsButton('post',p.id,p.author)}<div className="post-thread-chain has-match"><div className="result-meta post-thread-header discussion-meta">{postIdentity(p)}<div className="discussion-controls">{p.author!==me?.id&&followButton(p.author)}</div></div><div className="post-thread-content">{postProcessingStatus(p)}{content}</div><div className="post-thread-match">{renderQuote(p,!pageMode)}</div></div>{p.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(p,true,true)}</article>
-          :<article className="conversation-original discussion" {...holdProps('post',p.id,p.author)}>{moreActionsButton('post',p.id,p.author)}<div className="conversation-original-header discussion-meta">{postIdentity(p)}<div className="discussion-controls">{p.author!==me?.id&&followButton(p.author)}</div></div>{postProcessingStatus(p)}{content}{p.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(p,true,true)}</article>}
+          ?<article className="conversation-original discussion post-thread repost-detail" {...holdProps('post',p.id,p.author)}>{moreActionsButton('post',p.id,p.author)}<div className="post-thread-chain has-match"><div className="result-meta post-thread-header discussion-meta">{postIdentity(p)}<div className="discussion-controls">{p.author!==me?.id&&followButton(p.author)}</div></div><div className="post-thread-content">{postProcessingStatus(p)}{content}<LinkPreview postId={p.id} text={p.text} enabled={!!p.serverBacked&&p.delivery===undefined}/></div><div className="post-thread-match">{renderQuote(p,!pageMode)}</div></div>{p.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(p,true,true)}</article>
+          :<article className="conversation-original discussion" {...holdProps('post',p.id,p.author)}>{moreActionsButton('post',p.id,p.author)}<div className="conversation-original-header discussion-meta">{postIdentity(p)}<div className="discussion-controls">{p.author!==me?.id&&followButton(p.author)}</div></div>{postProcessingStatus(p)}{content}<LinkPreview postId={p.id} text={p.text} enabled={!!p.serverBacked&&p.delivery===undefined}/>{p.ai&&<span className="ai-label">Author disclosed AI-assisted content</span>}{postActions(p,true,true)}</article>}
         originalContext={<article className="conversation-original-context" onClick={event=>{const target=event.target as Element;if(target.closest('a,button,input,textarea,select,summary,.media-set'))return;openPost();}}><div className="conversation-context-avatar"><button className="reply-author-avatar" aria-label={'View '+(author?.name||'author')+' profile'} onClick={()=>go('profile',author?.username||'')}><Avatar person={author} size="small"/></button></div><div className="conversation-context-main"><div className="conversation-context-header"><button className="reply-author-profile" onClick={()=>go('profile',author?.username||'')}><PersonName person={author}/></button></div>{content}{renderQuote(p,true)}{postActions(p,false,true)}</div></article>}/>;
     return {panel,footer};
   };
@@ -1330,7 +1330,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const body=<PostPreviewBody groups={previewGroups} href={routeHref({page:'post',value:p.id})} onOpen={()=>go('post',p.id)}
       transform={previewText} dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos}
       repost={!!(p.quotedPost||p.quotedReply)} searchQuery={surface==='search'?route.value:undefined}/>;
-    const matchPreview=match&&<ConversationPreview person={person(match.author)} entry={match} replyCount={previewReplyCount(match.id)} onHistory={()=>openHistory('reply',match.id,match.text,match.history)}
+    const matchPreview=match&&<ConversationPreview person={person(match.author)} entry={match} onHistory={()=>openHistory('reply',match.id,match.text,match.history)}
       timeLabel={relative(match.created)} variant="thread"
       onProfile={()=>go('profile',person(match.author)?.username||'')}
       onOpen={()=>{openReplies(p.id);setReplyNav({stack:[match.id],depth:1});}}
@@ -1341,7 +1341,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     return <article className={`result post-thread ${(p.quotedPost||p.quotedReply)?'comment-repost':''}`} key={reply?`reply:${reply.id}`:p.id} onKeyDownCapture={()=>capturePlacement(p,position)} onClickCapture={e=>{capturePlacement(p,position);const anchor=(e.target as Element).closest('a');if(anchor&&anchor.getAttribute('href')===routeHref({page:'post',value:p.id}))noteClick(p.id);}} onClick={e=>{const target=e.target as Element;if(target.closest('button,a,input,textarea,select,.context-preview'))return;go('post',p.id);}} data-post-id={listContext?p.id:undefined} data-context={listContext||undefined} data-position={listContext?(position??rankedPosts.findIndex(item=>item.id===p.id)):undefined} aria-label={(p.quotedPost||p.quotedReply)?`Open repost by ${person(p.author)?.name||'author'}`:`Open post by ${person(p.author)?.name||'author'}`}>
       <div className={`post-thread-chain${match?' has-thread':''}${quoteAsReply?' has-match':''}`}>
         <div className="result-meta post-thread-header">{byline}</div>
-        <div className="post-thread-content">{postProcessingStatus(p)}{body}{quoteAsReply?null:quote}</div>
+        <div className="post-thread-content">{postProcessingStatus(p)}{body}<LinkPreview postId={p.id} text={p.text} enabled={!!p.serverBacked&&p.delivery===undefined}/>{quoteAsReply?null:quote}</div>
         {match&&<div className="post-thread-actions">{postActions(p)}</div>}
         {matchPreview&&<div className="post-thread-reply">{matchPreview}</div>}
         {quoteAsReply&&<div className="post-thread-match">{quote}</div>}

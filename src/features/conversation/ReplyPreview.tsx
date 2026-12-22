@@ -18,8 +18,9 @@ export function ConversationPreview({person,entry,timeLabel,onProfile,onOpen,onH
   kind?:'post'|'reply';label?:string;variant?:'plain'|'search'|'quote'|'detail'|'thread';href?:string;media?:ReactNode;replyCount?:number;children?:ReactNode;
 }) {
   const openLabel=kind==='post'?'View original post':'View reply in conversation';
-  const hasReplyCount=replyCount!==undefined;
-  const replyLabel=hasReplyCount?`${replyCount.toLocaleString()} ${replyCount===1?'reply':'replies'}`:undefined;
+  const thread=variant==='thread';
+  const hasReplyCount=replyCount!==undefined&&!thread;
+  const replyLabel=hasReplyCount&&replyCount!==undefined?`${replyCount.toLocaleString()} ${replyCount===1?'reply':'replies'}`:undefined;
   const framed=variant==='search'||variant==='quote';
   const cardClass=framed?`context-preview ${variant==='quote'?'quote-context':''}`:`post-reply-preview ${variant==='detail'?'detail-reply-preview':''}${variant==='thread'?' thread-reply':''}`;
   return <div className={`reply-preview-card ${cardClass}${hasReplyCount?' has-reply-count':''}`} onClick={event=>event.stopPropagation()}>
@@ -34,7 +35,7 @@ export function ConversationPreview({person,entry,timeLabel,onProfile,onOpen,onH
       </div>
       {children&&<button type="button" className="reply-preview-content" aria-label={`Open ${kind} by ${person?.name||'author'}`} onClick={onOpen}>{framed?<span>{children}</span>:children}</button>}
       {media}
-      <div className="reply-preview-actions">
+      {!thread&&<div className="reply-preview-actions">
         {href
           ?<a className="reply-preview-open text-action" href={href} onClick={event=>{
             if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onOpen();}
@@ -42,7 +43,7 @@ export function ConversationPreview({person,entry,timeLabel,onProfile,onOpen,onH
           :<button type="button" className="reply-preview-open text-action" onClick={onOpen}>
             {replyLabel??openLabel}<ArrowRight size={hasReplyCount?15:13}/>
           </button>}
-      </div>
+      </div>}
     </div>
   </div>;
 }
