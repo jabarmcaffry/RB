@@ -1,3 +1,5 @@
+import {linkedTextParts} from '../text/links';
+import '../ui/linkified-text.css';
 import {useLayoutEffect,useRef,useState} from 'react';
 import {searchExcerpt} from '../text/search-excerpt';
 import {fitPreviewText,previewRuns,slicePreviewParts,type PreviewPart} from '../text/preview';
@@ -69,5 +71,5 @@ export function PreviewText({text,query,maxLines=3,className=''}:{text:string;qu
     void document.fonts?.ready.then(fit);
     return()=>{cancelled=true;observer?.disconnect();};
   },[text,query,maxLines]);
-  return <span ref={ref} className={`preview-text ${className}`.trim()}>{previewRuns(parts).map((run,index)=><span key={index} className={run.attached?'preview-text-attached':undefined}>{run.parts.map((part,partIndex)=>part.match?<strong className="search-match" key={partIndex}>{part.text}</strong>:part.text)}</span>)}</span>;
+  return <span ref={ref} className={`preview-text ${className}`.trim()}>{previewRuns(parts).map((run,index)=><span key={index} className={run.attached?'preview-text-attached':undefined}>{run.parts.map((part,partIndex)=>part.match?<strong className="search-match" key={partIndex}>{part.text}</strong>:linkedTextParts(part.text).map((piece,pieceIndex)=>piece.href?<span className="content-link-text" key={pieceIndex}>{piece.text}</span>:piece.text))}</span>)}</span>;
 }

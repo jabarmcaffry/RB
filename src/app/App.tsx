@@ -39,7 +39,7 @@ import { redirect, useLocation, useNavigate, useNavigationType, useLoaderData, t
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Camera, Copy, Image as ImageIcon, Sparkles } from 'lucide-react';
 import { LinkPreview } from '../features/feed/LinkPreview';
-import { AccountDrawer } from '../features/navigation/AccountDrawer';
+import { AccountMenu } from '../features/navigation/AccountMenu';
 import { BottomNav } from '../features/navigation/BottomNav';
 import { HoldMenu } from '../features/navigation/HoldMenu';
 import { MessagesPage } from '../features/messages/MessagesPage';
@@ -237,7 +237,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const [drawerOpen,setDrawerOpen]=useState(false);
   const [videoViewer,setVideoViewer]=useState<{items:VideoViewerItem[];startKey:string}|null>(null);
   const [holdMenu,setHoldMenu]=useState<{type:'post'|'reply'|'profile';id:string;author:string}|null>(null);
-  useOverlayHistory(drawerOpen,()=>setDrawerOpen(false));
   useOverlayHistory(!!videoViewer,()=>setVideoViewer(null));
   useOverlayHistory(!!holdMenu,()=>setHoldMenu(null));
   const holdTimer=useRef<number|null>(null),holdStart=useRef<{x:number;y:number}|null>(null),holdFired=useRef(false);
@@ -1410,16 +1409,17 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   return <div className={`app ${browsePage?'browse-app':'focus-app'} ${route.page==='home'?'home-app':''} ${route.page==='for-you'||route.page==='following'?'feed-app':''} ${route.page==='settings'?'settings-app':''} ${route.page==='not-found'?'not-found-app':''}`}>
     {browsePage&&<><header className={`header${me?' header-has-profile':''}`}>
       {me&&<div className="header-profile-control">
-        <button type="button" className="header-profile-tab" aria-label="Open account sidebar" aria-haspopup="dialog" aria-expanded={drawerOpen} aria-controls="account-drawer" onClick={()=>{setDrawerOpen(true);}}>
+        <button type="button" className="header-profile-tab" aria-label="Open account menu" aria-haspopup="menu" aria-expanded={drawerOpen} aria-controls="account-menu" onClick={()=>{setDrawerOpen(true);}}>
           <span className="header-profile-avatar"><Avatar person={me} size="medium"/>{unread>0&&<span className="header-profile-badge" aria-label={`${unread} unread notifications`}>{unread>9?'9+':unread}</span>}</span>
         </button>
       </div>}
       <a className="wordmark" href={routeHref({page:defaultTab(data),value:''})} aria-label="Rebur home" onClick={e=>{if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go(defaultTab(data));}}}><img className="brand-logo" src="/logo.svg" alt="" width={32} height={32}/><span className="brand-name">Rebur</span><span className="beta-badge brand-beta">Beta</span></a>
       {route.page!=='home'&&route.page!=='for-you'&&route.page!=='following'&&route.page!=='settings'&&<div className="header-search">{searchBox()}</div>}
       <div className="header-actions">
-      <div className={`menu-anchor account-menu-anchor${me?' has-account-menu':''}`}>{me?<button className="account-button desktop-account-button" aria-label="Open account sidebar" aria-haspopup="dialog" aria-expanded={drawerOpen} aria-controls="account-drawer" onClick={()=>{setDrawerOpen(true);}}><Avatar person={me} size="small"/></button>:<button className="button join-button" onClick={()=>setModal({kind:'account',id:waitlistSession?'waitlist':undefined})}>{waitlistSession?'Your waitlist':'Join'}<ArrowRight size={15}/></button>}</div>
+      <div className={`menu-anchor account-menu-anchor${me?' has-account-menu':''}`}>{me?<button className="account-button desktop-account-button" aria-label="Open account menu" aria-haspopup="menu" aria-expanded={drawerOpen} aria-controls="account-menu" onClick={()=>{setDrawerOpen(true);}}><Avatar person={me} size="small"/></button>:<button className="button join-button" onClick={()=>setModal({kind:'account',id:waitlistSession?'waitlist':undefined})}>{waitlistSession?'Your waitlist':'Join'}<ArrowRight size={15}/></button>}</div>
       </div>
-      {feedHeader&&feedSearchOpen&&<div id="feed-search" className="feed-search-form" onKeyDown={e=>{if(e.key==='Escape'){setFeedSearchOpen(false);document.querySelector<HTMLButtonElement>('[aria-controls="feed-search"]')?.focus();}}}>{searchBox(false,true)}</div>}</header>
+      {feedHeader&&feedSearchOpen&&<div id="feed-search" className="feed-search-form" onKeyDown={e=>{if(e.key==='Escape'){setFeedSearchOpen(false);document.querySelector<HTMLButtonElement>('[aria-controls="feed-search"]')?.focus();}}}>{searchBox(false,true)}</div>}
+    {me&&drawerOpen&&<AccountMenu me={me} unread={unread} showBeta={!local} onClose={()=>setDrawerOpen(false)} onProfile={()=>{setDrawerOpen(false);go('profile',me.username);}} onNotifications={()=>{setDrawerOpen(false);go('notifications');}} onBeta={()=>{setDrawerOpen(false);setModal({kind:'account',id:'waitlist'});}} onSettings={()=>{setDrawerOpen(false);go('settings');}} onSignOut={()=>{setDrawerOpen(false);void signOut();}}/>}</header>
     {me&&<nav className="primary-tabs" aria-label="Main navigation"><div className="primary-tabs-inner"><button className={route.page==='for-you'?'active':''} aria-current={route.page==='for-you'?'page':undefined} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:false}));go('for-you');}}>For You</button><button className={route.page==='following'?'active':''} aria-current={route.page==='following'?'page':undefined} onClick={()=>{setData(d=>updateSettings(d,{followingFeed:true}));go('following');}}>Following</button></div></nav>}</>}
     {!browsePage&&route.page!=='not-found'&&route.page!=='messages'&&<PageBar
       title={pageTitle} centered={route.page==='post'} onBack={route.page==='post'&&(replyNav.depth||repliesHistory.length)?backConversation:back}
@@ -1473,7 +1473,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     {historyEntry&&<VersionHistoryDialog key={`${historyEntry.target.type}:${historyEntry.target.id}`} target={historyEntry.target} currentText={historyEntry.currentText} localHistory={historyEntry.versions} local={local} fetcher={fetch} close={()=>setHistoryEntry(null)}/>}
     {(browsePage||officialPage)&&<Footer local={local}/>}
     {me&&route.page!=='not-found'&&!(route.page==='messages'&&route.value)&&<BottomNav page={route.page} value={route.value} username={me.username} onNavigate={(page,value)=>void go(page,value)} onCreate={startPost}/>}
-    {me&&drawerOpen&&<AccountDrawer me={me} unread={unread} showBeta={!local} onClose={()=>setDrawerOpen(false)} onProfile={()=>{setDrawerOpen(false);go('profile',me.username);}} onNotifications={()=>{setDrawerOpen(false);go('notifications');}} onBeta={()=>{setDrawerOpen(false);setModal({kind:'account',id:'waitlist'});}} onSettings={()=>{setDrawerOpen(false);go('settings');}} onSignOut={()=>{setDrawerOpen(false);void signOut();}}/>}
     {videoViewer&&<VideoViewer items={videoViewer.items} startKey={videoViewer.startKey} onClose={()=>setVideoViewer(null)} onNearEnd={()=>{if(discovery.hasMore&&!discovery.loading)discovery.loadMore();}} onDoubleTapLike={item=>{if(!isLiked(item.post.id))vote(item.post.id,'like');}} renderInfo={item=><>
       <div className="video-viewer-author">{postIdentity(item.post)}{item.post.author!==me?.id&&followButton(item.post.author)}</div>
       {item.post.text.trim()&&<ViewerCaption text={item.post.text}/>}

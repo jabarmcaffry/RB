@@ -29,7 +29,7 @@ export async function handlePublicContent(request,url,dependencies={}){
     const post=await visiblePost(sql,postId,{id:viewer?.id||null});
     const link=post?firstLinkIn(post.body):null;
     const preview=link?await(dependencies.linkPreview||previewForUrl)(link):null;
-    return Response.json({preview},{headers:{'cache-control':'private, max-age=600','x-content-type-options':'nosniff'}});
+    return Response.json({preview,link},{headers:{'cache-control':'private, max-age=600','x-content-type-options':'nosniff'}});
   }
   const replyRoute=url.pathname.match(/^\/api\/replies\/([0-9a-f-]+)$/i);
   const postHistoryRoute=url.pathname.match(/^\/api\/posts\/([0-9a-f-]+)\/history$/i),replyHistoryRoute=url.pathname.match(/^\/api\/replies\/([0-9a-f-]+)\/history$/i);

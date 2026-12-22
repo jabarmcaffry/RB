@@ -1,1 +1,6 @@
-.content-link{color:#555;text-decoration:underline;text-decoration-color:#c7c7c7;text-underline-offset:2px;overflow-wrap:anywhere}.content-link:hover{color:#111;text-decoration-color:currentColor}
+.content-link,.content-link-text{color:var(--link,#1a6fe0);overflow-wrap:anywhere}
+.content-link{text-decoration:none}
+.content-link:hover{text-decoration:underline;text-underline-offset:2px}
+html[data-theme="dark"]{--link:#6cb4ff}
+:root{--link:#1a6fe0}
+html[data-theme="dark"] .content-link,html[data-theme="dark"] .content-link-text{color:var(--link)}

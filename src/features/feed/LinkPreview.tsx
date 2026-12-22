@@ -6,16 +6,33 @@ type Preview = { url: string; title: string; description: string; image: string 
 const linkPattern = /https?:\/\/[^\s<>"']+/i;
 const requests = new Map<string, Promise<Preview | null>>();
 
-function loadPreview(postId: string, text: string): Promise<Preview | null> {
-  const key = `${postId}:${text}`;
-  let request = requests.get(key);
-  if (!request) {
-    request = fetch(`/api/link-previews?post=${encodeURIComponent(postId)}`, { credentials: 'same-origin' })
-      .then(response => (response.ok ? response.json() : { preview: null }))
-      .then(payload => (payload?.preview as Preview | null) || null)
-      .catch(() => null);
-    requests.set(key, request);
+function firstLink(text: string) {
+  const match = linkPattern.exec(text);
+  if (!match) return '';
+  try { return new URL(match[0].replace(/[.,;:!?)\]}'"]+$/u, '')).href; } catch { return ''; }
+}
+
+const wait = (ms: number) => new Promise(resolve => window.setTimeout(resolve, ms));
+
+// The version parameter changes whenever the link in the text changes, so an edited post never reuses an old cached preview.
+async function fetchPreview(postId: string, link: string): Promise<Preview | null> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const response = await fetch(`/api/link-previews?post=${encodeURIComponent(postId)}&v=${encodeURIComponent(link)}`, { credentials: 'same-origin' });
+      if (!response.ok) return null;
+      const payload = await response.json();
+      // If the server still has the old text (an edit that has not been saved yet), try again shortly.
+      if (payload?.link === link || !payload?.link && !link) return (payload?.preview as Preview | null) || null;
+    } catch { return null; }
+    await wait(1200);
   }
+  return null;
+}
+
+function loadPreview(postId: string, text: string): Promise<Preview | null> {
+  const link = firstLink(text), key = `${postId}:${link}`;
+  let request = requests.get(key);
+  if (!request) { request = fetchPreview(postId, link); requests.set(key, request); }
   return request;
 }
 
@@ -23,7 +40,7 @@ function loadPreview(postId: string, text: string): Promise<Preview | null> {
 export function LinkPreview({ postId, text, enabled = true }: { postId: string; text: string; enabled?: boolean }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
-  const wanted = enabled && isPublicServer() && linkPattern.test(text);
+  const wanted = enabled && isPublicServer() && !!firstLink(text);
   useEffect(() => {
     setPreview(null); setImageFailed(false);
     if (!wanted) return;

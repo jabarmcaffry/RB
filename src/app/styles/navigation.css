@@ -734,7 +734,7 @@ html[data-theme="dark"] .button.primary,html[data-theme="dark"] .primary,html[da
 
 /* List cards keep the avatar gutter clear and connect search replies to the post. */
 .post-thread{
-  --post-avatar-size:36px;
+  --post-avatar-size:40px;
   --post-avatar-gap:10px;
   --post-gutter:calc(var(--post-avatar-size) + var(--post-avatar-gap));
   --thread-color:var(--line-strong,var(--border));
@@ -820,7 +820,7 @@ html[data-theme="dark"] .button.primary,html[data-theme="dark"] .primary,html[da
 }
 .post-thread-content>.context-preview{margin-top:12px}
 @media(max-width:600px){
-  .post-thread{--post-avatar-size:28px;--post-avatar-gap:8px;--context-padding:10px}
+  .post-thread{--post-avatar-size:32px;--post-avatar-gap:8px;--context-padding:10px}
   .post-thread-header .avatar[data-avatar-size="medium"]{font-size:9px}
 }
 
@@ -934,22 +934,6 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
 .composer-tool-button.composer-ai-toggle.active .composer-tool-count{color:var(--ink)}
 
 /* Account sidebar. */
-.account-drawer-layer{position:fixed;inset:0;z-index:80}
-.account-drawer-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.55);animation:conversation-fade .18s ease-out}
-.account-drawer{position:absolute;top:0;bottom:0;right:0;display:flex;flex-direction:column;width:min(320px,84vw);padding:calc(16px + env(safe-area-inset-top,0px)) 12px calc(16px + env(safe-area-inset-bottom,0px));border-left:1px solid var(--border);background:var(--paper);color:var(--ink);overflow-y:auto;touch-action:pan-y;animation:account-drawer-in .22s ease-out}
-.account-drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:0 4px 16px;border-bottom:1px solid var(--border)}
-.account-drawer-profile{display:flex;flex-direction:row;align-items:center;gap:14px;min-width:0;padding:0;border:0;background:none;color:inherit;text-align:left}
-.account-drawer-name{display:flex;flex-direction:column;gap:2px;min-width:0}
-.account-drawer-name strong{display:flex;align-items:center;gap:4px;font-size:16px}
-.account-drawer-name small{font-size:13px}
-.account-drawer-head{align-items:center}
-.account-drawer-name small{font-size:13px;color:var(--muted)}
-.account-drawer-nav{display:flex;flex-direction:column;gap:2px;padding-top:10px}
-.account-drawer-nav>button{display:flex;align-items:center;gap:14px;width:100%;min-height:48px;padding:0 12px;border:0;border-radius:12px;background:none;color:var(--ink);font-size:15px;font-weight:500;text-align:left}
-.account-drawer-nav>button:hover{background:var(--soft)}
-.account-drawer-nav .menu-divider{height:1px;margin:8px 4px;background:var(--border)}
-@keyframes account-drawer-in{from{transform:translateX(100%)}to{transform:none}}
-@media(prefers-reduced-motion:reduce){.account-drawer,.account-drawer-backdrop{animation:none}}
 
 /* Header: avatar-only account button. */
 @media(max-width:760px){
@@ -957,7 +941,6 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
   .header-profile-tab{justify-content:center;gap:0;width:42px;height:42px;padding:3px;border-radius:50%}
   .header-profile-tab .avatar[data-avatar-size="medium"]{width:34px;height:34px}
 }
-.account-drawer-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;margin-left:auto;padding:0 6px;border-radius:999px;background:var(--ink);color:var(--paper);font-size:11px;font-weight:700}
 
 /* Press-and-hold controls for posts, replies and profiles. */
 [data-hold]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -1029,7 +1012,7 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
 
 /* Touch targets: at least 44px for finger input. */
 @media(pointer:coarse){
-  .icon-button,.header-profile-tab,.account-button,.post-action,.text-action,.reply-open,.account-drawer-nav>button,.composer-tool-button{min-width:44px;min-height:44px}
+  .icon-button,.header-profile-tab,.account-button,.post-action,.text-action,.reply-open,.account-menu-nav>button,.composer-tool-button{min-width:44px;min-height:44px}
   .header-actions .icon-button{width:44px;height:44px}
   .feed-view-controls button,.primary-tabs button{min-height:44px}
 }
@@ -1151,3 +1134,24 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
 .link-preview-site{overflow:hidden;color:var(--muted);font-size:12px;white-space:nowrap;text-overflow:ellipsis}
 .link-preview-body strong{display:-webkit-box;overflow:hidden;font-size:14px;line-height:1.35;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .link-preview-description{display:-webkit-box;overflow:hidden;color:var(--muted);font-size:13px;line-height:1.4;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+
+/* Account dropdown under the header avatar. */
+.header{position:relative}
+.account-menu-layer{display:contents}
+.account-menu-backdrop{position:fixed;inset:0;z-index:89}
+.account-menu{position:absolute;z-index:90;top:calc(var(--account-menu-top,56px));right:12px;display:flex;flex-direction:column;width:min(300px,calc(100vw - 24px));padding:8px;border:1px solid var(--border);border-radius:16px;background:var(--paper);color:var(--ink);box-shadow:0 14px 44px rgba(0,0,0,.45);transform-origin:top right;animation:account-menu-in .14s ease-out}
+.account-menu-profile{display:flex;align-items:center;gap:12px;width:100%;padding:10px 8px 12px;border:0;border-bottom:1px solid var(--border);border-radius:10px 10px 0 0;background:none;color:inherit;text-align:left}
+.account-menu-profile .avatar[data-avatar-size="large"]{width:44px;height:44px;font-size:14px}
+.account-menu-name{display:flex;flex-direction:column;gap:2px;min-width:0}
+.account-menu-name strong{display:flex;align-items:center;gap:4px;font-size:16px}
+.account-menu-name small{color:var(--muted);font-size:13px}
+.account-menu-nav{display:flex;flex-direction:column;gap:2px;padding-top:6px}
+.account-menu-nav>button{display:flex;align-items:center;gap:14px;width:100%;min-height:46px;padding:0 12px;border:0;border-radius:12px;background:none;color:var(--ink);font-size:15px;font-weight:500;text-align:left}
+.account-menu-nav>button:hover,.account-menu-profile:hover{background:var(--soft)}
+.account-menu-nav .menu-divider{height:1px;margin:6px 4px;background:var(--border)}
+.account-menu-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;margin-left:auto;padding:0 6px;border-radius:999px;background:var(--ink);color:var(--paper);font-size:11px;font-weight:700}
+@keyframes account-menu-in{from{opacity:0;transform:scale(.96) translateY(-4px)}to{opacity:1;transform:none}}
+@media(max-width:760px){.header.header-has-profile{--account-menu-top:calc(100% - 6px)}}
+@media(min-width:761px){.account-menu{top:calc(100% + 4px);right:24px}}
+
+.conversation-original .avatar[data-avatar-size="medium"]{width:40px;height:40px;font-size:12px}
