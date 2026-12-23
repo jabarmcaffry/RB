@@ -21,6 +21,7 @@ import { PersonName } from '../shared/ui/PersonName';
 import { VerifiedBadge } from '../shared/ui/VerifiedBadge';
 import { SearchGreeting } from '../shared/ui/SearchGreeting';
 import { Dialog } from '../shared/ui/Dialog';
+import { readStoredTheme, storeTheme } from '../shared/ui/theme';
 import { LinkifiedText } from '../shared/ui/LinkifiedText';
 import { VersionHistoryDialog, type ContentVersion, type HistoryTarget } from '../features/conversation/VersionHistoryDialog';
 import { PostComposerAuthor, ComposerMediaRow, PostAudienceSelect, ComposerMediaControls } from '../features/composer/ComposerControls';
@@ -241,6 +242,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   useOverlayHistory(!!holdMenu,()=>setHoldMenu(null));
   const holdTimer=useRef<number|null>(null),holdStart=useRef<{x:number;y:number}|null>(null),holdFired=useRef(false);
   const [toast,setToast]=useState('');
+  const [copied,setCopied]=useState('');
+  useEffect(()=>{if(!copied)return;const timer=setTimeout(()=>setCopied(''),1600);return()=>clearTimeout(timer);},[copied]);
   const [actionErrors,setActionErrors]=useState<{id:string;message:string;retry?:()=>void;target?:string}[]>([]);
   const failed=(error:Error,retry?:()=>void,target?:string)=>setActionErrors(current=>[...current.filter(item=>!target||item.target!==target),{id:uid(),message:error.message,retry,target}]);
   useEffect(()=>{setActionErrors([]);},[data.current]);
@@ -334,7 +337,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     if(local){
       if(!enabled&&password!==LOCAL_TEST_PASSCODE)throw new Error('Incorrect local test passcode.');
       setTwoStepEnabled(enabled);
-      setToast('Two-step verification preview updated.');
       return;
     }
     const response=await fetch('/api/auth/two-step',{
@@ -344,7 +346,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const result=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(result.error||'Could not update sign-in security.');
     setTwoStepEnabled(result.enabled===true);
-    setToast(result.enabled?'Email verification codes are now required at sign-in.':'Email verification codes are turned off.');
   };
   const requestTwoStepChange=(enabled:boolean)=>{
     if(!enabled){setModal({kind:'disableTwoStep'});return;}
@@ -429,12 +430,12 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
 
   useEffect(()=>{
     const media=window.matchMedia('(prefers-color-scheme: dark)');
-    const apply=()=>{const theme=preferences.theme==='system'?(media.matches?'dark':'light'):preferences.theme;document.documentElement.dataset.theme=theme;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='dark'?'#171717':'#ffffff');};
+    const apply=()=>{const synced=!!me&&accountStateReady;if(synced)storeTheme(preferences.theme);const chosen=synced?preferences.theme:readStoredTheme();const theme=chosen==='system'?(media.matches?'dark':'light'):chosen;document.documentElement.dataset.theme=theme;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='dark'?'#181818':'#ffffff');};
     apply();media.addEventListener('change',apply);
     document.documentElement.dataset.readingSize=preferences.readingSize;
     document.documentElement.dataset.reducedMotion=String(preferences.reducedMotion);
     return()=>media.removeEventListener('change',apply);
-  },[preferences.theme,preferences.readingSize,preferences.reducedMotion]);
+  },[preferences.theme,preferences.readingSize,preferences.reducedMotion,me?.id,accountStateReady]);
   useEffect(()=>{
     if(routeData.accountState){setAccountStateReady(true);return;}
     if(!isPublicServer()||!data.current||termsAcceptanceRequired){setAccountStateReady(false);return;}
@@ -519,7 +520,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     else url.searchParams.delete('r');
     if(url.href!==window.location.href)window.history.replaceState(window.history.state,'',url);
   },[replyNav]);
-  useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(''),4000);return()=>clearTimeout(timer);},[toast]);
+  useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(''),6000);return()=>clearTimeout(timer);},[toast]);
   useEffect(()=>{if(!surpriseQuiet)return;const timer=setTimeout(()=>setSurpriseQuiet(false),5000);return()=>clearTimeout(timer);},[surpriseQuiet]);
   useEffect(()=>{document.title=route.page==='post'&&post?`${excerptOf(post)} — Rebur`:route.page==='search'?`${route.value} — Rebur`:route.page==='settings'?'Settings — Rebur':route.page==='terms'?'Terms of Service — Rebur':route.page==='privacy'?'Privacy Policy — Rebur':route.page==='guidelines'?'Community Guidelines — Rebur':route.page==='help'?'Help center — Rebur':'Rebur';},[route,post]);
   const noteClick=(id:string):EntryContext|undefined=>{
@@ -650,7 +651,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       void removeLocalMedia(me.avatarId).catch(()=>{});
     updateProfileUrl();
     close();
-    setToast('Profile updated.');
   };
   const setHomepage=(value:string)=>{if(!me||(value!=='home'&&value!=='for-you'))return;setData(d=>({...d,preferences:{...d.preferences,[me.id]:value}}));};
   const finishSignIn=async(account:Person,twoStep?:boolean,postAudience?:PostAudience)=>{
@@ -687,7 +687,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       }
       const url=URL.createObjectURL(blob),anchor=document.createElement('a');
       anchor.href=url;anchor.download=`rebur-${local?'local':'account'}-export-${new Date().toISOString().slice(0,10)}.${local?'json':'zip'}`;anchor.click();
-      setTimeout(()=>URL.revokeObjectURL(url),1000);setToast(local?'Your local test data export is ready.':'Your account export is ready.');
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
     }catch(error){setToast(error instanceof Error?error.message:'Could not export your data.');}
   };
   const needAccount=()=>{if(me)return true;setModal({kind:'account',id:waitlistSession?'waitlist':undefined});return false;};
@@ -721,7 +721,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       const updated=apply(current);
       return {...updated,notices:[...updated.notices,...newlyMentionedNotices(updated,text,reply.text,reply.post)]};
     });
-    setModal(null);setToast('Changes saved.');
+    setModal(null);
   };
   const saveEditedPost=(post:Post,{audience,blocks}:PostEdit)=>{
     // Only real content changes count as an edit; an audience change alone never marks a post edited.
@@ -748,7 +748,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       const retained=new Set(content.attachments.map(attachment=>attachment.id));
       void Promise.allSettled(attachmentsOf(post).filter(attachment=>!retained.has(attachment.id)).map(attachment=>removeMedia(attachment.id)));
     }
-    setModal(null);setToast('Changes saved.');
+    setModal(null);
   };
   const deleteOwnPost=(id:string)=>{
     const post=actions.getSnapshot().posts.find(item=>item.id===id&&item.author===me?.id);if(!post||post.delivery==='failed')return;
@@ -786,7 +786,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     const url=new URL(routeHref({page:'post',value:reply?p.post:p.id,...(reply?{replyId:p.id}:{})}),window.location.origin).href;
     try{
       if(navigator.share)await navigator.share({url});
-      else {await navigator.clipboard.writeText(url);setToast(reply?'Reply link copied.':'Post link copied.');}
+      else {await navigator.clipboard.writeText(url);setCopied(p.id);}
       if(!reply)setData(d=>recordEngagement(d,{post:p.id,viewer,context:'share',kind:'share',at:Date.now()}));
     }catch(error){if(!(error instanceof DOMException&&error.name==='AbortError'))setToast('Could not share the link. Please try again.');}
   };
@@ -844,9 +844,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       setModal(null);
       setTwoStepEnabled(false);
       setTermsAcceptanceRequired(false);
-      
+      storeTheme('system');
       go('home');
-      setToast('Signed out of Rebur.');
     }catch{
       setToast('Could not sign out. Try again.');
     }finally{signingOut.current=false;}
@@ -1001,11 +1000,6 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     return()=>window.removeEventListener('rebur:open-video-viewer',open);
   },[visibleContentData,blocked]);
   useEffect(()=>{
-    if(!(repliesOpen||route.page==='post')||!window.matchMedia('(pointer:coarse)').matches)return;
-    try{if(window.localStorage.getItem('rebur.holdTip'))return;window.localStorage.setItem('rebur.holdTip','1');}catch{return;}
-    setToast('Tip: press and hold a post or reply for more options.');
-  },[repliesOpen,route.page]);
-  useEffect(()=>{
     if(!videoViewer)return;
     const known=new Set(videoViewer.items.map(item=>item.key));
     const added=videoViewerItems().filter(item=>!known.has(item.key));
@@ -1042,7 +1036,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       const notices=targetPost.audience==='private'?[]:[...makeNotices(d,me!.id,targetPost.id,'reply',`${me!.name} replied to your ${root?'reply':'post'}.`,[target],created),...makeNotices(d,me!.id,targetPost.id,'mention',`${me!.name} mentioned you in a reply.`,mentionsInText(d,text),created)];
       return {...d,replies:[...d.replies,reply],notices:[...d.notices,...notices]};
     });
-    setReplyDraft('');setReplyParent(undefined);replyRef.current?.focus();setToast('Reply added.');
+    setReplyDraft('');setReplyParent(undefined);replyRef.current?.focus();
   };
   const replyThreads=(id:string)=>{
     const replies=visibleContentData.replies.filter(r=>r.post===id&&!blocked.includes(r.author));
@@ -1071,7 +1065,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       return;
     }
     const undo=type==='reply'?data.posts.some(post=>post.author===me!.id&&post.quotedReply===id):(data.reposts||[]).some(r=>r.user===me!.id&&r.post===id);
-    if(undo){setData(d=>type==='reply'?toggleReplyRepost(d,id):toggleRepost(d,id));setToast('Repost removed.');}
+    if(undo){setData(d=>type==='reply'?toggleReplyRepost(d,id):toggleRepost(d,id));}
     else setModal({kind:'repost',id,type});
   };
   const repostButton=(p:Post|Reply,type:'post'|'reply'='post')=>{
@@ -1143,7 +1137,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     </>;
     const {type,id,author}=menu;
     const item=(type==='post'?data.posts:data.replies).find(entry=>entry.id===id);
-    const copyText=item?.text.trim()?<button type="button" onClick={()=>{close();void navigator.clipboard?.writeText(item.text).then(()=>setToast('Text copied.'),()=>setToast('Could not copy the text.'));}}><Copy size={18}/>Copy text</button>:null;
+    const copyText=item?.text.trim()?<button type="button" onClick={()=>{void navigator.clipboard?.writeText(item.text).then(()=>{setCopied('text:'+id);setTimeout(close,700);},()=>{close();setToast('Could not copy the text.');});}}>{copied==='text:'+id?<><Check size={18}/>Copied</>:<><Copy size={18}/>Copy text</>}</button>:null;
     return me?.id===author?<>
       {copyText}
       {type==='post'&&<button type="button" onClick={()=>{close();setAnalyticsOpenId(id);}}><BarChart3 size={18}/>Analytics</button>}
@@ -1220,7 +1214,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   };
   const compactCount=(count:number)=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(count);
   const voteButtons=(p:Post)=><span className="post-votes" role="group" aria-label="Post feedback">{(['like','dislike'] as const).map(direction=>{const active=direction==='like'?isLiked(p.id):!!me&&(data.dislikes?.[p.id]||[]).includes(me.id);const Icon=direction==='like'?ThumbsUp:ThumbsDown;return <button key={direction} className={`vote-button ${active?'active':''}`} title={direction==='like'?'Show me more like this':'Show me less of this post'} aria-label={direction==='like'?'Show me more like this':'Show me less of this post'} aria-pressed={!!active} onClick={()=>vote(p.id,direction)}><Icon size={17} fill={active?'currentColor':'none'}/>{direction==='like'&&<span className="action-count">{compactCount(p.serverBacked?(p.serverLikeCount||0):(data.likes[p.id]||[]).length)}</span>}</button>;})}</span>;
-  const shareButton=(p:Post)=>p.audience==='private'?null:<button className="post-action" title="Share post" aria-label="Share post" onClick={()=>void share(p)}><Share2 size={17}/><span className="action-label">Share</span></button>;
+  const shareButton=(p:Post)=>p.audience==='private'?null:<button className="post-action" title="Share post" aria-label={copied===p.id?'Link copied':'Share post'} onClick={()=>void share(p)}>{copied===p.id?<Check size={17}/>:<Share2 size={17}/>}<span className="action-label" aria-live="polite">{copied===p.id?'Copied':'Share'}</span></button>;
   const postStats=(p:Post,detail=false)=>{
     const showAi=p.ai&&!detail;
     if(!showAi)return null;
@@ -1247,7 +1241,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       <button type="button" className={'text-action '+(disliked?'active':'')} title="Dislike reply" aria-label="Dislike reply" aria-pressed={disliked} onClick={()=>void dislikeReply(reply)}><ThumbsDown size={16} fill={disliked?'currentColor':'none'}/></button>
       {replyRepostButton(reply)}{saveButton(reply)}
       {data.posts.find(post=>post.id===reply.post)?.audience!=='private'&&
-        <button type="button" className="text-action" title="Share reply" aria-label="Share reply" onClick={()=>void share(reply)}><Share2 size={16}/></button>}
+        <button type="button" className="text-action" title="Share reply" aria-label={copied===reply.id?'Link copied':'Share reply'} onClick={()=>void share(reply)}>{copied===reply.id?<Check size={16}/>:<Share2 size={16}/>}</button>}
     </div>;
   };
   const postActions=(p:Post,detail=false,inReplies=false)=>p.delivery==='failed'?deliveryStatus(p):<div className={`post-footer ${detail?'detail-footer':''}`}>{postStats(p,detail)}<div className="post-action-row" role="group" aria-label="Post actions">{<button className="post-action" title="Reply" aria-label={`${visibleReplies(p.id).length} ${visibleReplies(p.id).length===1?'reply':'replies'}`} onClick={()=>{if(inReplies){setReplyParent(null);replyRef.current?.focus();}else openReplies(p.id);}}><MessageCircle size={17}/><span className="action-count">{compactCount(visibleReplies(p.id).length)}</span><span className="action-label">{visibleReplies(p.id).length===1?'reply':'replies'}</span></button>}{voteButtons(p)}{repostButton(p)}{saveButton(p)}{shareButton(p)}</div></div>;
@@ -1406,6 +1400,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const pageTitle=route.page==='settings'?settingsPageTitle(route.value):route.page==='profile'?'Profile':route.page==='post'?'Post':route.page==='notifications'?'Notifications':route.page==='messages'?'Messages':route.page==='analytics'?'Post analytics':route.page==='terms'?'Terms of Service':route.page==='privacy'?'Privacy Policy':route.page==='guidelines'?'Community Guidelines':route.page==='help'?'Help center':'Page not found';
   const feedHeader=route.page==='for-you'||route.page==='following';
   const notificationList=notices.length?notices.slice().reverse().map(n=><div className="notice-item" key={n.id}><button className={`notice ${n.read?'':'unread'}`} onClick={()=>{void markNotificationsRead([n.id]);if(n.post.startsWith('profile:')){const target=person(n.post.slice(8));if(target)go('profile',target.username);}else go('post',n.post);}}><Avatar person={person(n.actor)} size="small"/><span className="notice-content"><PersonName person={person(n.actor)}/><span>{n.text}</span><small>{relative(n.created)}</small></span></button>{n.kind==='followRequest'&&me&&hasFollowRequest(n.actor,me.id)&&<div className="notice-request-actions"><button className="button primary small-button" onClick={()=>resolveRequest(n.actor,true)}>Approve</button><button className="button secondary small-button" onClick={()=>resolveRequest(n.actor,false)}>Decline</button></div>}</div>):<div className="panel-empty"><Bell size={25}/><strong>No notifications yet</strong><p>Updates about replies and followed accounts will appear here.</p></div>;
+  const actionErrorList=actionErrors.filter(error=>route.page!=='post'||error.target!==post?.id).map(error=><div key={error.id} className="action-error inline-notice" role="alert"><span>{error.message}</span>{error.retry&&<button type="button" className="text-action" onClick={()=>{setActionErrors(items=>items.filter(item=>item.id!==error.id));error.retry?.();}}>Try again</button>}<button type="button" className="icon-button" aria-label="Dismiss error" onClick={()=>setActionErrors(items=>items.filter(item=>item.id!==error.id))}><X size={16}/></button></div>);
+  const noticeLine=toast?<div className="inline-notice" role="status"><span>{toast}</span><button type="button" className="icon-button" aria-label="Dismiss message" onClick={()=>setToast('')}><X size={16}/></button></div>:null;
   return <div className={`app ${browsePage?'browse-app':'focus-app'} ${route.page==='home'?'home-app':''} ${route.page==='for-you'||route.page==='following'?'feed-app':''} ${route.page==='settings'?'settings-app':''} ${route.page==='not-found'?'not-found-app':''}`}>
     {browsePage&&<><header className={`header${me?' header-has-profile':''}`}>
       {me&&<div className="header-profile-control">
@@ -1462,7 +1458,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       {route.page==='privacy'&&<div className="narrow-content legal-page"><PrivacyPolicy onContact={()=>{void go('help');}}/></div>}
       {route.page==='guidelines'&&<div className="narrow-content legal-page"><CommunityGuidelines onContact={()=>{void go('help');}}/></div>}
       {route.page==='help'&&<div className="narrow-content support-page">{!me&&new URLSearchParams(routerLocation.search).get('account')==='age-restricted'&&<p className="account-feedback error" role="alert">Your account is restricted because it does not meet Rebur’s minimum age. Contact us here if this was a mistake.</p>}<HelpFaq/><ContactSupport key={data.current||'guest'} accountId={data.current} localTickets={data.supportTickets||[]} onLocalTicket={ticket=>setData(current=>({...current,supportTickets:[ticket,...(current.supportTickets||[]).filter(item=>item.id!==ticket.id)]}))} actionStore={actions} onActionError={failed}/></div>}
-      {!['home','search','for-you','following','post','profile','notifications','settings','analytics','terms','privacy','guidelines','help'].includes(route.page)&&<div className="narrow-content not-found-content"><h1 className="sr-only">Page not found</h1>{empty('Page not found',<>This page doesn’t exist. Requested URL:<code className="not-found-url">{notFoundAddress}</code></>,undefined,<a className="button primary" href={routeHref({page:defaultTab(data),value:''})}>Return home</a>)}</div>}
+      {!['home','search','for-you','following','post','profile','notifications','messages','settings','analytics','terms','privacy','guidelines','help'].includes(route.page)&&<div className="narrow-content not-found-content"><h1 className="sr-only">Page not found</h1>{empty('Page not found',<>This page doesn’t exist. Requested URL:<code className="not-found-url">{notFoundAddress}</code></>,undefined,<a className="button primary" href={routeHref({page:defaultTab(data),value:''})}>Return home</a>)}</div>}
       {route.page==='analytics'&&<div className="narrow-content"><h1 className="sr-only">Post analytics</h1><AnalyticsPage data={data} id={route.value} onBack={back}/></div>}
     </main>
     {repliesOpen&&repliesPost&&repliesSheet(repliesPost)}
@@ -1479,11 +1475,11 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       {postActions(item.post)}
     </>}/>}
     {holdMenu&&<HoldMenu label={holdMenu.type==='profile'?'Profile controls':holdMenu.type==='reply'?'Reply controls':'Post controls'} onClose={()=>setHoldMenu(null)}>{holdMenuContent(holdMenu)}</HoldMenu>}
-    {actionErrors.length>0&&<div className="action-errors" aria-label="Unsaved actions">{actionErrors.filter(error=>route.page!=='post'||error.target!==post?.id).map(error=><div key={error.id} className="action-error" role="alert"><span>{error.message}</span>{error.retry&&<button type="button" className="text-action" onClick={()=>{setActionErrors(items=>items.filter(item=>item.id!==error.id));error.retry?.();}}>Try again</button>}<button type="button" className="icon-button" aria-label="Dismiss error" onClick={()=>setActionErrors(items=>items.filter(item=>item.id!==error.id))}><X size={16}/></button></div>)}</div>}
-    {toast&&<div className="toast" role="status"><Check size={16}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={15}/></button></div>}
-    {composing&&<Dialog close={()=>setComposing(false)}>{composer}</Dialog>}
+    {!composing&&!modal&&(actionErrors.length>0||toast)&&<div className="notice-stack">{actionErrorList}{noticeLine}</div>}
+    {composing&&<Dialog close={()=>setComposing(false)}>{noticeLine&&<div className="notice-stack">{noticeLine}</div>}{composer}</Dialog>}
     {termsAcceptanceRequired&&me&&!['terms','privacy','guidelines','help'].includes(route.page)&&<Dialog wide close={()=>{}} title="Please review Rebur’s updated terms"><p className="dialog-description">Review the updated policies to continue using Rebur.</p><div className="legal-consent"><label><input type="checkbox" checked={termsConsentChecked} onChange={event=>setTermsConsentChecked(event.target.checked)}/>I agree to the Terms of Service and Community Guidelines. I’ve read the Privacy Policy.</label><div><a className="link" href={`${local?'/local':''}/terms`} target="_blank" rel="noreferrer">Read Terms</a><a className="link" href={`${local?'/local':''}/privacy`} target="_blank" rel="noreferrer">Read Privacy Policy</a><a className="link" href={`${local?'/local':''}/guidelines`} target="_blank" rel="noreferrer">Read Guidelines</a></div></div>{termsAcceptanceError&&<p className="form-error" role="alert">{termsAcceptanceError}</p>}<button className="button primary full-width" disabled={!termsConsentChecked} onClick={async()=>{setTermsAcceptanceError('');try{const response=await fetch('/api/auth/terms/accept',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({acceptTerms:true,termsVersion:legalVersion.version})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Could not save your acceptance.');setTermsAcceptanceRequired(false);setTermsConsentChecked(false);void syncSocial().catch(()=>undefined);void refreshPublicPosts().catch(()=>undefined);setToast('Thank you for reviewing Rebur’s updated terms.');}catch(error){setTermsAcceptanceError(error instanceof Error?error.message:'Could not save your acceptance.');}}}>Accept and continue</button></Dialog>}
     {modal&&<Dialog account={modal.kind==='account'&&!local} label={editPost?'Edit post':undefined} title={editPost?undefined:modal.kind==='account'?'Rebur Beta':modal.kind==='editProfile'?'Edit profile':modal.kind==='disableTwoStep'?'Turn off two-step verification':modal.kind==='edit'?`Edit your ${modal.type}`:modal.kind==='delete'?`Delete this ${modal.type}?`:modal.kind==='report'?(modal.type==='profile'?'Report profile':'Report a contribution'):modal.kind==='repost'?'Repost':'About Rebur'} close={()=>{if(modal.kind==='account'){setComposeAfterAccount(false);}setModal(null);}}>
+      {noticeLine&&<div className="notice-stack">{noticeLine}</div>}
       {modal.kind==='disableTwoStep'&&<DisableTwoStepForm local={local} onCancel={()=>setModal(null)} onConfirm={async password=>{
         await setTwoStep(false,password);
         setModal(current=>current?.kind==='disableTwoStep'?null:current);
@@ -1507,7 +1503,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
           ...makeNotices(next,me!.id,sourcePost,'repost',`${me!.name} reposted your ${modal.type==='reply'?'reply':'post'}.`,recipients,created),
           ...makeNotices(next,me!.id,id,'mention',`${me!.name} mentioned you in a repost.`,mentionsInText(next,comment),created)
         ];
-        return {...next,notices:[...next.notices,...notices]};});setModal(null);go('post',id,me?.username);setToast('Your repost is published.');}}/>}
+        return {...next,notices:[...next.notices,...notices]};});setModal(null);go('post',id,me?.username);}}/>}
       {modal.kind==='delete'&&<><p className="dialog-description">{modal.type==='post'?'This removes the post and all its replies.':'This removes your reply.'} This cannot be undone.</p><div className="dialog-actions"><button className="button secondary" onClick={()=>setModal(null)}>Keep it</button><button className="button danger" onClick={()=>{if(modal.type==='post'){void deleteOwnPost(modal.id!);return;}void deleteOwnReply(modal.id!);}}>Delete {modal.type}</button></div></>}
       {modal.kind==='report'&&<ReportForm onSubmit={async(category,description)=>{if(local){setData(d=>({...d,reports:[...d.reports,{id:uid(),user:me!.id,target:modal.id!,targetKind:modal.type,reason:`${category}: ${description}`,created:Date.now()}]}));setModal(null);setToast('Test report saved on this browser.');return;}const target=modal,report={id:uid(),user:me!.id,target:target.id,targetKind:target.type,reason:`${category}: ${description}`,created:Date.now()};
         const attempt=()=>void actions.run({key:'report:'+report.id,apply:current=>({...current,reports:[...current.reports.filter(item=>item.id!==report.id),report]}),send:signal=>actionRequest(fetch,'/api/reports',{method:'POST',body:JSON.stringify({targetKind:target.type,targetId:target.id,category,description})},signal),failure:error=>failed(error,attempt)});

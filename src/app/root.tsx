@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
-import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData, useRouteError, type LoaderFunctionArgs } from 'react-router';
+import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData, useRouteError, useRouteLoaderData, type LoaderFunctionArgs } from 'react-router';
 import {AdminDashboard} from '../features/admin/AdminDashboard';
 import './styles/global.css';
 import './styles/navigation.css';
+import '../shared/ui/notices.css';
+import {THEME_BOOT_SCRIPT} from '../shared/ui/theme';
 import {PageBar} from '../shared/ui/PageBar';
 import {isLocalPath,LOCAL_TESTING_ENABLED} from '../shared/runtime/app-mode';
 
@@ -21,16 +23,19 @@ export function meta() {
 }
 
 export function loader({request}:LoaderFunctionArgs) {
-  return {isAdmin:new URL(request.url).hostname.toLowerCase()==='admin.rebur.co'};
+  return {isAdmin:new URL(request.url).hostname.toLowerCase()==='admin.rebur.co',nonce:request.headers.get('x-rebur-csp-nonce')||undefined};
 }
 
 export function Layout({ children }: { children: ReactNode }) {
+  const nonce=useRouteLoaderData<typeof loader>('root')?.nonce;
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#ffffff" />
+        <meta name="theme-color" content="#ffffff" suppressHydrationWarning />
+        <meta name="color-scheme" content="light dark" />
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{__html:THEME_BOOT_SCRIPT}} />
         <Meta />
         <Links />
       </head>

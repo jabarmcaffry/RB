@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, Image as ImageIcon, Info, Search, SendHorizontal, SquarePen, X } from 'lucide-react';
+import {ArrowLeft, Search, SendHorizontal, SquarePen, X} from 'lucide-react';
 import { Avatar } from '../../shared/ui/Avatar';
 import { VerifiedBadge } from '../../shared/ui/VerifiedBadge';
 import './messages.css';
@@ -112,7 +112,6 @@ function MessageThread({ conversation, onBack, notify }: { conversation?: Previe
       <button type="button" className="icon-button" aria-label="Back to messages" onClick={onBack}><ArrowLeft size={21} /></button>
       <Avatar name={conversation.name} size="small" />
       <span className="messages-thread-person"><strong>{conversation.name}<VerifiedBadge verified={conversation.verified} /></strong><small>@{conversation.username}</small></span>
-      <button type="button" className="icon-button" aria-label="Conversation details" onClick={() => notify('Conversation details are coming soon.')}><Info size={20} /></button>
     </header>
     <div ref={bodyRef} className="messages-thread-body" role="log" aria-label={`Conversation with ${conversation.name}`}>
       <div className="messages-day">Today</div>
@@ -122,7 +121,6 @@ function MessageThread({ conversation, onBack, notify }: { conversation?: Previe
       })}
     </div>
     <form className="messages-composer" onSubmit={submit}>
-      <button type="button" className="icon-button" aria-label="Add photo or video" onClick={() => notify('Attachments are coming soon.')}><ImageIcon size={22} /></button>
       <textarea ref={inputRef} rows={1} value={text} onChange={event => setText(event.target.value)} placeholder="Message" aria-label={`Message ${conversation.name}`} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && window.matchMedia('(pointer:fine)').matches) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
       <button type="submit" className="messages-send" aria-label="Send message" disabled={!text.trim()}><SendHorizontal size={19} /></button>
     </form>

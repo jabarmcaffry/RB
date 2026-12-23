@@ -569,12 +569,10 @@ dialog:has(.create-post-composer){width:min(760px,calc(100% - 24px));max-width:7
 .delivery-status{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px 0;color:var(--muted);font-size:13px}
 .delivery-failed{color:#e99696}
 .delivery-status>span{flex:1;min-width:160px}
-.action-errors{position:fixed;z-index:140;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(540px,calc(100% - 32px));max-height:40vh;overflow:auto;display:grid;gap:8px}
-.action-error{display:flex;align-items:center;gap:14px;padding:14px 16px;background:var(--soft,#171717);border:1px solid #744545;border-radius:14px;box-shadow:0 8px 32px #0004;font-size:14px}
+.action-error{border-color:#c0615f}
 .action-error>span{flex:1;overflow-wrap:anywhere}
 .action-error .text-action{flex-shrink:0}
 .notice-request-actions{display:flex;gap:8px;padding:0 12px 12px 54px}
-@media(max-width:700px){.action-errors{bottom:calc(84px + env(safe-area-inset-bottom))}}
 .search-box.large{height:62px;border-radius:999px;padding:0 23px;box-shadow:none}
 .search-actions{margin-top:16px}
 .search-actions .button{border-radius:999px}
@@ -709,7 +707,7 @@ dialog{color:var(--ink);border:1px solid var(--line-strong);border-radius:16px}
 dialog::backdrop{background:rgba(0,0,0,.56);backdrop-filter:blur(5px)}
 .dialog-heading{border-color:var(--line)}
 .dialog-heading h2{color:var(--ink)}
-.toast{background:var(--surface-raised);border:1px solid var(--line-strong);color:var(--ink);box-shadow:var(--shadow)}
+
 .storage-warning{background:var(--accent-soft);color:var(--text-secondary);border-color:var(--line)}
 html[data-theme="dark"] .button.primary,html[data-theme="dark"] .primary,html[data-theme="dark"] .join-button{color:#111}
 .header-notifications-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border-bottom:1px solid var(--line)}
@@ -1155,3 +1153,8 @@ dialog:has(.create-post-composer:not(.edit-post-composer)) .plain-dialog-close{d
 @media(min-width:761px){.account-menu{top:calc(100% + 4px);right:24px}}
 
 .conversation-original .avatar[data-avatar-size="medium"]{width:40px;height:40px;font-size:12px}
+
+/* An off switch must read as off in dark mode. */
+html[data-theme="dark"] .preference-switch input:not(:checked)+span::after{background:#8a8a8a}
+/* Settings pages are part of the page, not floating cards. */
+.settings-app .settings-shell,.settings-app .settings-detail{box-shadow:none}
