@@ -9,7 +9,7 @@
   border: 1px solid var(--line);
   border-radius: 22px;
   background: var(--surface);
-  box-shadow: 0 24px 84px rgb(0 0 0 / 24%);
+  box-shadow: 0 24px 84px var(--t-0000003d-s);
   color: var(--ink);
 }
 
@@ -187,7 +187,7 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.account-feedback.error { background: #fbefef; color: #873535; }
+.account-feedback.error { background: var(--t-fbefef); color: var(--t-873535); }
 html[data-theme="dark"] .account-feedback.error { background: #392525; color: #f4b5b5; }
 .account-dialog .account-verification-code {
   min-height: 53px;
@@ -250,7 +250,7 @@ html[data-theme="dark"] .account-feedback.error { background: #392525; color: #f
 .account-referral { display: grid; gap: 8px; }
 .account-referral p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-secondary); }
 .account-referral .account-referral-count { font-size: 12px; }
-.account-referral .account-feedback.error { color: #873535; }
+.account-referral .account-feedback.error { color: var(--t-873535); }
 html[data-theme="dark"] .account-referral .account-feedback.error { color: #f4b5b5; }
 
 @media (max-width: 520px) {

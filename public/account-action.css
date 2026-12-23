@@ -25,6 +25,8 @@
   .action-brand img { filter: invert(1); }
 }
 
+:root{--a-00000024-s:#00000024;}
+@media (prefers-color-scheme: dark){:root{--a-00000024-s:#0000005f;}}
 * { box-sizing: border-box; }
 body {
   min-height: 100vh;
@@ -40,7 +42,7 @@ body {
   border: 1px solid var(--line);
   border-radius: 22px;
   background: var(--surface);
-  box-shadow: 0 24px 84px rgb(0 0 0 / 14%);
+  box-shadow: 0 24px 84px var(--a-00000024-s);
 }
 .action-brand {
   display: flex;

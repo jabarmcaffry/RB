@@ -4,6 +4,7 @@ type TurnstileApi={
     action:string;
     execution:'execute';
     appearance:'execute';
+    theme:'light'|'dark'|'auto';
     'before-interactive-callback':()=>void;
     callback:(token:string)=>void;
     'error-callback':()=>void;
@@ -99,6 +100,7 @@ export async function getTurnstileToken(action:string,signal?:AbortSignal,mountT
       widgetId=turnstile.render(container,{
         sitekey:settings.turnstileSiteKey,
         action,
+        theme:document.documentElement?.dataset?.theme==='dark'?'dark':document.documentElement?.dataset?.theme==='light'?'light':'auto',
         execution:'execute',
         appearance:'execute',
         'before-interactive-callback':()=>{helper.textContent='Quick security check before continuing.';},

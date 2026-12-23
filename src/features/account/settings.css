@@ -25,9 +25,9 @@
 .preference-row select{width:auto;max-width:200px;min-height:36px;padding:7px 10px;border:1px solid var(--border);border-radius:7px;background:var(--paper);color:var(--ink);font-size:12px}
 .preference-switch{position:relative;display:block;width:40px;height:24px;flex:0 0 40px;cursor:pointer}
 .preference-switch input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-.preference-switch>span{display:block;width:40px;height:24px;border-radius:999px;background:#dedede;transition:background .15s}
-.preference-switch>span:after{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0002;content:"";transition:transform .15s}
-.preference-switch input:checked+span{background:#222}
+.preference-switch>span{display:block;width:40px;height:24px;border-radius:999px;background:var(--t-dedede);transition:background .15s}
+.preference-switch>span:after{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--t-ffffff);box-shadow:0 1px 3px var(--t-00000022-s);content:"";transition:transform .15s}
+.preference-switch input:checked+span{background:var(--t-222222)}
 .preference-switch input:checked+span:after{transform:translateX(16px)}
 .preference-switch input:focus-visible+span{outline:2px solid var(--ink);outline-offset:4px}
 .settings-note{margin:10px 0 12px;color:var(--muted);font-size:12px;line-height:1.7}
@@ -39,8 +39,8 @@
 .settings-blocked>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
 .settings-request-actions{display:flex;flex-shrink:0;gap:8px}
 .settings-danger{margin-top:18px}
-.settings-danger .preference-row strong,.settings-danger .button{color:#a44747}
-.settings-danger .button{border-color:#e3cccc}
+.settings-danger .preference-row strong,.settings-danger .button{color:var(--t-a44747)}
+.settings-danger .button{border-color:var(--t-e3cccc)}
 .account-security-form{display:flex;flex-direction:column;gap:12px;padding:14px 0 18px;border-bottom:1px solid var(--border)}
 .account-security-form label:not(.account-deletion-confirm){display:flex;flex-direction:column;gap:6px}
 .account-security-form label>span{font-size:12px;font-weight:600}
@@ -48,7 +48,7 @@
 .account-security-form .button{align-self:flex-start}
 .account-deletion-confirm{display:flex;align-items:flex-start;gap:9px;color:var(--muted);font-size:12px;line-height:1.55}
 .account-deletion-confirm input{margin-top:3px}
-.account-security-error{color:#a44747}
+.account-security-error{color:var(--t-a44747)}
 .settings-value{flex:0 0 auto;color:var(--muted);font-size:12px}
 .settings-field{display:flex;flex-direction:column;gap:10px;padding:16px 0;border-bottom:1px solid var(--border)}
 .settings-field textarea{width:100%;min-height:92px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--paper);color:var(--ink);font-size:12px;line-height:1.5;resize:vertical}

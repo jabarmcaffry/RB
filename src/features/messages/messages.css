@@ -25,7 +25,7 @@
 .messages-empty p{margin:0;font-size:14px;line-height:1.5}
 .messages-preview-note{margin:8px 0 0;color:var(--muted);font-size:12px;text-align:center}
 .messages-sheet-layer{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-end;justify-content:center}
-.messages-sheet-backdrop{position:absolute;inset:0;border:0;background:rgba(0,0,0,.55)}
+.messages-sheet-backdrop{position:absolute;inset:0;border:0;background:var(--t-0000008c)}
 .messages-sheet{position:relative;display:flex;flex-direction:column;gap:12px;width:min(520px,100%);padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));border:1px solid var(--border);border-bottom:0;border-radius:20px 20px 0 0;background:var(--paper);color:var(--ink)}
 .messages-sheet-head{display:flex;align-items:center;justify-content:space-between}
 .messages-sheet-note{margin:0;color:var(--muted);font-size:13px}

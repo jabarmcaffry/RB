@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData, useRouteError, useRouteLoaderData, type LoaderFunctionArgs } from 'react-router';
 import {AdminDashboard} from '../features/admin/AdminDashboard';
+import '../shared/ui/theme-tokens.css';
 import './styles/global.css';
 import './styles/navigation.css';
 import '../shared/ui/notices.css';
