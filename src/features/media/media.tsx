@@ -199,7 +199,7 @@ export function PostMedia({attachment,file,blob,src,ready=true,preview=false,dat
     const draw=()=>{
       if(stopped)return;
       if(video.readyState>=HTMLMediaElement.HAVE_CURRENT_DATA&&video.videoWidth&&video.videoHeight){
-        if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){canvas.width=video.videoWidth;canvas.height=video.videoHeight;}
+        if(canvas.width!==video.videoWidth||canvas.height!==video.videoHeight){canvas.width=video.videoWidth;canvas.height=video.videoHeight;if(immersive)canvas.closest('.post-media')?.setAttribute('data-orientation',video.videoHeight>video.videoWidth*1.1?'portrait':'landscape');}
         context.drawImage(video,0,0,canvas.width,canvas.height);
       }
       if(video.paused||video.ended)return;

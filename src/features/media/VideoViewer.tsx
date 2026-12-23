@@ -8,6 +8,20 @@ import './video-viewer.css';
 export type VideoViewerItem={key:string;post:Post;attachment:Attachment};
 
 /** Full-screen, vertically snapping video feed. Swipe up/down to move between videos. */
+function ViewerInfo({children}:{children:ReactNode}){
+  const ref=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const element=ref.current,page=element?.closest<HTMLElement>('.video-viewer-page');
+    if(!element||!page)return;
+    const apply=()=>page.style.setProperty('--viewer-info-height',`${element.offsetHeight}px`);
+    apply();
+    const observer=new ResizeObserver(apply);
+    observer.observe(element);
+    return()=>observer.disconnect();
+  },[]);
+  return <div ref={ref} className="video-viewer-info">{children}</div>;
+}
+
 export function ViewerCaption({text}:{text:string}){
   const [open,setOpen]=useState(false);
   return <button type="button" className={`video-viewer-caption${open?' expanded':''}`} aria-expanded={open} onClick={()=>setOpen(value=>!value)}>{text}</button>;
@@ -52,7 +66,7 @@ export function VideoViewer({items,startKey,onClose,renderInfo,onNearEnd,onDoubl
     <div ref={scrollRef} className="video-viewer-scroll" tabIndex={-1} onScroll={onScroll} onKeyDown={onKeyDown}>
       {items.map((item,position)=><section key={item.key} className="video-viewer-page" aria-label={`Video ${position+1} of ${items.length}`}>
         <div className="video-viewer-stage" onDoubleClick={()=>{onDoubleTapLike?.(item);setHeart(item.key);}}>{Math.abs(position-index)<=1&&<PostMedia attachment={item.attachment} autoplay immersive/>}{heart===item.key&&<span className="video-viewer-heart" aria-hidden="true"><Heart size={84} fill="currentColor"/></span>}</div>
-        <div className="video-viewer-info">{renderInfo(item)}</div>
+        <ViewerInfo>{renderInfo(item)}</ViewerInfo>
       </section>)}
     </div>
   </div>;

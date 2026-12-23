@@ -34,3 +34,14 @@ export function linkedTextParts(value:string):LinkedTextPart[]{
   if(cursor<text.length)parts.push({text:text.slice(cursor)});
   return parts.length?parts:[{text}];
 }
+
+/** Cleaner link text: no protocol or leading www, trailing slash removed, long links cut with an ellipsis. */
+export function shortenLinkText(value:string,max=30):string{
+  const stripped=String(value).replace(/^https?:\/\//i,'').replace(/^www\./i,'').replace(/\/$/,'');
+  return stripped.length>max?`${stripped.slice(0,max-1)}…`:stripped;
+}
+
+/** Replaces every link in a block of text with its shortened form (used where the text is clamped and measured). */
+export function shortenLinksInText(value:string,max=30):string{
+  return linkedTextParts(value).map(part=>part.href?shortenLinkText(part.text,max):part.text).join('');
+}

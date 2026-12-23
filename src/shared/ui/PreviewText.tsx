@@ -1,11 +1,12 @@
-import {linkedTextParts} from '../text/links';
+import {linkedTextParts,shortenLinksInText} from '../text/links';
 import '../ui/linkified-text.css';
 import {useLayoutEffect,useRef,useState} from 'react';
 import {searchExcerpt} from '../text/search-excerpt';
 import {fitPreviewText,previewRuns,slicePreviewParts,type PreviewPart} from '../text/preview';
 import './preview-text.css';
 
-export function PreviewText({text,query,maxLines=3,className=''}:{text:string;query?:string;maxLines?:number;className?:string}){
+export function PreviewText({text:fullText,query,maxLines=3,className=''}:{text:string;query?:string;maxLines?:number;className?:string}){
+  const text=shortenLinksInText(fullText);
   const ref=useRef<HTMLSpanElement>(null);
   const [parts,setParts]=useState<PreviewPart[]>(()=>[{text,match:false}]);
   useLayoutEffect(()=>{
