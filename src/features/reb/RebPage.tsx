@@ -17,7 +17,7 @@ export function RebPage({name}:{name?:string}){
   useEffect(()=>{const box=input.current;if(!box)return;box.style.height='auto';box.style.height=`${Math.min(box.scrollHeight,160)}px`;},[draft]);
   async function reply(history:RebMessage[]){
     const current=chat.current;setMessages(history);setThinking(true);
-    const text=await askReb(history);
+    const text=await askReb(history).catch(()=>'Something went wrong. Tap Try again.');
     if(current!==chat.current)return;
     setMessages([...history,{id:next.current++,from:'reb',text}]);setThinking(false);
   }

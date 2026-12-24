@@ -60,7 +60,10 @@ export function createOptimisticStore<S>(initial:S,scope:(state:S)=>unknown){
 }
 
 export async function actionRequest<T=any>(request:typeof fetch,path:string,init:RequestInit,signal?:AbortSignal):Promise<T>{
-  const response=await request(path,{credentials:'same-origin',...init,signal,headers:{...(init.body?{'content-type':'application/json'}:{}),...init.headers}});
+  const response=await request(path,{credentials:'same-origin',...init,signal,headers:{...(init.body?{'content-type':'application/json'}:{}),...init.headers}}).catch(reason=>{
+    if(reason?.name==='AbortError')throw reason;
+    throw new Error('Couldn’t reach Rebur. Check your connection and try again.');
+  });
   const result=await response.json().catch(()=>{
     if(response.ok&&response.status!==204)throw new Error('Could not confirm your change. Please try again.');
     return {};

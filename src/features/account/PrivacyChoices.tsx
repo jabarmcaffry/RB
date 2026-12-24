@@ -5,24 +5,25 @@ import type {PrivacyState} from '../../domain/privacy';
 type Purpose='personalization'|'analytics';
 export function PrivacyChoices({privacy,personalized,onPersonalize,onChange}:{privacy?:PrivacyState;personalized:boolean;onPersonalize:(enabled:boolean)=>void;onChange:(state:PrivacyState,purpose:Purpose,enabled:boolean)=>void}){
   const [notice,setNotice]=useState<Purpose|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [optimistic,setOptimistic]=useState<{purpose:Purpose;enabled:boolean}|null>(null);
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{if(notice)dialog.current?.showModal();},[notice]);
   if(!privacy)return <p className="settings-note" role="status">Loading activity choices…</p>;
   const change=async(purpose:Purpose,enabled:boolean)=>{
-    if(busy)return;setBusy(true);setError('');
+    if(busy)return;setBusy(true);setError('');setNotice(null);setOptimistic({purpose,enabled});
     try{
       const response=await fetch('/api/account/privacy',{method:'PATCH',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({purpose,enabled,noticeVersion:privacy.noticeVersion,confirmed:enabled})});
       const result=await response.json();if(!response.ok)throw new Error(result.error||'Could not save your activity choice.');
-      onChange(result,purpose,enabled);setNotice(null);
+      onChange(result,purpose,enabled);
     }catch(error){setError(error instanceof Error?error.message:'Could not save your activity choice.');}
-    finally{setBusy(false);}
+    finally{setBusy(false);setOptimistic(null);}
   };
   const personalBlocked=['parent_required','location_unknown'].includes(privacy.personalizationReason||'');
   const personalDescription=privacy.personalizationReason==='parent_required'
     ?'Personalized recommendations need verified parental permission for this account. Search and posts remain available.'
     :privacy.personalizationReason==='location_unknown'?'We need to confirm your region before enabling interest-based recommendations. Search and posts remain available.'
     :'Use your in-app activity to rank posts in For You.';
-  const toggle=(label:string,checked:boolean,action:(value:boolean)=>void)=><label className="preference-switch"><input type="checkbox" role="switch" aria-label={label} checked={checked} disabled={busy} onChange={event=>action(event.target.checked)}/><span aria-hidden="true"/></label>;
+  const toggle=(label:string,checked:boolean,action:(value:boolean)=>void)=><label className="preference-switch"><input type="checkbox" role="switch" aria-label={label} checked={optimistic&&(label==='Optional activity analytics')===(optimistic.purpose==='analytics')?optimistic.enabled:checked} aria-busy={busy} onChange={event=>action(event.target.checked)}/><span aria-hidden="true"/></label>;
   return <>
     <div className="preference-row"><span><strong>Personalized For You feed</strong><small>{personalDescription}</small></span>{!personalBlocked&&toggle('Personalized For You feed',personalized,value=>{setError('');if(value&&privacy.requiresConsent)setNotice('personalization');else if(privacy.requiresConsent)void change('personalization',false);else onPersonalize(value);})}</div>
     <div className="preference-row"><span><strong>Optional activity analytics</strong><small>Save reading and viewing activity to measure and improve Rebur and provide summary statistics to creators. You can turn this off.</small></span>{toggle('Optional activity analytics',privacy.analyticsAllowed,value=>{setError('');if(value&&privacy.requiresConsent)setNotice('analytics');else void change('analytics',value);})}</div>

@@ -39,7 +39,7 @@ import { SearchPreview } from '../features/discovery/SearchPreview';
 import { PreviewText } from '../shared/ui/PreviewText';
 import { MediaSet, PostMedia, removeMedia, isSupportedMediaFile, isVideoFile } from '../features/media/media';
 import { redirect, useLocation, useNavigate, useNavigationType, useLoaderData, type LoaderFunctionArgs } from 'react-router';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useSyncExternalStore, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Camera, Copy, Image as ImageIcon, Sparkles } from 'lucide-react';
 import { LinkPreview } from '../features/feed/LinkPreview';
 import { AccountMenu } from '../features/navigation/AccountMenu';
@@ -71,6 +71,10 @@ type PostSnapshotBlock=Extract<DraftBlock,{type:'text'}>|UploadBlock;
 function draftMediaLimitError(blocks:DraftBlock[]){const media=blocks.filter((block):block is Extract<DraftBlock,{type:'media'}>=>block.type==='media');if(media.length>MAX_POST_MEDIA)return `A post can include up to ${MAX_POST_MEDIA} media items. Remove the extra item before uploading.`;if(media.filter(block=>isVideoFile(block.file)).length>MAX_POST_VIDEOS)return `A post can include no more than ${MAX_POST_VIDEOS} video. Remove the extra video before uploading.`;return null;}
 type Modal = {kind:'account'|'editProfile'|'about'|'delete'|'edit'|'repost'|'disableTwoStep'; id?:string; type?:'post'|'reply'} | {kind:'report';id:string;type:'post'|'reply'|'profile'} | null;
 type NoticeKind=NonNullable<Notice['kind']>;
+function subscribeOnline(change:()=>void){
+  window.addEventListener('online',change);window.addEventListener('offline',change);
+  return()=>{window.removeEventListener('online',change);window.removeEventListener('offline',change);};
+}
 function makeNotices(data:Data,actor:string,post:string,kind:NoticeKind,text:string,recipients:string[],created=Date.now()):Notice[]{
   const target=data.posts.find(item=>item.id===post);
   return [...new Set(recipients)].filter(user=>user!==actor&&(!target||canViewPostAudience(data,target,user))&&
@@ -245,6 +249,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const holdTimer=useRef<number|null>(null),holdStart=useRef<{x:number;y:number}|null>(null),holdFired=useRef(false);
   const [toast,setToast]=useState('');
   const [copied,setCopied]=useState('');
+  const offline=useSyncExternalStore(subscribeOnline,()=>!navigator.onLine,()=>false);
   useEffect(()=>{if(!copied)return;const timer=setTimeout(()=>setCopied(''),1600);return()=>clearTimeout(timer);},[copied]);
   const [actionErrors,setActionErrors]=useState<{id:string;message:string;retry?:()=>void;target?:string}[]>([]);
   const failed=(error:Error,retry?:()=>void,target?:string)=>setActionErrors(current=>[...current.filter(item=>!target||item.target!==target),{id:uid(),message:error.message,retry,target}]);
@@ -1404,6 +1409,8 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   const actionErrorList=actionErrors.filter(error=>route.page!=='post'||error.target!==post?.id).map(error=><div key={error.id} className="action-error inline-notice" role="alert"><span>{error.message}</span>{error.retry&&<button type="button" className="text-action" onClick={()=>{setActionErrors(items=>items.filter(item=>item.id!==error.id));error.retry?.();}}>Try again</button>}<button type="button" className="icon-button" aria-label="Dismiss error" onClick={()=>setActionErrors(items=>items.filter(item=>item.id!==error.id))}><X size={16}/></button></div>);
   const noticeLine=toast?<div className="inline-notice" role="status"><span>{toast}</span><button type="button" className="icon-button" aria-label="Dismiss message" onClick={()=>setToast('')}><X size={16}/></button></div>:null;
   return <div className={`app ${browsePage?'browse-app':'focus-app'} ${route.page==='home'?'home-app':''} ${route.page==='for-you'||route.page==='following'?'feed-app':''} ${route.page==='settings'?'settings-app':''} ${route.page==='not-found'?'not-found-app':''}`}>
+    <a className="skip-link" href="#content" onClick={event=>{event.preventDefault();const main=document.querySelector('main');if(main){main.tabIndex=-1;main.focus();}}}>Skip to content</a>
+    {offline&&<p className="offline-pill" role="status">You’re offline</p>}
     {browsePage&&<><header className={`header${me?' header-has-profile':''}`}>
       {me&&<div className="header-profile-control"><button type="button" className="reb-entry" aria-label="Ask Reb, Rebur’s AI" title="Reb" onClick={()=>void go('reb')}><Sparkles size={20}/></button>
         <button type="button" className="header-profile-tab" aria-label="Open account menu" aria-haspopup="menu" aria-expanded={drawerOpen} aria-controls="account-menu" onClick={()=>{setDrawerOpen(true);}}>

@@ -1,0 +1,17 @@
+/* App-wide interaction polish. Colours come from theme variables only. */
+:where(button,a,input,select,textarea,summary,label){-webkit-tap-highlight-color:transparent}
+:where(button,a,summary,[tabindex]):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+:where(button,summary){touch-action:manipulation}
+:where(h1,h2,h3){text-wrap:balance}
+:where(p){text-wrap:pretty}
+button:not(:disabled):active>svg{transform:scale(.86)}
+button>svg{transition:transform .12s ease}
+/* Comfortable touch targets for the smallest controls. */
+.profile-counts button{min-height:36px}
+.search-submit{min-width:36px;min-height:36px}
+.text-action{min-height:36px}
+.skip-link{position:fixed;left:12px;top:-100px;z-index:200;padding:10px 16px;border-radius:999px;background:var(--ink);color:var(--paper);font-weight:700}
+.skip-link:focus{top:calc(env(safe-area-inset-top,0px) + 12px)}
+.offline-pill{position:fixed;z-index:130;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 8px);padding:7px 14px;border-radius:999px;background:var(--ink);color:var(--paper);font-size:12px;font-weight:600;pointer-events:none}
+@media(prefers-reduced-motion:reduce){button>svg{transition:none}button:active>svg{transform:none}}
+html[data-reduced-motion="true"] button>svg{transition:none;transform:none}

@@ -18,7 +18,7 @@ export function DiscoveryControls({result,search=false,library=false}:{result:Di
     return()=>observer.disconnect();
   },[canAutoLoad]);
   return <div className="discovery-controls">
-    {result.loading&&<p role="status">{search?'Searching conversations…':library?'Loading your library…':'Loading posts…'}</p>}
+    {result.loading&&<p role="status" className="sr-only">{search?'Searching conversations…':library?'Loading your library…':'Loading posts…'}</p>}
     {result.error&&<div role="alert"><p>{result.error}</p><button className="button secondary small-button" onClick={result.retry}>Try again</button></div>}
     {result.hasMore&&!result.error&&<button ref={moreRef} className="button secondary" disabled={result.loading} onClick={result.loadMore}>
       Load more {search?'results':library?'items':'posts'}

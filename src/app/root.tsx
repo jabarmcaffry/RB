@@ -5,6 +5,7 @@ import '../shared/ui/theme-tokens.css';
 import './styles/global.css';
 import './styles/navigation.css';
 import '../shared/ui/notices.css';
+import '../shared/ui/polish.css';
 import {THEME_BOOT_SCRIPT} from '../shared/ui/theme';
 import {PageBar} from '../shared/ui/PageBar';
 import {isLocalPath,LOCAL_TESTING_ENABLED} from '../shared/runtime/app-mode';
