@@ -1,3 +1,4 @@
+import {PREVIEW_LINES} from '../../domain/model';
 import { isLocalMode, postCharacterLimit } from '../../shared/runtime/app-mode';
 import { Avatar } from '../../shared/ui/Avatar';
 import { PersonName } from '../../shared/ui/PersonName';
@@ -21,7 +22,7 @@ export function RepostForm({post,author,reposter,onCancel,onSubmit}:{post:Pick<P
     <p className="dialog-description">Add a comment to your repost, or repost without one.</p>
     <div className="repost-composer-person"><Avatar person={reposter}/><PersonName person={reposter}/></div>
     <label>Your comment<textarea autoFocus value={comment} onChange={e=>setComment(e.target.value)} rows={3} maxLength={MAX_POST_CHARS} placeholder="Write a comment…"/></label>
-    <div className="quoted-post repost-composer-quote"><div className="repost-identity"><Avatar person={author} size="small"/><PersonName person={author}/></div><p className="quoted-post-body"><PreviewText text={post.text} maxLines={4}/></p></div>
+    <div className="quoted-post repost-composer-quote"><div className="repost-identity"><Avatar person={author} size="small"/><PersonName person={author}/></div><p className="quoted-post-body"><PreviewText text={post.text} maxLines={PREVIEW_LINES}/></p></div>
     <div className="dialog-actions"><button type="button" className="button secondary" onClick={onCancel}>Cancel</button><button className="button primary" disabled={busy}><Repeat2 size={16}/>{busy?'Reposting…':'Repost'}</button></div>
   </form>;
 }

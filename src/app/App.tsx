@@ -1274,7 +1274,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
           openReplies(reply.post);
           setReplyNav({stack:[reply.id],depth:1});
         }}>
-        {previewText(reply.text,3)}
+        {previewText(reply.text)}
       </ConversationPreview>;
     }
     if(!p.quotedPost)return null;
@@ -1288,7 +1288,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
       href={routeHref({page:'post',value:original.id})} onOpen={()=>{if(inReplies)void openOriginalInReplies(original.id);else go('post',original.id);}} onProfile={()=>go('profile',author?.username||'')}
       media={<>{attachments.length>0&&<MediaSet dataSaver={preferences.dataSaver} autoplay={preferences.autoplayVideos} attachments={attachments} preview/>}
         {original.ai&&<span className="ai-label">AI-assisted</span>}</>}>
-      {original.text&&previewText(original.text,3)}
+      {original.text&&previewText(original.text)}
     </ConversationPreview>;
   };
   const capturePlacement=(p:Post,position?:number)=>{
