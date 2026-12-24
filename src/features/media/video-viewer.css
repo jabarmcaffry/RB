@@ -3,7 +3,7 @@
 .video-viewer-page{position:relative;display:block;height:100%;scroll-snap-align:start;scroll-snap-stop:always}
 .video-viewer-stage{position:absolute;inset:0;background:var(--t-000000-m);overflow:hidden}
 .video-viewer-close{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:10px;z-index:6;display:flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:var(--t-0000008c-m);color:var(--t-ffffff-m)}
-.video-viewer-info{position:absolute;right:0;bottom:0;left:0;z-index:4;display:flex;flex-direction:column;gap:10px;padding:64px 16px calc(6px + env(safe-area-inset-bottom,0px));background:linear-gradient(to top,var(--viewer-scrim) 70%,transparent);color:var(--t-ffffff-m);text-shadow:0 1px 4px var(--t-000000b2-s-m);pointer-events:none}
+.video-viewer-info{position:absolute;right:0;bottom:0;left:0;z-index:4;display:flex;flex-direction:column;gap:10px;padding:64px 16px calc(50px + env(safe-area-inset-bottom,0px));background:linear-gradient(to top,var(--viewer-scrim) 70%,transparent);color:var(--t-ffffff-m);text-shadow:0 1px 4px var(--t-000000b2-s-m);pointer-events:none}
 .video-viewer-info>*{pointer-events:auto}
 .video-viewer-info svg{filter:drop-shadow(0 1px 3px var(--t-000000a6-s-m))}
 .video-viewer-author{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -21,7 +21,7 @@
 .post-media.is-immersive .video-poster-frame{position:absolute;inset:0;width:100%;height:100%;max-height:none}
 .post-media.is-immersive .video-poster,.post-media.is-immersive .video-frame{width:100%;height:100%;max-height:none;object-fit:contain}
 .video-viewer .video-top-controls{display:none}
-.video-viewer .video-controls{bottom:var(--viewer-info-height,130px);z-index:5;right:8px;left:8px;padding:4px 12px;border-radius:999px;background:var(--viewer-scrim)}
+.video-viewer .video-controls{bottom:env(safe-area-inset-bottom,0px);z-index:5;min-height:44px;padding:0 16px;background:none}
 .video-viewer .video-controls.is-hidden:not(:focus-within){opacity:1;pointer-events:auto}
 .video-viewer .video-controls>.video-control-button:first-child{display:none}
 @media(prefers-reduced-motion:reduce){.video-viewer{animation:none}}
