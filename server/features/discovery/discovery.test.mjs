@@ -116,6 +116,7 @@ test('real PostgreSQL search covers old posts and replies, respects visibility, 
   await sql`update public_posts set quoted_post_id=${old} where id=${quotePost}`;
   const quotePayload=(await get('post='+quotePost,accounts.reader)).posts[0];
   assert.equal(quotePayload.quoted_post_data.verified,true);
+  assert.ok(Array.isArray(quotePayload.quoted_post_data.attachments));
   const [quotedReply]=await reply(parent,'helper','A verified reply being quoted');
   const replyQuotePost=await post('reader','A post quoting a verified reply',{at:'2026-03-02T00:00:00.000001Z'});
   await sql`update public_posts set quoted_reply_id=${quotedReply.id} where id=${replyQuotePost}`;
