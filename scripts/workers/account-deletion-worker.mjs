@@ -21,5 +21,6 @@ while(true){
       nextRetentionCleanup=Date.now()+15*60_000;
     }
   }
-  await delay(60_000);
+  // Deletions are scheduled days ahead; frequent checks would keep the database awake for nothing.
+  await delay(6*60*60_000);
 }

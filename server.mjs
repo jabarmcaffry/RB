@@ -38,10 +38,12 @@ await import('./scripts/database/migrate.mjs');
 // Run media processing with the web service by default, so uploads do not depend
 // on a separately provisioned worker. Set MEDIA_WORKER_MODE=external when one is
 // already running as a Render Background Worker.
+let wakeMediaWorker=()=>{};
 if(process.env.MEDIA_WORKER_MODE!=='external'){
   let stopping=false,mediaWorker;
-  const startMediaWorker=()=>{mediaWorker=spawn(process.execPath,['--import','tsx',fileURLToPath(new URL('./scripts/workers/media-worker.mjs',import.meta.url))],{stdio:'inherit',env:process.env});mediaWorker.on('error',error=>console.error('Media worker could not start:',error.message));mediaWorker.on('exit',(code,signal)=>{if(!stopping){if(code!==0)console.error('Media worker exited unexpectedly.',code,signal||'');setTimeout(startMediaWorker,2000).unref();}});};
+  const startMediaWorker=()=>{mediaWorker=spawn(process.execPath,['--import','tsx',fileURLToPath(new URL('./scripts/workers/media-worker.mjs',import.meta.url))],{stdio:['inherit','inherit','inherit','ipc'],env:process.env});mediaWorker.on('error',error=>console.error('Media worker could not start:',error.message));mediaWorker.on('exit',(code,signal)=>{if(!stopping){if(code!==0)console.error('Media worker exited unexpectedly.',code,signal||'');setTimeout(startMediaWorker,2000).unref();}});};
   const stopMediaWorker=()=>{stopping=true;mediaWorker?.kill('SIGTERM');};
+  wakeMediaWorker=()=>{if(mediaWorker?.connected)mediaWorker.send('wake',()=>{});};
   startMediaWorker();process.once('SIGTERM',stopMediaWorker);process.once('SIGINT',stopMediaWorker);
 }
 if(process.env.ACCOUNT_DELETION_WORKER_MODE!=='external'){
@@ -87,6 +89,8 @@ async function handleRequest(request, response) {
   const publicOrigin=process.env.PUBLIC_APP_ORIGIN?new URL(process.env.PUBLIC_APP_ORIGIN).host.toLowerCase():'';
   const isPublic=!!publicOrigin&&String(request.headers.host||'').toLowerCase()===publicOrigin;
   if (requestUrl.pathname.startsWith('/api/')) {
+    // Upload jobs are only created by these writes, so this is when the worker needs to look.
+    if(!['GET','HEAD'].includes(request.method)&&/^\/api\/(media|posts|profile|admin)\b/.test(requestUrl.pathname))response.once('close',wakeMediaWorker);
     try {
       let result;
       const pausedUpload=isPublic?publicUploadPause(requestUrl.pathname,request.method):null;

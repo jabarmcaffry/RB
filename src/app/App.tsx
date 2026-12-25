@@ -20,6 +20,7 @@ import { Avatar } from '../shared/ui/Avatar';
 import { PersonName } from '../shared/ui/PersonName';
 import { VerifiedBadge } from '../shared/ui/VerifiedBadge';
 import { Dialog } from '../shared/ui/Dialog';
+import { userIsActive } from '../shared/browser/activity';
 import { RebPage } from '../features/reb/RebPage';
 import { Explore } from '../features/discovery/Explore';
 import { SearchGreeting } from '../shared/ui/SearchGreeting';
@@ -453,7 +454,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
   useEffect(()=>{
     if(!isPublicServer()||!data.current||!accountStateReady||data.privacy?.locationKnown)return;
     const owner=data.current,controller=new AbortController();
-    const timer=window.setInterval(()=>{void fetch('/api/account/privacy',{credentials:'same-origin',signal:controller.signal}).then(async response=>{
+    const timer=window.setInterval(()=>{if(!userIsActive())return;void fetch('/api/account/privacy',{credentials:'same-origin',signal:controller.signal}).then(async response=>{
       if(!response.ok)return;const privacy=await response.json();
       if(!controller.signal.aborted&&privacy.locationKnown)setData(current=>current.current===owner?{...current,privacy,personalizationRestricted:privacy.personalizationRestricted,analyticsRestricted:privacy.analyticsRestricted,activityRestricted:privacy.activityRestricted,autoplayRestricted:privacy.autoplayRestricted,engagement:privacy.activityRestricted?[]:current.engagement}:current);
     }).catch(()=>undefined);},10_000);
@@ -475,7 +476,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
           return {...current,people:[...people.values()],notices:[...current.notices.filter(notice=>notice.user!==user||!remoteIds.has(notice.id)),...notices]};
         });
       }).catch(()=>undefined);};
-    if(!routeData.notifications)void load();const timer=window.setInterval(()=>void load(),60_000);
+    if(!routeData.notifications)void load();const timer=window.setInterval(()=>{if(userIsActive())void load();},60_000);
     return()=>{cancelled=true;window.clearInterval(timer);};
   },[data.current,routeData.notifications]);
   const accountStateWriter=useRef<ReturnType<typeof createStateWriter>|null>(null);
@@ -1372,7 +1373,7 @@ function PublicApp({local,routeData}:{local:boolean;routeData:RouteData}) {
     setNewPosts(false);
     if(!onFeedPage||!isPublicServer())return;
     const timer=window.setInterval(async()=>{
-      if(document.visibilityState!=='visible')return;
+      if(!userIsActive())return;
       try{
         const params=new URLSearchParams({limit:'20'});
         if(route.page==='following')params.set('feed','following');

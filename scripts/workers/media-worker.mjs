@@ -11,6 +11,7 @@ import { finishProcessedPostMedia, stagePostMedia } from '../../server/features/
 import { processLegacyPublishedImage } from '../../server/features/media/legacy-image-cleanup.mjs';
 import { cleanupAbandonedWorkerTempDirectories, createWorkerTempDirectory, streamObjectBodyToFile } from './worker-io.mjs';
 import { claimNextMediaJob } from './worker-jobs.mjs';
+import { createIdleWaiter, nextMediaJobDelay } from './idle-wait.mjs';
 
 const sql=database();
 const workerId=`render-media-${randomUUID()}`;
@@ -120,9 +121,14 @@ console.log(`Rebur media worker ${workerId} starting`);
 const removedTempDirectories=await cleanupAbandonedWorkerTempDirectories();
 if(removedTempDirectories)console.log(`Removed ${removedTempDirectories} abandoned media worker temp director${removedTempDirectories===1?'y':'ies'}`);
 await enqueueMissingVideoPosters();
+// Started by the web service: it signals over IPC when there may be work.
+// A separately deployed worker has no channel and must keep polling.
+const idle=createIdleWaiter(),wakeable=typeof process.send==='function';
+if(wakeable)process.on('message',message=>{if(message==='wake')idle.wake();});
 do{
+  idle.reset();
   const job=await claim();
-      if(!job){if(once)break;await delay(2000);continue;}
+      if(!job){if(once)break;if(wakeable)await idle.wait(await nextMediaJobDelay(sql));else await delay(Number(process.env.MEDIA_WORKER_IDLE_POLL_MS)||2000);continue;}
       const posterRepair=job.payload?.generatePoster===true;
       const metadataRepair=job.payload?.stripPublishedImageMetadata===true;
       const heartbeat=setInterval(()=>{void sql`update job_outbox set locked_at=now(),updated_at=now() where id=${job.id} and state='running' and attempts=${job.attempts}`.catch(error=>console.error('Media job heartbeat failed',job.id,error?.code||'database_error'));},60_000);
